@@ -113,7 +113,7 @@ Build the macOS application:
 scripts/macos-app.sh
 ```
 
-The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. Neither is signed. The server in the bundle loads OpenSSL from the location it was built against, such as Homebrew's `openssl@3`, so a Mac that runs it needs that OpenSSL too.
+The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. Neither is signed. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
 
 ## Run the tests
 

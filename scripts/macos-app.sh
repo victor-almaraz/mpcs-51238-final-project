@@ -16,7 +16,8 @@ their paths:
   build-package/espresso.app
   build-package/espresso-VERSION-ARCH.dmg
 
-Neither is signed. The tree is configured on the first run;
+Neither is signed. The programs load only libraries that come with macOS:
+OpenSSL links statically. The tree is configured on the first run;
 dependency sources already in third_party/ are reused, and their builds
 stay inside the tree.
 
@@ -53,8 +54,12 @@ editor="$root/src/apps/editor/src-tauri"
 
 step 1 4 "Configuring $tree; the first run downloads the libraries"
 # shellcheck disable=SC2046 # one argument per dependency
+# OpenSSL links statically, so the server runs on a Mac without Homebrew;
+# libcurl reads the certificates from /etc/ssl/cert.pem, which macOS has.
+# The -U lets a tree first configured without it find the static libraries.
 quietly "$tree/configure.log" cmake -B "$tree" -S . -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DESPRESSO_BUILD_TESTS=OFF -DFETCHCONTENT_BASE_DIR="$tree/_deps" \
+    -DOPENSSL_USE_STATIC_LIBS=TRUE -UOPENSSL_SSL_LIBRARY -UOPENSSL_CRYPTO_LIBRARY \
     $(shared_sources)
 # editor_sidecar builds the server and client and copies them where Tauri
 # takes its external binaries.
@@ -73,6 +78,12 @@ step 3 4 "Building the editor and the application bundle"
 app="$tree/espresso.app"
 rm -rf "$app"
 cp -R "$CARGO_TARGET_DIR/release/bundle/macos/espresso.app" "$app"
+
+# Every library the programs load must come with macOS.
+for program in "$app"/Contents/MacOS/*; do
+    foreign=$(otool -L "$program" | tail -n +2 | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true)
+    [ -z "$foreign" ] || die "$(basename "$program") loads libraries macOS does not have: $foreign"
+done
 
 step 4 4 "Making the disk image"
 # The disk image holds the bundle and a link to /Applications to drag it to.

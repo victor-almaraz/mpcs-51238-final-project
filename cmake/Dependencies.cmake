@@ -127,6 +127,12 @@ if(APPLE AND NOT OPENSSL_ROOT_DIR)
         endif()
     endforeach()
 endif()
+# On macOS, certificates are checked by the system's trust store
+# (Security.framework), the one Safari uses. /etc/ssl/cert.pem lacks some of
+# its roots, and Homebrew's bundle is absent on a Mac without Homebrew.
+if(APPLE)
+    set(USE_APPLE_SECTRUST ON CACHE INTERNAL "")
+endif()
 set(BUILD_CURL_EXE OFF CACHE INTERNAL "")
 set(BUILD_LIBCURL_DOCS OFF CACHE INTERNAL "")
 set(BUILD_MISC_DOCS OFF CACHE INTERNAL "")

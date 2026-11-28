@@ -95,6 +95,26 @@ cargo tauri dev
 
 `cargo tauri build` builds the application's executable, `espresso-editor`, in release mode. The executable is written to `src/apps/editor/src-tauri/target/release/`. The editor window starts `espresso-server` and the client itself ([The GUI editor](gui-editor.md)).
 
+## Package the editor
+
+Package the GUI editor with a Release server and client to run it outside the source tree. Each package takes one command.
+
+Build the AppImage:
+
+```bash
+scripts/appimage.sh
+```
+
+With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. The AppImage runs on distributions with glibc 2.35 or later. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the AppImage's path, `build-package-linux/espresso-VERSION-ARCH.AppImage`.
+
+Build the macOS application bundle:
+
+```bash
+scripts/macos-app.sh
+```
+
+The script needs the requirements of the C++ build and of the GUI editor. It prints the bundle's path, `build-package/espresso.app`. The bundle is not signed.
+
 ## Run the tests
 
 Run the test suite to check a build.

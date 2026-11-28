@@ -243,6 +243,22 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     // OSC over UDP and over pages, on one path (io.md §12.3); after the
     // page bridge, which it holds.
     server::oscBridge osc(page);
+    // --page-port: a port in place of each plan's, a free one for 0, held
+    // a moment to learn its number. Printed, so a test or a script finds it.
+    if (o.pagePort) {
+        std::uint16_t port = *o.pagePort;
+        if (port == 0) {
+            page.listen(0);
+            port = page.port();
+            page.listen(std::nullopt);
+        }
+        if (port == 0) {
+            std::cerr << "espresso-server: no free port for pages\n";
+            return 1;
+        }
+        osc.listenOn(port);
+        std::cout << "espresso-server: pages on port " << port << '\n' << std::flush;
+    }
     const server::webService web(engine.io(), host.io(), {.clock = server::hostSeconds});
 
     protocol::trafficLog log;

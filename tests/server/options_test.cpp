@@ -210,6 +210,17 @@ TEST_CASE("every option sets its value") {
     CHECK(render.o.profile);
 }
 
+TEST_CASE("the page port option takes 0 to 65535 in place of the plan's page port; none by default") {
+    CHECK_FALSE(parseArgs({}).o.pagePort);
+    CHECK(parseArgs({"--page-port", "8123"}).o.pagePort == 8123);
+    CHECK(parseArgs({"--page-port", "0"}).o.pagePort == 0);
+    CHECK(parseArgs({"--page-port", "65535"}).o.pagePort == 65535);
+    for (const auto bad : {"65536", "-1", "x", ""}) {
+        INFO(bad);
+        CHECK(parseArgs({"--page-port", bad}).code == 2);
+    }
+}
+
 TEST_CASE("the server has no video options") {
     for (const auto option : {"--no-video", "--frames", "--fps", "--width", "--height"}) {
         INFO(option);

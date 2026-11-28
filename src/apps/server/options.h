@@ -28,6 +28,9 @@ struct options {
     int outputs = 2;                                   ///< `--outputs`: output channels
     bool noAudio = false;                              ///< `--no-audio`: the engine runs on a timer
     bool pageLan = false;      ///< `--page-lan`: the page listener binds every interface (io.md §12.8)
+    /// `--page-port`: the port pages are served on, in place of the playing
+    /// plan's page port; 0 takes a free port. None: the plan's.
+    std::optional<std::uint16_t> pagePort;
     bool verbose = false;      ///< `--verbose`: protocol traffic and OSC output on standard output
     bool listDevices = false;  ///< `--list-devices`
     std::string render;        ///< `--render`: the IR file to render offline; empty: serve

@@ -39,7 +39,8 @@ The server listens for the client on `127.0.0.1:57190`. It validates submitted I
 ```bash
 build/bin/espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]
                       [--inputs N] [--outputs N] [--no-audio] [--verbose] [--play IR_FILE]
-                      [--root DIR] [--buffer-memory MB] [--page-lan] [--threads N] [--worker-spin US]
+                      [--root DIR] [--buffer-memory MB] [--page-lan] [--page-port N]
+                      [--threads N] [--worker-spin US]
 build/bin/espresso-server --list-devices
 ```
 
@@ -59,6 +60,7 @@ build/bin/espresso-server --list-devices
 | `--threads N` | The number of physical cores the process may run on, up to 16 | Number of threads that run each block, including the audio thread, from 1 to 64. With more than one thread, workers run the plan's independent nodes alongside the audio thread. The output is the same at every thread count. The server warns when N exceeds the number of processors the process may use |
 | `--worker-spin US` | `50` | How long a worker with no node to run spins before it sleeps, in microseconds, from 0 to 1000000. A longer spin wakes the worker sooner for the next block but uses more processor time |
 | `--page-lan` | Off | Serves a project's pages on every network interface, not only `127.0.0.1`, to browsers that open the pairing link that the server prints. The traffic is plain HTTP, so use this option only on a trusted network |
+| `--page-port N` | The project's | Serves the playing piece's page on port N in place of the port its project names. 0 takes a free port. The server prints `pages on port N`. Use it to run two pieces with the same page port, or a test beside the editor |
 
 Buffers load WAV and AIFF (8-, 16-, 24-, and 32-bit integer, 32- and 64-bit float), FLAC, MP3, and Ogg Vorbis files. Each file is resampled to the server's sample rate. The server keeps the 16 most recently loaded files, so when a piece is resubmitted, the server decodes only the files that changed.
 

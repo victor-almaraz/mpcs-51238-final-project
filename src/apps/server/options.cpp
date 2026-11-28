@@ -59,8 +59,8 @@ primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, 
 void usage(std::ostream& out) {
     out << "usage: espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]\n"
            "                   [--inputs N] [--outputs N] [--no-audio] [--verbose] [--play IR_FILE]\n"
-           "                   [--buffer-memory MB] [--root DIR] [--page-lan] [--threads N]\n"
-           "                   [--worker-spin US]\n"
+           "                   [--buffer-memory MB] [--root DIR] [--page-lan] [--page-port N]\n"
+           "                   [--threads N] [--worker-spin US]\n"
            "       espresso-server --render IR_FILE --out WAV_FILE [--seconds S] [--sample-rate R]\n"
            "                   [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB]\n"
            "                   [--profile] [--threads N]\n"
@@ -93,6 +93,8 @@ void usage(std::ostream& out) {
            "127.0.0.1, so a phone or tablet on the same network can open it with the\n"
            "pairing link the server prints. The page port speaks plain HTTP: use it only\n"
            "on a network you trust.\n"
+           "--page-port serves the playing piece's page on port N in place of the port its\n"
+           "project names; 0 takes a free port. The server prints the port it serves on.\n"
            "An IR_FILE of - is read from standard input.\n";
 }
 
@@ -134,6 +136,11 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             ok = value(i, o.bufferMemory, 1, 1024 * 1024);
         } else if (a == "--threads") {
             ok = value(i, o.threads, 1, primitives::maxThreads);
+        } else if (a == "--page-port") {
+            const auto next = apps::nextValue(args, i);
+            const auto port = next ? apps::parseInRange<std::int32_t>(*next, 0, 65535) : std::nullopt;
+            if (port) o.pagePort = static_cast<std::uint16_t>(*port);
+            ok = port.has_value();
         } else if (a == "--worker-spin") {
             ok = value(i, o.workerSpin, 0, static_cast<int>(primitives::maxWorkerSpin.count()));
         } else if (a == "-h" || a == "--help") {

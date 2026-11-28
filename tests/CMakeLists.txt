@@ -257,6 +257,18 @@ if(ESPRESSO_BUILD_SERVER)
     espresso_add_cli_test("server prints its usage" espresso_server "usage: espresso-server" --help)
 endif()
 if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
+    # The server and client run as a user runs them, from a script (the
+    # verification harness, local-docs/harness.md), where Python 3 is at hand.
+    find_program(ESPRESSO_PYTHON python3)
+    if(ESPRESSO_PYTHON)
+        set(name "apps: server serves pages on --page-port, a free one for 0")
+        add_test(NAME "${name}"
+            COMMAND "${ESPRESSO_PYTHON}" -I "${CMAKE_CURRENT_SOURCE_DIR}/server/page_port_test.py"
+                    $<TARGET_FILE:espresso_server> $<TARGET_FILE:espresso_client>
+                    "${PROJECT_SOURCE_DIR}/examples/page-keys" "${PROJECT_SOURCE_DIR}/examples/page-keys/page-keys.lisp")
+        set_tests_properties("${name}" PROPERTIES TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS espresso_server espresso_client)
+    endif()
     # The tests that render a piece take the report example's IR, which the
     # client compiles into the build tree first.
     set(report "${CMAKE_CURRENT_BINARY_DIR}/examples/report.ir.json")

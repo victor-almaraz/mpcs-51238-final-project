@@ -4,8 +4,8 @@
 ;;
 ;; Its page, drawn from the layout below, is the synthesizer's panel above
 ;; a reverb pedal. The panel holds the detuning, which adds to the pitch
-;; bend; the filter's cutoff with the modulation wheel down and up, and its
-;; resonance; the envelope; the volume; the output's level; and a keyboard
+;; bend; the filter's cutoff, the brightness, which adds to the modulation
+;; wheel, and the resonance; the envelope; the volume; the output's level; and a keyboard
 ;; that plays the voices as the MIDI keyboard does. The pedal, the chain's,
 ;; holds the reverb's damping and mix and a footswitch that bypasses it; the
 ;; reverb runs on both sides of the instrument at once. Its screen
@@ -26,7 +26,7 @@
         (level  (pipe :control))
         (detune    (knob "Detune" :min -1 :max 1 :initial 0 :size :big))
         (darkest   (knob "Cutoff" :min 40hz :max 4khz :initial 300hz))
-        (brightest (knob "Wheel up" :min 1khz :max 18khz :initial 12khz))
+        (brightness (knob "Brightness" :initial 0 :unit :percent))
         (resonance (knob "Resonance" :initial 0.2 :unit :percent))
         (attack    (knob "Attack" :min 1ms :max 4s :initial 10ms :scale :exp))
         (decay     (knob "Decay" :min 10ms :max 8s :initial 1s :scale :exp))
@@ -36,7 +36,7 @@
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (play (make hectodrone
-                :detune detune :darkest darkest :brightest brightest :resonance resonance
+                :detune detune :darkest darkest :brightness brightness :resonance resonance
                 :attack attack :decay decay :sustain sustain :release release :level volume)
           notes [left right])
     ;; The two sides as one pipe of two channels, through the reverb.
@@ -49,7 +49,7 @@
     (page
       (synth-panel "hectodrone"
         (section "Oscillators" (screen "Spread" :span [8 4]) detune :columns 12)
-        (section "Filter" darkest brightest resonance)
+        (section "Filter" darkest brightness resonance)
         (section "Envelope" attack decay sustain release)
         (section "Output" volume
                  (meter "Level" (mapper level (fn (l) (quantize l 0.01))) :max 0.25 :orientation :vertical))

@@ -59,7 +59,7 @@ A polyphonic synthesizer for any MIDI keyboard. It has four voices, and each voi
 |---|---|
 | Keys | Play notes at their velocity. Each note takes a voice, and all one hundred of the voice's oscillators play it. With four notes held, a new note immediately takes the voice of the oldest note and restarts its envelope (10 ms attack, 1 s decay to 80%, 400 ms release). Releasing a note whose voice a newer note has taken does nothing |
 | Pitch bend | Sets the standard deviation of the detuning: none at full bend down, 10 cents at rest, 200 cents at full bend up. The notes' pitch does not change |
-| Modulation wheel (controller 1) | Sets the cutoff of a resonant low-pass ladder filter on each channel of each voice. The cutoff runs from 300 Hz with the wheel down to 12 kHz with it up. Before the wheel moves, the cutoff rests at 300 Hz |
+| Modulation wheel (controller 1) | Sets the cutoff of a resonant low-pass ladder filter on each channel of each voice. The page's Brightness knob adds to the wheel. The cutoff runs from 300 Hz with the sum at 0 to 12 kHz with it at 1. Before the wheel moves, the cutoff follows the Brightness knob alone, which starts at 0 |
 
 The oscillators of each voice are spaced around the note's pitch in a normal distribution. Each oscillator's place is a fixed quantile of the standard normal distribution, from about -2.58 to 2.58. Its frequency is the note's frequency multiplied by 2 raised to the product of its place and the standard deviation in octaves. The voices share these one hundred ratios, which the compiler builds once. In order of place, the oscillators alternate between the left channel and the right, so each channel is spread like the whole. Their starting phases are unrelated, like those of free-running oscillators.
 
@@ -80,7 +80,7 @@ build/bin/espresso-client examples/hectodrone main.lisp
 Its page is the synthesizer's panel above a reverb pedal. The panel contains:
 
 - a screen of the hundred oscillators' spread, beside the detuning, which adds to the pitch bend;
-- the filter's cutoff with the modulation wheel down and up, and its resonance;
+- the filter's cutoff, the brightness, which adds to the modulation wheel, and the resonance;
 - attack, decay, sustain, and release;
 - the volume, with a level meter;
 - a keyboard that plays the voices as a MIDI keyboard does.

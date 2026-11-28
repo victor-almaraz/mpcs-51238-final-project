@@ -37,6 +37,7 @@ struct options {
     std::string play;          ///< `--play`: the IR file to play at startup; empty: none
     std::string out;           ///< `--out`: the WAVE file a render writes
     std::string events;        ///< `--events`: timed messages a render delivers; empty: none
+    std::string input;  ///< `--input`: an audio file a render takes as its device input; empty: silence
     double seconds = 10.0;     ///< `--seconds`: a render's length
     bool profile = false;      ///< `--profile`: a render prints where the nodes' time went
     /// `--root`: the project root, against which sample paths resolve.

@@ -1,7 +1,8 @@
 """--render --events presses a piece's page keys offline, and a message that
-no node reads fails the render (local-docs/harness.md step 2).
+no node reads fails the render (local-docs/harness.md step 2); --input
+plays an audio file into the render's inputs.
 
-usage: python3 render_events_test.py SERVER CLIENT PROJECT_DIR ENTRY_FILE WORK_DIR
+usage: python3 render_events_test.py SERVER CLIENT PROJECT_DIR ENTRY_FILE WORK_DIR [INPUT_PROJECT INPUT_FILE]
 
 page-keys plays only from its keys, so its render is silent without
 events. With a key pressed at 0.5 s and let go at 1 s, it sounds from
@@ -72,6 +73,31 @@ if wrong.returncode != 1 or "/no-such-control" not in wrong.stderr or "reaches n
 late, _ = render("late", ['{"t": 9, "address": "/note", "args": [60, 100]}'])
 if late.returncode != 1 or "after the render's end" not in late.stderr:
     failures.append(f"an event after the end did not fail the render: {late.returncode} {late.stderr!r}")
+
+if len(sys.argv) > 7:
+    # A piece that reads audio input 1: silent without --input, sounding with it.
+    project2, sound = sys.argv[6], sys.argv[7]
+    entry2 = os.path.join(project2, os.path.basename(project2.rstrip("/")) + ".lisp")
+    ir2 = os.path.join(work, "input.ir.json")
+    with open(ir2, "wb") as f:
+        f.write(subprocess.run([client, "--compile", entry2, "--root", project2], check=True,
+                               capture_output=True).stdout)
+    for name, extra in (("no-input", []), ("input", ["--input", sound])):
+        wav = os.path.join(work, name + ".wav")
+        r = subprocess.run([server, "--render", ir2, "--out", wav, "--seconds", "2", "--root", project2] + extra,
+                           capture_output=True, text=True)
+        level = peak(samples(wav), 0, 2) if r.returncode == 0 else None
+        if r.returncode != 0:
+            failures.append(f"render {name} failed: {r.stderr}")
+        elif name == "no-input" and level > 1e-6:
+            failures.append(f"sound without input: {level}")
+        elif name == "input" and level < 0.01:
+            failures.append(f"no sound with --input: {level}")
+    bad = subprocess.run([server, "--render", ir2, "--out", os.path.join(work, "bad.wav"), "--seconds", "1",
+                          "--root", project2, "--input", os.path.join(work, "missing.wav")],
+                         capture_output=True, text=True)
+    if bad.returncode != 1 or "cannot read" not in bad.stderr:
+        failures.append(f"a missing --input file did not fail: {bad.returncode} {bad.stderr!r}")
 
 for f in failures:
     print("FAILED:", f)

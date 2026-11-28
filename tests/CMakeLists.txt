@@ -267,13 +267,27 @@ if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
                     $<TARGET_FILE:espresso_server> $<TARGET_FILE:espresso_client>
                     "${PROJECT_SOURCE_DIR}/examples/page-keys" "${PROJECT_SOURCE_DIR}/examples/page-keys/page-keys.lisp")
         set_tests_properties("${name}" PROPERTIES TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
-        set(name "apps: server --render --events presses keys offline, and an unread message fails")
+        set(name "apps: server --render --events presses keys offline, an unread message fails, and --input plays")
         add_test(NAME "${name}"
             COMMAND "${ESPRESSO_PYTHON}" -I "${CMAKE_CURRENT_SOURCE_DIR}/server/render_events_test.py"
                     $<TARGET_FILE:espresso_server> $<TARGET_FILE:espresso_client>
                     "${PROJECT_SOURCE_DIR}/examples/page-keys" "${PROJECT_SOURCE_DIR}/examples/page-keys/page-keys.lisp"
-                    "${CMAKE_CURRENT_BINARY_DIR}/renders/events")
+                    "${CMAKE_CURRENT_BINARY_DIR}/renders/events"
+                    "${PROJECT_SOURCE_DIR}/examples/freeze-pedal" "${PROJECT_SOURCE_DIR}/examples/grain-cloud/samples/glass.wav")
         set_tests_properties("${name}" PROPERTIES TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        # The control audit (scripts/audit-controls.py) flags a knob that
+        # changes nothing and passes a piece whose knobs all do.
+        foreach(piece "dead-knob;FLAGGED +/controls/dead" "live-knob;every control changes the sound")
+            list(GET piece 0 folder)
+            list(GET piece 1 expected)
+            set(name "apps: the control audit on ${folder}")
+            add_test(NAME "${name}"
+                COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-controls.py"
+                        --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit/${folder}" -j 1
+                        --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
+            set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
+                TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        endforeach()
         set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS espresso_server espresso_client)
     endif()
     # The tests that render a piece take the report example's IR, which the

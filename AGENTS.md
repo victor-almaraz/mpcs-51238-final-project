@@ -163,6 +163,7 @@ ctest --test-dir build --output-on-failure
 scripts/badges.sh
 scripts/appimage.sh
 scripts/macos-app.sh
+scripts/audit-controls.py
 valgrind --leak-check=full --error-exitcode=1 build/tests/<module>_tests
 cmake --build build --target docs
 cmake --build build --target manual

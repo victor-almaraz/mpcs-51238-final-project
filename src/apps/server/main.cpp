@@ -116,6 +116,20 @@ int render(const server::options& o) {
     primitives::engine& engine = *owned;
     const auto events = loadEvents(o.events);
     if (!events) return 1;
+    // --input: the file's channels as the device's inputs, at the render's
+    // rate, silent after the file ends.
+    std::vector<std::vector<float>> inputs;
+    if (!o.input.empty()) {
+        std::string error;
+        auto audio = server::decodeAudioFile(o.input, error);
+        if (!audio) {
+            std::cerr << "espresso-server: cannot read " << o.input << ": " << error << "\n";
+            return 1;
+        }
+        server::resample(audio->channels, audio->sampleRate, o.sampleRate);
+        for (auto& c : audio->channels) c.resize(frames, 0.0f);
+        inputs = std::move(audio->channels);
+    }
     auto built = loadPlan(engine, o.render, 1);
     auto plan = built.plan;
     if (plan) {
@@ -164,7 +178,8 @@ int render(const server::options& o) {
         }
     };
     const auto played = plan;  // read for the profile once the render ends
-    const auto samples = server::renderOffline(engine, std::move(plan), frames, o.outputs, afterBlock);
+    const auto samples =
+        server::renderOffline(engine, std::move(plan), frames, o.outputs, afterBlock, inputs);
     if (o.profile) std::cerr << server::profileReport(*played, static_cast<double>(frames) / o.sampleRate);
     for (; next < events->size(); ++next) {
         std::cerr << "espresso-server: " << o.events << ": " << (*events)[next].address << " at "

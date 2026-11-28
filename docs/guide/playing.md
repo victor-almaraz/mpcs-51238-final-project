@@ -91,7 +91,7 @@ Render a piece to a WAV file without an audio device, or measure how long its no
 ```bash
 build/bin/espresso-server --render piece.ir.json --out piece.wav [--seconds S] [--sample-rate R]
                       [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB] [--profile]
-                      [--threads N] [--events FILE]
+                      [--threads N] [--events FILE] [--input AUDIO_FILE]
 ```
 
 The server plays an IR file without a device and writes a 32-bit float WAV file. `-` reads the IR from standard input. By default, the file is 10 seconds long, at 48 kHz, with 2 channels. The same IR and seed produce identical files at every `--threads` count.
@@ -108,5 +108,7 @@ With `--events`, the render plays a piece as if a page or an OSC controller sent
 ```
 
 A message goes to the piece's page port, or to the OSC port that a `"port"` field names. It reaches the piece before the first block that starts at or after its time. The piece's inputs open with its first block, so no message arrives before the second block, 5.3 ms in at the default block size. A message that no node reads, or one timed after the render's end, is reported, and the render exits with status 1.
+
+With `--input`, the render plays an audio file into the piece's audio inputs, one channel of the file to each input, as a device would. The file is resampled to the render's rate and is silent after it ends. Without it, the inputs are silent.
 
 [IR format](../ir.md) describes the IR.

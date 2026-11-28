@@ -87,7 +87,6 @@ main, footer .inner { width: min(var(--page), 100% - 4 * var(--inset)); margin: 
 section { padding: 48px 0; border-top: 1px solid var(--boxRule); }
 section h2 { margin: 0 0 var(--gap); color: var(--bright); font-size: 28px; line-height: 1.25; }
 section > p { margin: 0 0 24px; max-width: 46em; }
-.label { margin: 0 0 var(--gap); color: var(--accentText); font: 600 13px/1 var(--ui); letter-spacing: 0.12em; text-transform: uppercase; }
 
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }

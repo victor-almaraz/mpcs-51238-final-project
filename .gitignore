@@ -77,3 +77,6 @@ agent-handoff.zip
 
 # LLVM coverage profiles written by instrumented binaries run outside ctest
 *.profraw
+
+# Python bytecode the harness scripts leave beside them
+__pycache__/

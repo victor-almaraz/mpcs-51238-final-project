@@ -113,7 +113,26 @@ Build the macOS application:
 scripts/macos-app.sh
 ```
 
-The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. Neither is signed. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
+The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. The bundle is built for the Mac's own architecture. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
+
+By default the script signs the bundle ad hoc. The application then opens without a warning on the Mac that built it. On another Mac, macOS asks before opening it the first time; Control-click it and choose Open.
+
+To make the application open without a warning on any Mac, sign it with a Developer ID and have Apple notarize it. Both need a membership in the Apple Developer Program:
+
+1. Install a Developer ID Application certificate in the keychain.
+2. Store the notarization credentials once, with an app-specific password for the Apple ID:
+
+   ```bash
+   xcrun notarytool store-credentials espresso-notary --apple-id APPLE_ID --team-id TEAM_ID
+   ```
+
+3. Run the script with the identity and the profile:
+
+   ```bash
+   ESPRESSO_SIGN_IDENTITY="Developer ID Application: NAME (TEAM_ID)" ESPRESSO_NOTARY_PROFILE=espresso-notary scripts/macos-app.sh
+   ```
+
+The script signs the programs, the bundle, and the disk image with the hardened runtime, sends the disk image to Apple, and staples the accepted ticket to the image and the bundle.
 
 ## Run the tests
 

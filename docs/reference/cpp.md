@@ -1,10 +1,10 @@
 # C++ API
 
-The C++ API is the public headers in `include/espresso/`: one namespace per module, and namespace `espresso` for the project-wide thread type. Each section below lists one namespace's declarations, drawn from the headers' Doxygen comments.
+The C++ API consists of the public headers in `include/espresso/`. Each module has its own namespace, and namespace `espresso` contains the thread type that the whole project uses. Each section below lists the declarations of one namespace, taken from the Doxygen comments in the headers.
 
 ## espresso
 
-`espresso::jthread`, the self-joining thread type of every thread in the project, its stop token, and the stack size of every thread, declared in `include/espresso/protocol/jthread.h`.
+`espresso::jthread` is the self-joining thread type that every thread in the project uses. The namespace also contains its stop token and the stack size of every thread. All three are declared in `include/espresso/protocol/jthread.h`.
 
 ```{doxygennamespace} espresso
 :members:
@@ -13,7 +13,7 @@ The C++ API is the public headers in `include/espresso/`: one namespace per modu
 
 ## metadata
 
-Primitive parameter tables, page layout kinds, graph description types, and the metadata version shared by client and server.
+Primitive parameter tables, page layout kinds, graph description types, and the metadata version. The client and the server share them.
 
 ```{doxygennamespace} metadata
 :members:
@@ -31,7 +31,7 @@ IR JSON reading and writing, schema and semantic validation, data-flow sorting, 
 
 ## page
 
-A page's layout drawn as the HTML the server serves when a project has no `ui/index.html`, and that the client's `--page` writes.
+Draws a page's layout as HTML. The server serves this HTML when a project has no `ui/index.html`, and the client's `--page` option writes it.
 
 ```{doxygennamespace} page
 :members:
@@ -58,7 +58,7 @@ Sources, sinks, generators, pipes, the pipe table, frames, plans, and the engine
 
 ## interpreter
 
-The Lisp dialect's lexer and reader, the compiler from a source file to a validated graph, the project file (`project.lisp`) and the entry file a project plays, and the conversion of unit literals to canonical units.
+The lexer and reader for the Lisp dialect, the compiler that turns a source file into a validated graph, the project file (`project.lisp`) and the entry file that a project plays, and the conversion of unit literals to canonical units.
 
 ```{doxygennamespace} interpreter
 :members:

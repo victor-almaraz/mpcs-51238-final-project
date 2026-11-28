@@ -1,22 +1,28 @@
 # Clip loops
 
-This tutorial builds a band that loops MIDI clips on the beat clock: a drum machine that plays the clips of one bank, a loop matrix on the project's page that chooses them, and a bass and a pad with banks, rows, effect chains, and tabs of their own. It assumes the project and page of [A first piece](../guide/first-piece.md).
+The finished piece is a band of a plucked bass, a synth pad, and a drum machine at 112 BPM. Each instrument loops MIDI clips on the beat clock. You choose the clips on a loop matrix on the project's page, and each change starts on the next four-bar line.
 
-## A project and its clips
+The tutorial builds the band in stages. It starts with a drum machine that plays the clips of one bank. It then adds a loop matrix to choose the clips. Last, it adds a bass and a pad, each with its own bank, row, effect chain, and tab. The tutorial assumes the project and page of [A first piece](../guide/first-piece.md).
 
-A clip is a MIDI file that an instrument loops. A bank is a folder of clips, `clips/<bank>/` under the project root, and each of its files is a slot: `1 four on the floor.mid` is slot 1, `2 backbeat.mid` slot 2, up to slot 64. The title after the number is optional; `3.mid` is slot 3.
+## Set up a project and its clips
 
-Create a project folder `band` holding a `project.lisp`:
+This stage creates the project folder and copies in four banks of clips.
+
+A clip is a MIDI file that an instrument loops. A bank is a folder of clips, `clips/<bank>/` under the project root. Each file in a bank is a slot: `1 four on the floor.mid` is slot 1, and `2 backbeat.mid` is slot 2. A bank has up to 64 slots. The title after the number is optional, so `3.mid` is slot 3.
+
+Create a project folder `band` that contains a `project.lisp`:
 
 ```lisp
 (project :name "band" :page-port 8000)
 ```
 
-and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`: clips of four bars of 4/4, the pitched ones in A minor.
+and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in A minor.
 
-A clip is any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips: run from `examples/`, it rewrites `autoband/clips/` byte for byte, as format 0 files of 96 ticks a quarter note, the drums on channel 10.
+A clip can be any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips. When run from `examples/`, it rewrites `autoband/clips/` byte for byte. It writes format 0 files with 96 ticks per quarter note, with the drums on channel 10.
 
-## A drum machine
+## Loop a drum machine
+
+This stage plays a drum machine that loops one clip of the `drums` bank. You hear a four-on-the-floor pattern at 112 BPM.
 
 Save as `main.lisp`:
 
@@ -37,17 +43,21 @@ Save as `main.lisp`:
     (audio-out :in out :channel 1)))
 ```
 
-- `(tempo 112bpm)` sets the beat clock's tempo when the piece starts. Clips play in beats, so every clip follows it.
-- `clip-player` plays the clips of bank `drums`, `clips/drums/`, as notes on the event pipe `notes`.
-- `:select` chooses the slot that plays, counting from 0: `:select 0` plays the file of slot 1, `1 four on the floor.mid`. `-1` plays nothing, and so does a slot without a file.
-- `:grid` is the grid on which the slot changes: lines a multiple of 16 beats apart on the beat clock, four bars of four. A change of `:select` waits for the next grid line; the clip playing plays until then, its held notes end there, and the chosen clip starts on the line.
-- `drum-kit`, from [std/instruments](../library.md#stdinstruments), plays the General MIDI drum notes: kick (36), snare (38), clap (39), closed hi-hat (42), and open hi-hat (46), on any channel.
+- `(tempo 112bpm)` sets the beat clock's tempo when the piece starts. Clips play in beats, so every clip follows the tempo.
+- `clip-player` plays the clips of bank `drums`, in `clips/drums/`, as notes on the event pipe `notes`.
+- `:select` chooses the slot that plays, counting from 0. `:select 0` plays the file of slot 1, `1 four on the floor.mid`. `-1` plays nothing, and so does a slot without a file.
+- `:grid` sets the grid on which the slot changes. Here the grid lines fall on multiples of 16 beats on the beat clock, which is every four bars of four beats. A change of `:select` waits for the next grid line. The current clip plays until that line, its held notes end there, and the chosen clip starts on the line.
+- `drum-kit`, from [std/instruments](../library.md#stdinstruments), plays the General MIDI drum notes on any channel: kick (36), snare (38), clap (39), closed hi-hat (42), and open hi-hat (46).
 
-Play the piece. A clip loops at its length rounded up to whole bars, from the grid line it started on. A `clip-player` that the running plan does not hold yet starts its slot at once, at the place the clip would have reached had it started on the last grid line, so a player added by an update keeps time with the clips already playing.
+Play the piece. A clip loops from the grid line it started on, and its loop length is its length rounded up to whole bars. When the running plan does not yet contain a `clip-player`, the new player starts its slot immediately. It starts at the point the clip would have reached if it had started on the last grid line. A player added by an update therefore keeps time with the clips already playing.
 
-`:select` takes a constant or a control pipe. Change `0` to `1` and update the piece: the backbeat starts on the next grid line, about 8.6 s apart at 112 BPM. A page control chooses the slot while the piece plays: `:select (select "Pattern" :options ["four on the floor" "backbeat" "broken"])` gives the slot as the index of the chosen entry. [Pipes and primitives](../language.md#pipes-and-primitives) describes the `clip-player`'s other ports, `:playing` and `:queued`.
+`:select` takes a constant or a control pipe. Change `0` to `1` and update the piece. You hear the backbeat start on the next grid line. At 112 BPM, the grid lines are about 8.6 s apart.
 
-## The loop matrix
+A page control can choose the slot while the piece plays. `:select (select "Pattern" :options ["four on the floor" "backbeat" "broken"])` sets the slot to the index of the chosen entry. [Pipes and primitives](../language.md#pipes-and-primitives) describes the other ports of `clip-player`, `:playing` and `:queued`.
+
+## Choose clips on a loop matrix
+
+This stage adds a row of cells to the page, one for each slot of the `drums` bank. You press a cell to choose the clip that plays next.
 
 Replace `main.lisp` with:
 
@@ -68,17 +78,23 @@ Replace `main.lisp` with:
     (page (panel "Loops" (section notes)))))
 ```
 
-`(clips "Drums")` makes two things: the `clip-player` of bank `drums`, and a row on the page of its eight slots, a cell for each, with a stop button. It returns the player's notes for an instrument to play. The bank is the label as an address takes it, `"Drums"` as `drums`, unless `:bank` names another. `:slots` (8), `:grid` (`16beat`), and `:initial` are the player's; `:initial 0` starts the row on slot 1, and without it the row starts with nothing playing. Until the page sends a slot, the player plays `:initial`, so the piece plays as written without the page.
+- `(clips "Drums")` creates two things. The first is the `clip-player` of bank `drums`. The second is a row on the page for the player's eight slots, with a cell for each slot and a stop button. `clips` returns the player's notes for an instrument to play.
+- The bank name is the label in address form, so `"Drums"` becomes `drums`. `:bank` specifies another bank.
+- `:slots` (8), `:grid` (`16beat`), and `:initial` set the player's parameters. `:initial 0` starts the row on slot 1. Without `:initial`, the row starts with nothing playing. Until the page sends a slot, the player plays the `:initial` slot, so the piece plays as written without the page.
 
-A row of `clips` is a control on the page, so this piece needs the `:page-port 8000` of `project.lisp`; without it, the compile fails at `clips`. Play the piece and open `http://localhost:8000/`, or the GUI editor's "Page · band" tab. Each cell shows its slot number and its clip's title, or Empty.
+A row of `clips` is a page control, so this piece needs the `:page-port 8000` in `project.lisp`. Without it, the compile fails at `clips`.
 
-- A press on a cell that holds a clip starts it on the next grid line. The cell flashes and reads Next until the line, and the playing cell pulses.
-- A press on the playing cell, or on the stop button, stops the row on the next grid line; the cell reads Stops until then. A press on a cell waiting to start takes the change back.
-- A press on an empty cell, a cell's Load button, or L on a cell opens a MIDI file. The page uploads it, and the server saves it as the slot's clip, `clips/drums/<slot> <title>.mid` titled after the file's name, in place of the slot's file before. The clip is in the bank at once and on every later run; a press on the cell starts it.
+Play the piece and open `http://localhost:8000/`, or the GUI editor's "Page · band" tab. Each cell shows its slot number and its clip's title, or Empty.
 
-The arrow keys move between cells. A section of several rows of `clips` stacks them, one a line: a loop matrix. [Controls in the language](../language.md#controls-in-the-language) describes the row's addresses, and [Pages](../guide/io.md#pages) the page port.
+- Press a cell that contains a clip to start the clip on the next grid line. Until that line, the cell flashes and reads Next. The playing cell pulses.
+- Press the playing cell or the stop button to stop the row on the next grid line. Until then, the cell reads Stops. Press a cell that is waiting to start to cancel the change.
+- Press an empty cell or a cell's Load button, or press L on a cell, to open a MIDI file. The page uploads the file, and the server saves it as the slot's clip, `clips/drums/<slot> <title>.mid`, titled after the file's name. The new clip replaces the slot's previous file. The clip is in the bank immediately and on every later run. Press the cell to start it.
 
-## A band
+The arrow keys move between cells. A section with several rows of `clips` stacks them one per line, which forms a loop matrix. [Controls in the language](../language.md#controls-in-the-language) describes the row's addresses, and [Pages](../guide/io.md#pages) describes the page port.
+
+## Build a band
+
+This stage adds a plucked bass and a synth pad, each with its own bank, row, and effect chain. All three instruments pass through a master chain, and the page has a tab for each instrument.
 
 Replace `main.lisp` with:
 
@@ -124,15 +140,16 @@ Replace `main.lisp` with:
           (tab "Master" (panel "Loops" (section bass-notes pad-notes drum-notes)) master))))
 ```
 
-- Each instrument has a bank and a row: `(clips "Bass")` plays `clips/bass/`, and `(clips "Pad")` plays `clips/pad/`. One `clip-player` plays a bank. All three players share the beat clock and the 16-beat grid, so a clip chosen in one row starts on the line where the others change.
-- `pluck` is a plucked string and `subtractive` a filtered sawtooth. Each `synth-panel` draws its instrument's controls as knobs, and comes before `play`, which builds the voices that read them.
-- Each instrument plays into a pipe of its own, and `chain` runs it through its effects into `bus`. Writers to an audio pipe sum, so `bus` holds the three chains' mix, and the master chain runs from `bus` to `out`. Each `chain` returns a pedalboard of its effects' pedals. [Pedals and chains](../library.md#pedals-and-chains) describes `chain`.
-- Each `tab` puts an instrument's panel and pedalboard on a page of its own, and the Master tab holds the loop matrix, a section of the three rows, and the master chain. The page shows one tab at a time, chosen from the strip along its top, and each tab shows the tabs its audio comes from and goes to: Bass, Pad, and Drums go to Master, and Master goes to the output. A tab is a view: a row of cells plays the same with any tab shown.
+- `clips` gives each instrument a bank and a row. `(clips "Bass")` plays `clips/bass/`, and `(clips "Pad")` plays `clips/pad/`. One `clip-player` plays each bank. All three players share the beat clock and the 16-beat grid, so a clip chosen in one row starts on the same line where the other rows change.
+- `pluck` is a plucked string, and `subtractive` is a filtered sawtooth.
+- `synth-panel` draws an instrument's controls as knobs. It comes before `play`, which builds the voices that read those controls.
+- `chain` runs each instrument's own pipe through its effects into `bus`. Writers to an audio pipe sum, so `bus` contains the mix of the three chains. The master chain runs from `bus` to `out`. Each `chain` returns a pedalboard of its effects' pedals. [Pedals and chains](../library.md#pedals-and-chains) describes `chain`.
+- `tab` creates a tab that contains an instrument's panel and pedalboard. The Master tab contains the loop matrix, a section of the three rows, and the master chain. The page shows one tab at a time, chosen from the strip along its top. Each tab shows the tabs that its audio comes from and goes to: Bass, Pad, and Drums go to Master, and Master goes to the output. A tab is a view. A row of cells plays the same way no matter which tab is shown.
 
-Play the piece. The bass, the pad, and the drums start on their first clips; a press on a cell of the matrix changes a row on the next grid line. `examples/autoband/` plays this band with a fourth instrument, an FM lead whose row starts with nothing playing.
+Play the piece. The bass, the pad, and the drums start on their first clips. Press a cell of the matrix to change that row on the next grid line. `examples/autoband/` plays this band with a fourth instrument, an FM lead whose row starts with nothing playing.
 
 ## Next
 
-- [Controls in the language](../language.md#controls-in-the-language) describes the other controls, groups, and tabs, and [Pages](../language.md#pages) the page port's requests, among them the bank listing and clip upload.
-- The [standard library](../library.md) lists the instruments and effects, their controls, and how to write a class of either.
+- [Controls in the language](../language.md#controls-in-the-language) describes the other controls, groups, and tabs. [Pages](../language.md#pages) describes the page port's requests, including the bank listing and clip upload.
+- The [standard library](../library.md) lists the instruments and effects with their controls, and describes how to write a new instrument or effect class.
 - `examples/README.md` describes `examples/autoband/` and how to run it.

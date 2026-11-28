@@ -118,8 +118,8 @@ std::string rangeOf(const paramSpec& p) {
     const bool low = p.min > unbounded.min;
     const bool high = p.max < unbounded.max;
     if (low && high) return quantity(p.dim, p.min) + " to " + quantity(p.dim, p.max);
-    if (low) return "from " + quantity(p.dim, p.min);
-    if (high) return "up to " + quantity(p.dim, p.max);
+    if (low) return "at least " + quantity(p.dim, p.min);
+    if (high) return "at most " + quantity(p.dim, p.max);
     return "";
 }
 
@@ -154,26 +154,34 @@ std::string requirements(const primitiveSpec& s) {
         const std::string param = keyword(c.param);
         const std::string first = c.ports.empty() ? "" : keyword(c.ports[0]);
         switch (c.kind) {
-        case rule::anyInput: add({"One of the inputs ", join(c.ports, keyword, " or "), " is bound."}); break;
+        case rule::anyInput:
+            add({"At least one of the inputs ", join(c.ports, keyword, " or "), " must be bound."});
+            break;
         case rule::anyOutput:
-            add({"One of the outputs ", join(c.ports, keyword, " or "), " is bound."});
+            add({"At least one of the outputs ", join(c.ports, keyword, " or "), " must be bound."});
             break;
         case rule::entryPerPipe:
-            add({param, ", when it has entries, has one for each pipe of ", first, "."});
+            add({"If ", param, " has entries, it must have one entry for each pipe of ", first, "."});
             break;
-        case rule::notEmpty: add({param, " has an entry."}); break;
+        case rule::notEmpty: add({param, " must have at least one entry."}); break;
         case rule::channels:
-            add({first, ", when bound, has a pipe of at least ", std::to_string(c.count), " channels."});
+            add({"If ", first, " is bound, its pipe must have at least ", std::to_string(c.count),
+                 " channels."});
             break;
         case rule::audioWith:
-            add({"With ", first, " bound, ", keyword(c.ports[1]), " is an audio pipe."});
+            add({"If ", first, " is bound, ", keyword(c.ports[1]), " must be an audio pipe."});
             break;
-        case rule::textWith: add({"With ", first, " bound, ", param, " is not empty."}); break;
-        case rule::scheme: add({param, " starts with ", join(c.names, code, " or "), "."}); break;
-        case rule::atMost: add({param, " has at most ", std::to_string(c.count), " entries."}); break;
-        case rule::headers: add({"Each entry of ", param, " is a request header, `Name: value`."}); break;
+        case rule::textWith: add({"If ", first, " is bound, ", param, " must not be empty."}); break;
+        case rule::scheme:
+            add({"If ", param, " is not empty, it must start with ", join(c.names, code, " or "), "."});
+            break;
+        case rule::atMost: add({param, " can have at most ", std::to_string(c.count), " entries."}); break;
+        case rule::headers:
+            add({"Each entry of ", param, " must be a request header in the form `Name: value`."});
+            break;
         case rule::entryPerChannel:
-            add({param, ", when it has entries, has one for each channel of ", first, ", when bound."});
+            add({"If ", param, " has entries and ", first, " is bound, ", param,
+                 " must have one entry for each channel of ", first, "."});
             break;
         case rule::powerOfTwo:
         case rule::oneOf: break;  // in the Values column
@@ -185,7 +193,7 @@ std::string requirements(const primitiveSpec& s) {
 std::string portLine(const portSpec& port) {
     std::string out = keyword(port.name) + " (" + (port.frames ? std::string("frames") : kinds(port.kinds));
     if (port.required) out += ", required";
-    if (port.multiple) out += ", several pipes";
+    if (port.multiple) out += ", accepts several pipes";
     return out + ")";
 }
 
@@ -201,7 +209,7 @@ std::string_view roleName(role r) {
 }
 
 constexpr std::string_view introduction =
-    R"(Every primitive, by the name the language calls it by and its IR type. A parameter takes a constant, written in any unit of its dimension, or, where the table names pipe kinds, a pipe of one of those kinds. Defaults and ranges are in the units shown; levels are shown in decibels, and a level of 0 as silence. A time parameter that takes control pipes also takes a beat value, which follows the tempo. Ports connect pipes: inputs read them and outputs write them. The [language reference](../language.md) describes what the primitives do, and the [IR format](../ir.md) how they are written in the IR.)";
+    R"(This page lists every primitive by its name in the language and by its IR type. A parameter takes a constant or, when the Pipes column lists pipe kinds, a pipe of one of those kinds. A constant can be written in any unit of the parameter's dimension. Defaults and ranges are given in the units shown next to them. Levels are shown in decibels, and a level of 0 is shown as silence. A time parameter that accepts control pipes also accepts a beat value, which follows the tempo. Ports connect pipes. An input reads its pipes, and an output writes them. The [language reference](../language.md) describes what each primitive does, and the [IR format](../ir.md) describes how primitives are written in the IR.)";
 
 std::string reference() {
     std::ostringstream out;
@@ -217,7 +225,7 @@ std::string reference() {
             if (!spec) continue;
             const primitiveSpec& s = spec->get();
             out << "\n### " << interpreter::languageName(type) << "\n\n"
-                << "IR type `" << type << "`, a " << roleName(s.kind) << ". Inputs: " << ports(s.inputs)
+                << "IR type: `" << type << "`. Role: " << roleName(s.kind) << ". Inputs: " << ports(s.inputs)
                 << ". Outputs: " << ports(s.outputs) << "." << requirements(s) << "\n";
             if (s.params.empty()) continue;
             out << "\n| Parameter | Dimension | Default | Values | Pipes |\n|---|---|---|---|---|\n";

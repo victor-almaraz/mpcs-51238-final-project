@@ -1,10 +1,14 @@
 # Live web data
 
-This tutorial builds a piece that plays the weather: a tone whose pitch follows the temperature in Chicago, a noise whose level follows the wind, a page that shows both, and, last, plucked notes driven by a stream of Wikipedia edits. It assumes the project and page of [A first piece](../guide/first-piece.md) and a network connection.
+The finished piece plays the weather in Chicago. You hear a sine tone whose pitch follows the temperature and a pink noise whose level follows the wind. A page shows the readings, and plucked notes sound for each edit to a Wikimedia wiki.
 
-## Polling an endpoint
+The tutorial builds the piece in four stages: a tone from one field, a noise from a second field, a page, and an event stream. It assumes the project and page of [A first piece](../guide/first-piece.md) and a network connection.
 
-Open-Meteo answers a forecast request with a JSON document, and its current conditions need no API key. Create a folder `weather` holding `main.lisp`:
+## Poll an endpoint
+
+This stage plays a sine tone whose pitch follows the temperature in Chicago. The tone plays between 110 Hz and 880 Hz.
+
+Open-Meteo answers a forecast request with a JSON document. Its current conditions need no API key. Create a folder `weather` that contains `main.lisp`:
 
 ```lisp
 ;; The temperature in Chicago as the pitch of a sine.
@@ -27,16 +31,18 @@ Open-Meteo answers a forecast request with a JSON document, and its current cond
     (audio-out :in out :channel 1)))
 ```
 
-- `web-in` requests `forecast` when the piece starts and then every 60 s of wall-clock time, counted from the start of the previous request. A request that falls due while the previous one runs is skipped. `:every` takes a time from 100 ms to 3600 s; a beat value is an error.
-- `:fields` holds JSON Pointers into the response. Field 0, `/current/temperature_2m`, sets channel 0 of `temp`, the control pipe on `:value`. A field that is absent, or holds no number, leaves the pipe unchanged.
-- `smoother` follows `temp` with an exponential curve whose time constant is `:time`, so a new reading moves the pitch over seconds instead of jumping to it.
-- The mapper turns degrees Celsius into a frequency: `scale-exp` maps -20 to 40 degrees onto 110 Hz to 880 Hz, an octave for every 20 degrees.
+- `web-in` requests `forecast` when the piece starts. It then repeats the request every 60 s of wall-clock time, counted from the start of the previous request. If a request falls due while the previous one is still running, it is skipped. `:every` takes a time from 100 ms to 3600 s. A beat value is an error.
+- `:fields` contains JSON Pointers into the response. Field 0, `/current/temperature_2m`, sets channel 0 of `temp`, the control pipe passed to `:value`. If a field is absent or does not contain a number, the pipe stays unchanged.
+- `smoother` follows `temp` along an exponential curve with the time constant `:time`. A new reading therefore moves the pitch over a few seconds instead of jumping to it.
+- `scale-exp`, in the mapper, converts degrees Celsius to a frequency. It maps -20 to 40 degrees onto 110 Hz to 880 Hz, which is one octave for every 20 degrees.
 
-Until the first response arrives, `temp` holds 0, and the tone plays 220 Hz. A request that fails is reported in the console as `server: <what failed>`, at most once a second for each node, with the count of failures since the last report. An offline render makes no request, so `temp` keeps its initial value there.
+Play the piece. Until the first response arrives, `temp` contains 0 and you hear 220 Hz. When a request fails, the console shows `server: <what failed>` with the number of failures since the last report. Each node reports at most once a second. An offline render makes no requests, so `temp` keeps its initial value.
 
-## A second field
+## Read a second field
 
-The same document carries the wind speed in km/h. Add a second `web-in` for it, and a pink noise whose level follows it:
+This stage adds a pink noise whose level follows the wind speed. The noise is silent when the air is calm and reaches its full level at 60 km/h.
+
+The same document contains the wind speed in km/h. Add a second `web-in` for it, and a pink noise whose level follows it:
 
 ```lisp
 ;; The temperature in Chicago as the pitch of a sine, the wind as a noise.
@@ -73,13 +79,17 @@ The same document carries the wind speed in km/h. Add a second `web-in` for it, 
     (audio-out :in out :channel 1)))
 ```
 
-The two `web-in` nodes request one URL with the same headers and interval, so they share each request: the piece makes one request a minute, and each node reads its own field from the response. A single node with two fields and a two-channel pipe reads the same values: `(pipe :control :channels 2)` and `:fields ["/current/temperature_2m" "/current/wind_speed_10m"]`.
+- The two `web-in` nodes request the same URL with the same headers and interval, so they share each request. The piece makes one request a minute, and each node reads its own field from the response. A single node with two fields and a two-channel pipe reads the same values. That node uses `(pipe :control :channels 2)` and `:fields ["/current/temperature_2m" "/current/wind_speed_10m"]`.
+- `scale`, in the noise's mapper, maps 0 to 60 km/h onto a linear amplitude of 0 to 0.8. `clamp` keeps the result within that range, so a wind above 60 km/h plays at 0.8.
+- `mix` is an audio pipe whose writers sum. Both sounds write to it, and a final `gain` sets the level of the sum.
 
-The noise's mapper scales 0 to 60 km/h onto a linear amplitude of 0 to 0.8, and `clamp` holds the result within that range, so a wind above 60 km/h plays at 0.8. Until the first response arrives, `wind` holds 0 and the noise is silent. Both sounds write `mix`, an audio pipe whose writers sum, and a last `gain` sets the level of the sum.
+Play the piece. Until the first response arrives, `wind` contains 0 and the noise is silent.
 
-## A page
+## Add a page
 
-A page shows the readings as they arrive and holds the piece's volume. A project has a page when its `project.lisp` names a port for it. Add `project.lisp` to `weather`:
+This stage adds a page that shows the temperature, the wind, and the pitch as they arrive. The page also contains a volume knob.
+
+A project has a page when its `project.lisp` specifies a port for it. Add `project.lisp` to `weather`:
 
 ```lisp
 (project :name "weather" :page-port 8000)
@@ -133,16 +143,21 @@ and replace `main.lisp` with:
         (section "Output" volume)))))
 ```
 
-- `knob` adds a volume control to the page and returns a control pipe, which takes the place of the constant `-12db`. Until the page sends a value, the pipe holds `:initial`.
-- `define` binds the two mappers, `pitch` and `blowing`, so the sound and the displays read the same pipes.
-- `readout` shows a pipe as text, and `meter` as a bar; each adds the `osc-out` that sends its pipe to the page. `quantize` rounds the temperature and the wind to a tenth and the pitch to 1 Hz before they are shown. `:unit :hz` writes the pitch in Hz or kHz; without a unit, a readout shows a number of 3 significant digits. `:hold 0` makes the meter follow the level without a peak line.
-- `page` lays out one panel of three sections. Each control and display takes its address from its label under its section's: `/chicago/temperature`, `/chicago/wind`, `/sound/pitch`, `/sound/air`, and `/output/volume`.
+- `knob` adds a volume control to the page and returns a control pipe. The pipe replaces the constant `-12db`. Until the page sends a value, the pipe contains the `:initial` value, -18 dB.
+- `define` binds the two mappers, `pitch` and `blowing`, so that the sound and the displays read the same pipes.
+- `readout` shows a pipe as text. Without a unit, it shows a number with 3 significant digits. `:unit :hz` shows the pitch in Hz or kHz.
+- `meter` shows a pipe as a bar. `:hold 0` makes the meter follow the level without a peak line.
+- `readout` and `meter` each add the `osc-out` that sends their pipe to the page.
+- `quantize` rounds the temperature and the wind to a tenth, and the pitch to 1 Hz, before they are shown.
+- `page` lays out one panel with three sections. The address of each control and display is its section's label followed by its own label: `/chicago/temperature`, `/chicago/wind`, `/sound/pitch`, `/sound/air`, and `/output/volume`.
 
-Play the piece. The page is at `http://localhost:8000/`, and the GUI editor shows it in a tab, "Page · weather".
+Play the piece. The page is at `http://localhost:8000/`, and the GUI editor shows it in a tab named "Page · weather".
 
-## Event streams
+## Play an event stream
 
-A stream delivers data as it happens, instead of on a schedule. `web-stream` holds a server-sent event stream open and reads each message as a JSON document. Wikimedia's recent changes stream sends a message for each edit to any Wikimedia wiki. Add a plucked note for each edit:
+This stage adds a plucked note for each edit to any Wikimedia wiki. An edit to a stub plays softly, and an edit to a long article plays at full velocity.
+
+A stream delivers data as it happens, instead of on a schedule. `web-stream` keeps a server-sent event stream open and reads each message as a JSON document. Wikimedia's recent changes stream sends a message for each edit to any Wikimedia wiki. Add a plucked note for each edit:
 
 ```lisp
 ;; The weather in Chicago as a tone and a wind, and Wikipedia's edits as
@@ -206,16 +221,17 @@ A stream delivers data as it happens, instead of on a schedule. `web-stream` hol
         (section "Output" volume)))))
 ```
 
-- Each message that holds field 0, `/length/new`, the edited page's new length in bytes, sets `size` and sends a value event on `edits`. A message without the field, such as a log entry, sends no event and plays nothing. With no `:fields`, a stream reads each whole document as one number, so a stream of JSON objects sends no events.
-- `sequencer` draws a note of a pentatonic scale at each event, and `trigger-notes` turns each event into a note of 120 ms at that pitch. The velocity mapper scales the logarithm of the length, so a stub plays softly and a long article at full velocity.
-- `play` plays the notes on a `pluck` instrument from `std/instruments` into `mix`, beside the tone and the noise.
-- Wikimedia asks clients to name themselves in a `User-Agent` header. Add a contact to the header before sharing a piece that uses the stream. Header values are part of the IR, so a header is as readable as the IR and the file that writes it.
+- Field 0, `/length/new`, is the edited page's new length in bytes. Each message that contains this field sets `size` and sends a value event on `edits`. A message without the field, such as a log entry, sends no event and plays nothing. Without `:fields`, a stream reads each whole document as one number, so a stream of JSON objects sends no events.
+- `sequencer` picks a note of a pentatonic scale at each event.
+- `trigger-notes` turns each event into a 120 ms note at that pitch. The velocity mapper scales the logarithm of the length, so a stub plays softly and a long article plays at full velocity.
+- `play` plays the notes on a `pluck` instrument from `std/instruments` into `mix`, alongside the tone and the noise.
+- `:headers` contains the `User-Agent` header. Wikimedia asks clients to identify themselves in this header. Add contact details to it before you share a piece that uses the stream. Header values are part of the IR, so anyone who can read the IR, or the file that writes it, can read the header.
 
-A stream that closes or fails connects again after 3 s, or after the stream's own retry time, doubling while failures repeat, up to 60 s, and sends the last event ID it received.
+Play the piece. When a stream closes or fails, it reconnects after 3 s, or after the stream's own retry time. The delay doubles while failures repeat, up to 60 s. On reconnecting, the stream sends the last event ID it received.
 
 ## Next
 
 - [Web data](../language.md#web-data) in the language reference describes `web-socket`, which reads a WebSocket, and `web-out`, which sends requests from a piece.
 - [Inputs and outputs](../guide/io.md#web-data) describes what web sources and sinks need from the machine.
 - [Primitives](../reference/primitives.md) lists every parameter of `web-in`, `web-stream`, `smoother`, and `noise`, with their ranges and defaults.
-- The examples `weather` and `edits`, in `examples/`, are complete versions of these pieces, each with a screen of its own drawn by `ui/script.js`.
+- The examples `weather` and `edits`, in `examples/`, are complete versions of these pieces. Each has its own screen, drawn by `ui/script.js`.

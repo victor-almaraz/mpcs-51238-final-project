@@ -2,13 +2,13 @@
 
 # Primitives
 
-Every primitive, by the name the language calls it by and its IR type. A parameter takes a constant, written in any unit of its dimension, or, where the table names pipe kinds, a pipe of one of those kinds. Defaults and ranges are in the units shown; levels are shown in decibels, and a level of 0 as silence. A time parameter that takes control pipes also takes a beat value, which follows the tempo. Ports connect pipes: inputs read them and outputs write them. The [language reference](../language.md) describes what the primitives do, and the [IR format](../ir.md) how they are written in the IR.
+This page lists every primitive by its name in the language and by its IR type. A parameter takes a constant or, when the Pipes column lists pipe kinds, a pipe of one of those kinds. A constant can be written in any unit of the parameter's dimension. Defaults and ranges are given in the units shown next to them. Levels are shown in decibels, and a level of 0 is shown as silence. A time parameter that accepts control pipes also accepts a beat value, which follows the tempo. Ports connect pipes. An input reads its pipes, and an output writes them. The [language reference](../language.md) describes what each primitive does, and the [IR format](../ir.md) describes how primitives are written in the IR.
 
 ## Sources
 
 ### audio-in
 
-IR type `audioIn`, a source. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `audioIn`. Role: source. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ IR type `audioIn`, a source. Inputs: none. Outputs: `:out` (audio, required).
 
 ### midi-in
 
-IR type `midiIn`, a source. Inputs: none. Outputs: `:out` (event, required).
+IR type: `midiIn`. Role: source. Inputs: none. Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@ IR type `midiIn`, a source. Inputs: none. Outputs: `:out` (event, required).
 
 ### osc-in
 
-IR type `oscIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (control). One of the outputs `:out` or `:value` is bound.
+IR type: `oscIn`. Role: source. Inputs: none. Outputs: `:out` (event), `:value` (control). At least one of the outputs `:out` or `:value` must be bound.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ IR type `oscIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (cont
 
 ### serial-in
 
-IR type `serialIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (control). One of the outputs `:out` or `:value` is bound.
+IR type: `serialIn`. Role: source. Inputs: none. Outputs: `:out` (event), `:value` (control). At least one of the outputs `:out` or `:value` must be bound.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ IR type `serialIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (c
 
 ### web-in
 
-IR type `webIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (control). One of the outputs `:out` or `:value` is bound. `:url` starts with `http://` or `https://`. `:fields` has at most 8 entries. `:fields`, when it has entries, has one for each channel of `:value`, when bound. Each entry of `:headers` is a request header, `Name: value`.
+IR type: `webIn`. Role: source. Inputs: none. Outputs: `:out` (event), `:value` (control). At least one of the outputs `:out` or `:value` must be bound. If `:url` is not empty, it must start with `http://` or `https://`. `:fields` can have at most 8 entries. If `:fields` has entries and `:value` is bound, `:fields` must have one entry for each channel of `:value`. Each entry of `:headers` must be a request header in the form `Name: value`.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -56,7 +56,7 @@ IR type `webIn`, a source. Inputs: none. Outputs: `:out` (event), `:value` (cont
 
 ### web-stream
 
-IR type `webStream`, a source. Inputs: none. Outputs: `:out` (event), `:value` (control). One of the outputs `:out` or `:value` is bound. `:url` starts with `http://` or `https://`. `:fields` has at most 8 entries. `:fields`, when it has entries, has one for each channel of `:value`, when bound. Each entry of `:headers` is a request header, `Name: value`.
+IR type: `webStream`. Role: source. Inputs: none. Outputs: `:out` (event), `:value` (control). At least one of the outputs `:out` or `:value` must be bound. If `:url` is not empty, it must start with `http://` or `https://`. `:fields` can have at most 8 entries. If `:fields` has entries and `:value` is bound, `:fields` must have one entry for each channel of `:value`. Each entry of `:headers` must be a request header in the form `Name: value`.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ IR type `webStream`, a source. Inputs: none. Outputs: `:out` (event), `:value` (
 
 ### web-socket
 
-IR type `webSocket`, a source. Inputs: none. Outputs: `:out` (event), `:value` (control). One of the outputs `:out` or `:value` is bound. `:url` starts with `ws://` or `wss://`. `:fields` has at most 8 entries. `:fields`, when it has entries, has one for each channel of `:value`, when bound. Each entry of `:headers` is a request header, `Name: value`.
+IR type: `webSocket`. Role: source. Inputs: none. Outputs: `:out` (event), `:value` (control). At least one of the outputs `:out` or `:value` must be bound. If `:url` is not empty, it must start with `ws://` or `wss://`. `:fields` can have at most 8 entries. If `:fields` has entries and `:value` is bound, `:fields` must have one entry for each channel of `:value`. Each entry of `:headers` must be a request header in the form `Name: value`.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -80,7 +80,7 @@ IR type `webSocket`, a source. Inputs: none. Outputs: `:out` (event), `:value` (
 
 ### audio-out
 
-IR type `audioOut`, a sink. Inputs: `:in` (audio, required). Outputs: none.
+IR type: `audioOut`. Role: sink. Inputs: `:in` (audio, required). Outputs: none.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ IR type `audioOut`, a sink. Inputs: `:in` (audio, required). Outputs: none.
 
 ### midi-out
 
-IR type `midiOut`, a sink. Inputs: `:in` (event, required). Outputs: none.
+IR type: `midiOut`. Role: sink. Inputs: `:in` (event, required). Outputs: none.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -98,7 +98,7 @@ IR type `midiOut`, a sink. Inputs: `:in` (event, required). Outputs: none.
 
 ### osc-out
 
-IR type `oscOut`, a sink. Inputs: `:in` (event), `:value` (control). Outputs: none. One of the inputs `:in` or `:value` is bound. With `:value` bound, `:address` is not empty.
+IR type: `oscOut`. Role: sink. Inputs: `:in` (event), `:value` (control). Outputs: none. At least one of the inputs `:in` or `:value` must be bound. If `:value` is bound, `:address` must not be empty.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -107,7 +107,7 @@ IR type `oscOut`, a sink. Inputs: `:in` (event), `:value` (control). Outputs: no
 
 ### buffer-save
 
-IR type `bufferSave`, a sink. Inputs: `:trigger` (event, required). Outputs: none.
+IR type: `bufferSave`. Role: sink. Inputs: `:trigger` (event, required). Outputs: none.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@ IR type `bufferSave`, a sink. Inputs: `:trigger` (event, required). Outputs: non
 
 ### serial-out
 
-IR type `serialOut`, a sink. Inputs: `:in` (event, required), `:value` (control). Outputs: none.
+IR type: `serialOut`. Role: sink. Inputs: `:in` (event, required), `:value` (control). Outputs: none.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -125,7 +125,7 @@ IR type `serialOut`, a sink. Inputs: `:in` (event, required), `:value` (control)
 
 ### web-out
 
-IR type `webOut`, a sink. Inputs: `:in` (event, required), `:value` (control). Outputs: `:dropped` (control). `:url` starts with `http://` or `https://`. `:fields` has at most 8 entries. `:fields`, when it has entries, has one for each channel of `:value`, when bound. With `:value` bound, `:fields` is not empty. Each entry of `:headers` is a request header, `Name: value`.
+IR type: `webOut`. Role: sink. Inputs: `:in` (event, required), `:value` (control). Outputs: `:dropped` (control). If `:url` is not empty, it must start with `http://` or `https://`. `:fields` can have at most 8 entries. If `:fields` has entries and `:value` is bound, `:fields` must have one entry for each channel of `:value`. If `:value` is bound, `:fields` must not be empty. Each entry of `:headers` must be a request header in the form `Name: value`.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -139,7 +139,7 @@ IR type `webOut`, a sink. Inputs: `:in` (event, required), `:value` (control). O
 
 ### sine-osc
 
-IR type `sineOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `sineOsc`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -148,7 +148,7 @@ IR type `sineOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
 
 ### saw-osc
 
-IR type `sawOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `sawOsc`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -157,7 +157,7 @@ IR type `sawOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
 
 ### pulse-osc
 
-IR type `pulseOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `pulseOsc`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ IR type `pulseOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required)
 
 ### triangle-osc
 
-IR type `triangleOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `triangleOsc`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -176,7 +176,7 @@ IR type `triangleOsc`, a generator. Inputs: none. Outputs: `:out` (audio, requir
 
 ### noise
 
-IR type `noise`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `noise`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -186,7 +186,7 @@ IR type `noise`, a generator. Inputs: none. Outputs: `:out` (audio, required).
 
 ### biquad
 
-IR type `biquad`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+IR type: `biquad`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -197,7 +197,7 @@ IR type `biquad`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` 
 
 ### svf
 
-IR type `svf`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio), `:low` (audio), `:band` (audio), `:high` (audio), `:notch` (audio). One of the outputs `:out`, `:low`, `:band`, `:high` or `:notch` is bound.
+IR type: `svf`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio), `:low` (audio), `:band` (audio), `:high` (audio), `:notch` (audio). At least one of the outputs `:out`, `:low`, `:band`, `:high` or `:notch` must be bound.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -207,7 +207,7 @@ IR type `svf`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (au
 
 ### ladder
 
-IR type `ladder`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+IR type: `ladder`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -219,7 +219,7 @@ IR type `ladder`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` 
 
 ### adsr
 
-IR type `adsr`, a generator. Inputs: `:in` (audio), `:gate` (event). Outputs: `:out` (audio, control, required). With `:in` bound, `:out` is an audio pipe.
+IR type: `adsr`. Role: generator. Inputs: `:in` (audio), `:gate` (event). Outputs: `:out` (audio, control, required). If `:in` is bound, `:out` must be an audio pipe.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -231,7 +231,7 @@ IR type `adsr`, a generator. Inputs: `:in` (audio), `:gate` (event). Outputs: `:
 
 ### lfo
 
-IR type `lfo`, a generator. Inputs: none. Outputs: `:out` (audio, control, required).
+IR type: `lfo`. Role: generator. Inputs: none. Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -243,7 +243,7 @@ IR type `lfo`, a generator. Inputs: none. Outputs: `:out` (audio, control, requi
 
 ### smoother
 
-IR type `smoother`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `smoother`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -254,7 +254,7 @@ IR type `smoother`, a generator. Inputs: `:in` (audio, control, required). Outpu
 
 ### delay-line
 
-IR type `delayLine`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+IR type: `delayLine`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -264,7 +264,7 @@ IR type `delayLine`, a generator. Inputs: `:in` (audio, required). Outputs: `:ou
 
 ### comb
 
-IR type `comb`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+IR type: `comb`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -275,7 +275,7 @@ IR type `comb`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (a
 
 ### allpass
 
-IR type `allpass`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+IR type: `allpass`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -287,7 +287,7 @@ IR type `allpass`, a generator. Inputs: `:in` (audio, required). Outputs: `:out`
 
 ### buffer-write
 
-IR type `bufferWrite`, a generator. Inputs: `:in` (audio, required), `:reset` (event). Outputs: `:position` (control).
+IR type: `bufferWrite`. Role: generator. Inputs: `:in` (audio, required), `:reset` (event). Outputs: `:position` (control).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -298,7 +298,7 @@ IR type `bufferWrite`, a generator. Inputs: `:in` (audio, required), `:reset` (e
 
 ### buffer-read
 
-IR type `bufferRead`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `bufferRead`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -308,7 +308,7 @@ IR type `bufferRead`, a generator. Inputs: none. Outputs: `:out` (audio, require
 
 ### sample-player
 
-IR type `samplePlayer`, a generator. Inputs: `:trigger` (event, required). Outputs: `:out` (audio, required), `:done` (event).
+IR type: `samplePlayer`. Role: generator. Inputs: `:trigger` (event, required). Outputs: `:out` (audio, required), `:done` (event).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -323,7 +323,7 @@ IR type `samplePlayer`, a generator. Inputs: `:trigger` (event, required). Outpu
 
 ### grains
 
-IR type `grains`, a generator. Inputs: `:trigger` (event). Outputs: `:out` (audio, required).
+IR type: `grains`. Role: generator. Inputs: `:trigger` (event). Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -341,7 +341,7 @@ IR type `grains`, a generator. Inputs: `:trigger` (event). Outputs: `:out` (audi
 
 ### wavetable-osc
 
-IR type `wavetableOsc`, a generator. Inputs: none. Outputs: `:out` (audio, required).
+IR type: `wavetableOsc`. Role: generator. Inputs: none. Outputs: `:out` (audio, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -355,7 +355,7 @@ IR type `wavetableOsc`, a generator. Inputs: none. Outputs: `:out` (audio, requi
 
 ### fft
 
-IR type `fft`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (frames, required).
+IR type: `fft`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (frames, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -364,11 +364,11 @@ IR type `fft`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (fr
 
 ### ifft
 
-IR type `ifft`, a generator. Inputs: `:in` (frames, required). Outputs: `:out` (audio, required).
+IR type: `ifft`. Role: generator. Inputs: `:in` (frames, required). Outputs: `:out` (audio, required).
 
 ### pv-delay
 
-IR type `pvDelay`, a generator. Inputs: `:in` (frames, required), `:redraw` (event). Outputs: `:out` (frames, required).
+IR type: `pvDelay`. Role: generator. Inputs: `:in` (frames, required), `:redraw` (event). Outputs: `:out` (frames, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -381,7 +381,7 @@ IR type `pvDelay`, a generator. Inputs: `:in` (frames, required), `:redraw` (eve
 
 ### pv-freeze
 
-IR type `pvFreeze`, a generator. Inputs: `:in` (frames, required). Outputs: `:out` (frames, required).
+IR type: `pvFreeze`. Role: generator. Inputs: `:in` (frames, required). Outputs: `:out` (frames, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -390,7 +390,7 @@ IR type `pvFreeze`, a generator. Inputs: `:in` (frames, required). Outputs: `:ou
 
 ### pv-blur
 
-IR type `pvBlur`, a generator. Inputs: `:in` (frames, required). Outputs: `:out` (frames, required).
+IR type: `pvBlur`. Role: generator. Inputs: `:in` (frames, required). Outputs: `:out` (frames, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -400,15 +400,15 @@ IR type `pvBlur`, a generator. Inputs: `:in` (frames, required). Outputs: `:out`
 
 ### add
 
-IR type `add`, a generator. Inputs: `:in` (audio, control, required, several pipes). Outputs: `:out` (audio, control, required).
+IR type: `add`. Role: generator. Inputs: `:in` (audio, control, required, accepts several pipes). Outputs: `:out` (audio, control, required).
 
 ### multiply
 
-IR type `multiply`, a generator. Inputs: `:in` (audio, control, required, several pipes). Outputs: `:out` (audio, control, required).
+IR type: `multiply`. Role: generator. Inputs: `:in` (audio, control, required, accepts several pipes). Outputs: `:out` (audio, control, required).
 
 ### mix
 
-IR type `mix`, a generator. Inputs: `:in` (audio, control, required, several pipes). Outputs: `:out` (audio, control, required). `:levels`, when it has entries, has one for each pipe of `:in`.
+IR type: `mix`. Role: generator. Inputs: `:in` (audio, control, required, accepts several pipes). Outputs: `:out` (audio, control, required). If `:levels` has entries, it must have one entry for each pipe of `:in`.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -416,7 +416,7 @@ IR type `mix`, a generator. Inputs: `:in` (audio, control, required, several pip
 
 ### gain
 
-IR type `gain`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `gain`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -424,7 +424,7 @@ IR type `gain`, a generator. Inputs: `:in` (audio, control, required). Outputs: 
 
 ### clip
 
-IR type `clip`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `clip`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -433,7 +433,7 @@ IR type `clip`, a generator. Inputs: `:in` (audio, control, required). Outputs: 
 
 ### pan
 
-IR type `pan`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required). `:out`, when bound, has a pipe of at least 2 channels.
+IR type: `pan`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required). If `:out` is bound, its pipe must have at least 2 channels.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -441,7 +441,7 @@ IR type `pan`, a generator. Inputs: `:in` (audio, required). Outputs: `:out` (au
 
 ### crossfade
 
-IR type `crossfade`, a generator. Inputs: `:a` (audio, control, required), `:b` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `crossfade`. Role: generator. Inputs: `:a` (audio, control, required), `:b` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -452,11 +452,11 @@ IR type `crossfade`, a generator. Inputs: `:a` (audio, control, required), `:b` 
 
 ### db-to-amp
 
-IR type `dbToAmp`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `dbToAmp`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### beats-to-seconds
 
-IR type `beatsToSeconds`, a generator. Inputs: `:in` (audio, control). Outputs: `:out` (audio, control, required).
+IR type: `beatsToSeconds`. Role: generator. Inputs: `:in` (audio, control). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -466,43 +466,43 @@ IR type `beatsToSeconds`, a generator. Inputs: `:in` (audio, control). Outputs: 
 
 ### neg
 
-IR type `neg`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `neg`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### abs
 
-IR type `abs`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `abs`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### exp
 
-IR type `exp`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `exp`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### log
 
-IR type `log`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `log`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### sin
 
-IR type `sin`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `sin`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### cos
 
-IR type `cos`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `cos`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### tanh
 
-IR type `tanh`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `tanh`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### floor
 
-IR type `floor`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `floor`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### round
 
-IR type `round`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `round`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 ### subtract
 
-IR type `subtract`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `subtract`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -510,7 +510,7 @@ IR type `subtract`, a generator. Inputs: `:in` (audio, control, required). Outpu
 
 ### divide
 
-IR type `divide`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `divide`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -518,7 +518,7 @@ IR type `divide`, a generator. Inputs: `:in` (audio, control, required). Outputs
 
 ### pow
 
-IR type `pow`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `pow`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -526,7 +526,7 @@ IR type `pow`, a generator. Inputs: `:in` (audio, control, required). Outputs: `
 
 ### min
 
-IR type `min`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `min`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -534,7 +534,7 @@ IR type `min`, a generator. Inputs: `:in` (audio, control, required). Outputs: `
 
 ### max
 
-IR type `max`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `max`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -542,15 +542,15 @@ IR type `max`, a generator. Inputs: `:in` (audio, control, required). Outputs: `
 
 ### quantize
 
-IR type `quantize`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `quantize`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
-| `:step` | number | 1 | from 0 | audio, control |
+| `:step` | number | 1 | at least 0 | audio, control |
 
 ### clamp
 
-IR type `clamp`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `clamp`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -559,7 +559,7 @@ IR type `clamp`, a generator. Inputs: `:in` (audio, control, required). Outputs:
 
 ### scale
 
-IR type `scale`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `scale`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -570,7 +570,7 @@ IR type `scale`, a generator. Inputs: `:in` (audio, control, required). Outputs:
 
 ### scale-exp
 
-IR type `scaleExp`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
+IR type: `scaleExp`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (audio, control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -583,7 +583,7 @@ IR type `scaleExp`, a generator. Inputs: `:in` (audio, control, required). Outpu
 
 ### note-to-freq
 
-IR type `noteToFreq`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
+IR type: `noteToFreq`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -591,15 +591,15 @@ IR type `noteToFreq`, a generator. Inputs: `:in` (event, required). Outputs: `:o
 
 ### gate
 
-IR type `gate`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
+IR type: `gate`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
 
 ### velocity
 
-IR type `velocity`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
+IR type: `velocity`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
 
 ### control-change
 
-IR type `controlChange`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
+IR type: `controlChange`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -608,7 +608,7 @@ IR type `controlChange`, a generator. Inputs: `:in` (event, required). Outputs: 
 
 ### pitch-bend
 
-IR type `pitchBend`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
+IR type: `pitchBend`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -617,7 +617,7 @@ IR type `pitchBend`, a generator. Inputs: `:in` (event, required). Outputs: `:ou
 
 ### event-filter
 
-IR type `eventFilter`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
+IR type: `eventFilter`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -629,7 +629,7 @@ IR type `eventFilter`, a generator. Inputs: `:in` (event, required). Outputs: `:
 
 ### osc-notes
 
-IR type `oscNotes`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
+IR type: `oscNotes`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -637,11 +637,11 @@ IR type `oscNotes`, a generator. Inputs: `:in` (event, required). Outputs: `:out
 
 ### voice-split
 
-IR type `voiceSplit`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required, several pipes).
+IR type: `voiceSplit`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required, accepts several pipes).
 
 ### trigger-notes
 
-IR type `triggerNotes`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
+IR type: `triggerNotes`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -651,7 +651,7 @@ IR type `triggerNotes`, a generator. Inputs: `:in` (event, required). Outputs: `
 
 ### metro
 
-IR type `metro`, a generator. Inputs: none. Outputs: `:out` (event, required).
+IR type: `metro`. Role: generator. Inputs: none. Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -659,7 +659,7 @@ IR type `metro`, a generator. Inputs: none. Outputs: `:out` (event, required).
 
 ### sequencer
 
-IR type `sequencer`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (control), `:events` (event). `:values` has an entry.
+IR type: `sequencer`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (control), `:events` (event). `:values` must have at least one entry.
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -668,7 +668,7 @@ IR type `sequencer`, a generator. Inputs: `:in` (event, required). Outputs: `:ou
 
 ### chance
 
-IR type `chance`, a generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
+IR type: `chance`. Role: generator. Inputs: `:in` (event, required). Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -676,7 +676,7 @@ IR type `chance`, a generator. Inputs: `:in` (event, required). Outputs: `:out` 
 
 ### threshold
 
-IR type `threshold`, a generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (event, required).
+IR type: `threshold`. Role: generator. Inputs: `:in` (audio, control, required). Outputs: `:out` (event, required).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|
@@ -685,11 +685,11 @@ IR type `threshold`, a generator. Inputs: `:in` (audio, control, required). Outp
 
 ### sample-and-hold
 
-IR type `sampleAndHold`, a generator. Inputs: `:trigger` (event, required), `:in` (audio, control, required). Outputs: `:out` (control, required).
+IR type: `sampleAndHold`. Role: generator. Inputs: `:trigger` (event, required), `:in` (audio, control, required). Outputs: `:out` (control, required).
 
 ### clip-player
 
-IR type `clipPlayer`, a generator. Inputs: none. Outputs: `:out` (event, required), `:playing` (control), `:queued` (control).
+IR type: `clipPlayer`. Role: generator. Inputs: none. Outputs: `:out` (event, required), `:playing` (control), `:queued` (control).
 
 | Parameter | Dimension | Default | Values | Pipes |
 |---|---|---|---|---|

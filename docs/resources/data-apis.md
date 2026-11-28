@@ -1,18 +1,20 @@
 # Live data APIs
 
-Public sources of live data that a piece reads with `web-in`, `web-stream`, or `web-socket`, without an account or a key. Each entry gives the endpoint, what it carries, and a call that reads it. Every endpoint answers JSON, and a field is a JSON Pointer into it ([Web data](../language.md#web-data)). Each provider's documentation states its terms and limits. Poll no faster than the data changes.
+Live data lets a piece follow the world as it changes: the weather, earthquakes, a space station's orbit, and edits and posts as they happen. This page lists public sources of live data that a piece can read with `web-in`, `web-stream`, or `web-socket`. None of them requires an account or a key. Each entry gives the endpoint, describes the data it carries, and shows a call that reads it. Every endpoint returns JSON, and each field is a JSON Pointer into that JSON ([Web data](../language.md#web-data)). The Example column names the piece in `examples/` that uses the source. Each provider's documentation states its terms and limits. Do not poll faster than the data changes.
 
 | API | Carries | Primitive | Example |
 |---|---|---|---|
 | [Open-Meteo](#open-meteo) | Current weather anywhere | `web-in` | `weather` |
-| [USGS earthquakes](#usgs-earthquakes) | Earthquakes of the past hour | `web-in` | |
+| [USGS earthquakes](#usgs-earthquakes) | Earthquakes in the past hour | `web-in` | |
 | [ISS position](#iss-position) | The International Space Station's latitude and longitude | `web-in` | |
 | [Wikimedia recent changes](#wikimedia-recent-changes) | Every edit to a Wikimedia wiki, as it happens | `web-stream` | `edits` |
 | [Bluesky Jetstream](#bluesky-jetstream) | Every public Bluesky post, as it happens | `web-socket` | `firehose` |
 
 ## Open-Meteo
 
-Current conditions for a latitude and longitude: temperature, wind, precipitation, cloud cover, and more, named in the URL's `current` list. Documentation: <https://open-meteo.com/en/docs>.
+Use the weather for values that drift slowly during a piece, such as a pitch or a noise level. The `weather` example sets the pitch of a tone from the temperature and the level of a noise from the wind speed.
+
+Open-Meteo gives current conditions at a latitude and longitude, such as temperature, wind, precipitation, and cloud cover. The URL's `current` list specifies which values the response contains. Documentation: <https://open-meteo.com/en/docs>.
 
 ```lisp
 (define forecast
@@ -20,33 +22,39 @@ Current conditions for a latitude and longitude: temperature, wind, precipitatio
 (web-in :url forecast :every 60s :fields ["/current/temperature_2m" "/current/wind_speed_10m"] :value weather)
 ```
 
-`weather` is a control pipe of two channels: degrees Celsius and km/h.
+`weather` is a control pipe with two channels. The first carries the temperature in degrees Celsius, and the second carries the wind speed in km/h.
 
 ## USGS earthquakes
 
-The United States Geological Survey's feed of every earthquake recorded in the past hour, as GeoJSON, regenerated every minute. Other feeds cover the past day, week, and month, and larger magnitudes only. Documentation: <https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php>.
+Use earthquakes for sparse, irregular values. The count and the latest magnitude change only when an earthquake is recorded.
+
+The United States Geological Survey publishes a GeoJSON feed of every earthquake recorded in the past hour. The feed is regenerated every minute. Other feeds cover the past day, week, and month, and some include only larger magnitudes. Documentation: <https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php>.
 
 ```lisp
 (web-in :url "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson"
         :every 60s :fields ["/metadata/count" "/features/0/properties/mag"] :value quakes)
 ```
 
-`quakes` holds the number of earthquakes in the past hour and the magnitude of the latest.
+`quakes` carries the number of earthquakes in the past hour and the magnitude of the latest one.
 
 ## ISS position
 
-The International Space Station's position over the Earth. The endpoint answers over plain HTTP only, and gives the coordinates as strings that hold numbers, which `web-in` reads as numbers. Documentation: <http://open-notify.org/Open-Notify-API/ISS-Location-Now/>.
+Use the station's position for values that change steadily and repeat with each orbit.
+
+The endpoint gives the International Space Station's position over the Earth. It serves plain HTTP only. It returns the coordinates as strings that contain numbers, and `web-in` reads them as numbers. Documentation: <http://open-notify.org/Open-Notify-API/ISS-Location-Now/>.
 
 ```lisp
 (web-in :url "http://api.open-notify.org/iss-now.json"
         :every 5s :fields ["/iss_position/latitude" "/iss_position/longitude"] :value station)
 ```
 
-`station` holds the latitude, −90 to 90, and the longitude, −180 to 180, in degrees.
+`station` carries the latitude (−90 to 90) and the longitude (−180 to 180), in degrees.
 
 ## Wikimedia recent changes
 
-A stream of server-sent events, one for each change to a page of any Wikimedia wiki, several each second. Wikimedia asks every client to name itself in a `User-Agent` header. Documentation: <https://wikitech.wikimedia.org/wiki/Event_Platform/EventStreams>.
+Use the stream of edits to trigger notes. The `edits` example plucks a note for each edit, with a velocity set by the page's new length.
+
+The source is a stream of server-sent events, one for each change to a page on any Wikimedia wiki. Several events arrive each second. Wikimedia asks every client to identify itself in a `User-Agent` header. Documentation: <https://wikitech.wikimedia.org/wiki/Event_Platform/EventStreams>.
 
 ```lisp
 (web-stream :url "https://stream.wikimedia.org/v2/stream/recentchange"
@@ -56,11 +64,13 @@ A stream of server-sent events, one for each change to a page of any Wikimedia w
             :out edits)
 ```
 
-Each change sends an event on `edits`, and `size` holds the page's new length in bytes.
+Each change sends an event on `edits`. `size` carries the page's new length in bytes.
 
 ## Bluesky Jetstream
 
-A WebSocket of the Bluesky network's public activity, filtered by the collections the URL names; `app.bsky.feed.post` is posts. Documentation: <https://github.com/bluesky-social/jetstream>.
+Use the stream of posts to trigger notes, one for each public post. The `firehose` example plays a short FM note for each post.
+
+The source is a WebSocket stream of public activity on the Bluesky network. The collections listed in the URL filter the stream. The collection `app.bsky.feed.post` contains posts. Documentation: <https://github.com/bluesky-social/jetstream>.
 
 ```lisp
 (web-socket :url "wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post"
@@ -68,4 +78,4 @@ A WebSocket of the Bluesky network's public activity, filtered by the collection
             :out posts)
 ```
 
-Each message on the stream sends an event on `posts`; Jetstream's documentation describes the kinds of message the collection filter passes.
+Each message on the stream sends an event on `posts`. Jetstream's documentation describes which kinds of message pass the collection filter.

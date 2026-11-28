@@ -19,15 +19,15 @@ The test suite compiles every example and checks that it compiles to the same va
 | `firehose` | Bluesky's Jetstream | A short FM note for each public Bluesky post. Each note's pitch and length are drawn at random |
 | `freeze-pedal` | Audio input 1, sustain pedal | A granular delay. The sustain pedal freezes it on what it heard just before the pedal went down |
 | `grain-cloud` | None | A cloud of grains over struck glass. The grains are jittered in time and pitch and spread across the stereo field |
-| `hectodrone` | Any MIDI keyboard | Four voices of one hundred sawtooths. The pitch-bend wheel sets their detuning, and the modulation wheel sets their filter |
+| `hectodrone` | Its page, any MIDI keyboard | Four voices of one hundred sawtooths. The Detune knob and the pitch-bend wheel set their detuning, and the Brightness knob and the modulation wheel set their filter |
 | `mini-clone` | Its page, a MIDI keyboard, audio input 1 | A monophonic synthesizer laid out after the Minimoog Model D. Its controls are on a panel in a web page |
-| `organ-pad` | A MIDI keyboard with two modulation wheels | A drawbar organ through a rotary speaker, a tape loop, and a reverb on each side |
+| `organ-pad` | Its page, a MIDI keyboard with two modulation wheels | A drawbar organ through a rotary speaker, a tape loop, and a reverb on each side |
 | `page-keys` | Its page | Eight subtractive voices and a chain of three pedals. The page is drawn from the instrument's and the effects' controls |
-| `phasing` | A MIDI keyboard with two modulation wheels | Two marimbas play one pattern on clocks that drift apart, over a pad of the held notes |
+| `phasing` | Its page, a MIDI keyboard with two modulation wheels | Two marimbas play one pattern on clocks that drift apart, over a pad of the held notes |
 | `rack` | Its page, a MIDI keyboard | A fixed modular synthesizer of thirteen modules. Patch it with cables in a web page |
 | `report` | None | Three detuned sines. Every four beats, the piece posts their loudness to a web endpoint |
-| `sampler-keys` | Any MIDI keyboard | One recording of middle C, played across the keyboard by eight voices |
-| `serial-knob` | A potentiometer on a USB serial board | A drone whose filter cutoff follows the potentiometer |
+| `sampler-keys` | Its page, any MIDI keyboard | One recording of middle C, played across the keyboard by eight voices |
+| `serial-knob` | Its page, a potentiometer on a USB serial board | A drone whose filter cutoff follows the potentiometer plus the page's Brightness knob |
 | `spectral-audioscape` | None | A short FM piano arpeggio, looped from a buffer through an eight-band spectral delay, a spectral freeze, and a reverb |
 | `straintest` | None | The engine's load test. Eight instruments of eight voices each play through two effects. Each voice is a stack of eight detuned layers |
 | `wavetable` | None | Three wavetable oscillators, a fifth and an octave apart. They sweep from a sine table to a square and back |
@@ -89,13 +89,13 @@ The pedal contains the reverb's mix and damping, and a footswitch that bypasses 
 
 ## phasing
 
-Generative loops in the manner of Steve Reich, for a MIDI keyboard with two modulation wheels. The project has three files: `phasing/loops.lisp` defines the pattern and the loops that play it, `phasing/marimba.lisp` defines the instrument, and `phasing/main.lisp` is the piece.
+Generative loops in the manner of Steve Reich, played from its page or a MIDI keyboard with two modulation wheels. The project has three files: `phasing/loops.lisp` defines the pattern and the loops that play it, `phasing/marimba.lisp` defines the instrument, and `phasing/main.lisp` is the piece.
 
 | Control | Effect |
 |---|---|
 | Keys | Set the loops' pitches. Up to five held notes are numbered as they are pressed: a new note takes the lowest number that no held note has. A pad also plays the held notes as a chord |
-| Wheel A (controller 1) | Phasing. The right marimba's clock runs up to 3% faster than the left's, so the two loops drift apart a step at a time. When the wheel returns to 0, the clocks run together again and keep the offset they reached |
-| Wheel B (controller 2) | Fill. As the wheel rises, the pattern's steps join one at a time, in a fixed order. At 0, only the first step sounds |
+| Wheel A (controller 1) | Phasing, added to the page's Phasing knob, the sum kept within 0 to 1. The right marimba's clock runs up to 3% faster than the left's, so the two loops drift apart a step at a time. When the sum returns to 0, the clocks run together again and keep the offset they reached |
+| Wheel B (controller 2) | Fill, added to the page's Fill knob, the sum kept within 0 to 1. As the sum rises, the pattern's steps join one at a time, in a fixed order. At 0, only the first step sounds |
 
 `wheel-a` and `wheel-b`, at the top of `main.lisp`, set the two controller numbers.
 
@@ -106,7 +106,7 @@ Under the loops, a pad plays the held notes and pulses in eighths of the left cl
 Its page is the loops' panel above a reverb pedal. The panel contains:
 
 - a screen of the twelve steps, which shows each marimba's place, each step's held note, and the steps the fill has joined;
-- below the screen, the tempo, the phasing, and the fill (the last two also on wheels A and B, the higher counting);
+- below the screen, the tempo, the phasing, and the fill (the last two add to wheels A and B, each sum kept within 0 to 1);
 - the pad's cutoff, resonance, attack, and release;
 - the breath's rate and depth;
 - the marimbas' and the pad's levels, with a level meter;
@@ -116,13 +116,13 @@ The pedal contains the reverb's mix and damping, and a footswitch that silences 
 
 ## organ-pad
 
-An additive organ pad with a tape loop to play along with, for a MIDI keyboard with two modulation wheels. The project has three files: `organ-pad/organ.lisp` defines the instrument, `organ-pad/effects.lisp` defines the rotary speaker and the tape loop, and `organ-pad/main.lisp` is the piece.
+An additive organ pad with a tape loop to play along with, played from its page or a MIDI keyboard with two modulation wheels. The project has three files: `organ-pad/organ.lisp` defines the instrument, `organ-pad/effects.lisp` defines the rotary speaker and the tape loop, and `organ-pad/main.lisp` is the piece.
 
 | Control | Effect |
 |---|---|
 | Keys | Six voices. Velocity sets each note's level. Envelope: 400 ms attack, 1.8 s release |
-| Wheel A (controller 1) | Registration, from a soft flute (down) to a full chorus (up) |
-| Wheel B (controller 2) | The tape loop's feedback, from 0 (one repeat) to 0.96 (repeats that fade over minutes) |
+| Wheel A (controller 1) | Registration, added to the page's Registration knob, the sum kept within 0 to 1: from the drawbars as set (the soft flute at start) at 0 to a full chorus at 1 |
+| Wheel B (controller 2) | The tape loop's feedback, added to the page's Repeats knob, the sum kept within 0 to 1: from 0 (one repeat) to 0.96 (repeats that fade over minutes) |
 
 `wheel-a` and `wheel-b`, at the top of `main.lisp`, set the two controller numbers.
 
@@ -133,7 +133,7 @@ The organ feeds one `chain` of a rotary speaker, a tape loop, and the standard l
 | Effect | Behavior |
 |---|---|
 | `rotary` | The turning horn sweeps a delay, which bends the pitch. The horn's direction moves the swept signal's level by up to 25%. The rotary mixes 70% swept signal with 30% dry. Its speed drifts on a slow LFO between 0.6 and 1.2 Hz. The two sides' horns turn half a turn apart |
-| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob, or wheel B where that is higher), and each pass is darker. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
+| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob plus wheel B, the sum kept within 0 to 1 and scaled to 0 to 0.96), and each pass is darker. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
 | `reverb` | Size 0.9, 35% wet |
 
 The two tape lengths differ, so a phrase's repeats move between the speakers and fall out of step with each other.
@@ -151,7 +151,7 @@ build-release/bin/espresso-client --compile examples/organ-pad/main.lisp | build
 Its page is the organ's panel above three pedals. The panel contains:
 
 - the nine drawbars, 0 to 8 each, starting at the soft flute;
-- the registration, which morphs from the drawbars to the full chorus and adds to wheel A (the higher of the two counts);
+- the registration, which morphs from the drawbars to the full chorus and adds to wheel A, the sum kept within 0 to 1;
 - the drawbars' drift;
 - the attack and release;
 - the volume, with a level meter;
@@ -251,8 +251,8 @@ A generative audioscape. One head loops a short FM piano arpeggio from a buffer,
 
 | Stage | Behavior |
 |---|---|
-| Spectral delay | Eight bands, two thirds of an octave apart, from 250 Hz to 6.3 kHz. Each band is a band-pass `svf` into a feedback delay (`comb`). Each band's delay (0.5 to 5 s) and feedback (0.3 to 0.8) were drawn at random once and are fixed in the piece |
-| Freeze | The standard library's `freeze` (4096-point `fft`, `pv-freeze`, `ifft`). Every 16 beats, a coin is tossed. The first heads leaves the freeze off, and each later heads turns it on or off. Each change fades over 2 s |
+| Spectral delay | Eight bands, two thirds of an octave apart, from 250 Hz to 6.3 kHz. Each band is a band-pass `svf` into a feedback delay (`comb`). Each band's delay starts between 0.5 and 5 s and its feedback between 0.3 and 0.8, values drawn at random once and written in the piece. A delay time eases over 100 ms when it changes |
+| Freeze | The standard library's `freeze` (4096-point `fft`, `pv-freeze`, `ifft`). Every 16 beats, a coin is tossed. The first heads leaves the freeze off, and each later heads turns it on or off. A bypassed freeze stays off. Each change fades over 2 s |
 | Reverb | The standard library's reverb, size 0.9, 40% wet |
 
 The same seed renders the same output.
@@ -260,8 +260,8 @@ The same seed renders the same output.
 Its page is a pedalboard of the piece's chain:
 
 - The loop pedal sets the head's speed through the arpeggio.
-- The spectral delay sets the bands' Q and damping, and each band's feedback. Each band's feedback is a slider under its delay time, four bands to a row. The pedal's LED follows the level.
-- The freeze sets the chance of the coin that engages it every 16 beats. Its footswitch holds the freeze as the coin does, and its LED is lit while either holds it.
+- The spectral delay sets each band's delay time, with a knob from 0.5 to 5 s, and its feedback, with a slider under the knob, four bands to a row. Below them are the bands' Q and damping. The pedal's LED follows the level.
+- The freeze sets the chance of the coin that turns it on or off every 16 beats. Its footswitch engages or bypasses the pedal, and a ring around the footswitch shows that it is engaged. The LED is lit while the freeze holds: while the coin holds it and the footswitch engages the pedal.
 - The reverb sets its mix and tone.
 
 A panel beside the board contains the volume and a level meter.
@@ -306,7 +306,7 @@ These examples read a serial device, web data, or a page in a browser. Their tes
 
 ### serial-knob
 
-A drone whose brightness follows a potentiometer. Two sawtooths 0.4 Hz apart pass through a ladder filter. The filter's cutoff, 200 Hz to 4 kHz, follows the reading from the first USB serial device at 115200 baud, smoothed over 30 ms. A board with a potentiometer on its first analog input prints the readings with this sketch:
+A drone whose brightness follows a potentiometer. Two sawtooths 0.4 Hz apart pass through a ladder filter. The filter's cutoff, 200 Hz to 4 kHz, follows the reading from the first USB serial device at 115200 baud, smoothed over 30 ms, plus the page's Brightness knob: the reading's share of its travel and the knob add, and the sum, kept within 0 to 1, sets the cutoff on an exponential scale. Without a board, the reading stays at 0 and the knob alone sets the cutoff. A board with a potentiometer on its first analog input prints the readings with this sketch:
 
 ```cpp
 void setup() { Serial.begin(115200); }
@@ -315,7 +315,7 @@ void loop() { Serial.println(analogRead(A0)); delay(10); }
 
 On Linux, opening the device requires membership in the `dialout` group.
 
-Its page is the drone's panel. It contains the sawtooths' pitch, the ladder filter's resonance, and the volume, with a level meter. Beside them are the board's reading, the cutoff it sets, and a meter of the cutoff's place on its travel from 200 Hz to 4 kHz. The example has no files of its own in `ui/`. Only the board turns the cutoff: a page that wrote the same control pipe would replace the board's readings.
+Its page is the drone's panel. It contains the sawtooths' pitch, the filter's brightness, which adds to the board's reading, its resonance, and the volume, with a level meter. Beside them are the board's reading, the cutoff it sets, and a meter of the cutoff's place on its travel from 200 Hz to 4 kHz. The example has no files of its own in `ui/`.
 
 ### weather
 
@@ -385,7 +385,7 @@ With `--page-lan`, the server also prints a pairing link for a phone or tablet o
 
 ### mini-clone
 
-A monophonic synthesizer laid out after the Minimoog Model D. Set it from its panel at `http://localhost:8000/`, and play it from a MIDI keyboard. Run it as `page-keys` runs, with `--root examples/mini-clone`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The panel is drawn in SVG, and the page controls sit over it.
+A monophonic synthesizer laid out after the Minimoog Model D. Set it from its panel at `http://localhost:8000/`, and play it from the panel's keys or a MIDI keyboard. Run it as `page-keys` runs, with `--root examples/mini-clone`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The panel is drawn in SVG, and the page controls sit over it.
 
 | Section | Controls |
 |---|---|
@@ -394,13 +394,13 @@ A monophonic synthesizer laid out after the Minimoog Model D. Set it from its pa
 | Mixer | Volumes and switches for the three oscillators, the external input (device input 1), and white or pink noise. An overload lamp lights with the piece's output level, fully at 0.1 |
 | Modifiers | A ladder filter: cutoff (±5 octaves around 440 Hz), emphasis, and amount of contour (up to 5 octaves). It also has filter modulation (up to two octaves either way) and keyboard control 1 and 2 (a third and two thirds of the keyboard's octaves). Filter and loudness contours of attack, decay, and sustain |
 | Output | Volume, the main output switch, and an A-440 reference tone. Beside them are the power switch, which silences the output while off, and a pilot lamp, lit while the page is connected and the power is on |
-| MIDI keyboard | The keys, the pitch wheel (±6 semitones, half an octave), and the mod wheel (controller 1), which scales the modulation |
+| Keyboard | The panel's keys or a MIDI keyboard's. The pitch wheel (±6 semitones, half an octave) is the MIDI keyboard's. The mod wheel, the panel's plus the MIDI keyboard's (controller 1), kept within 0 to 1, scales the modulation |
 
-While the decay switch is on, the contours release over their decay. While it is off, they release immediately. Glide blends glides of 60 ms, 250 ms, and 1 s as the knob turns. The panel sends every control's value each time it connects, so the piece starts where the panel is. Until then, the piece is silent.
+While the decay switch is on, the contours release over their decay. While it is off, they release immediately. Glide blends glides of 60 ms, 250 ms, and 1 s as the knob turns. Each time the panel connects, it takes the values the piece was last given, then sends every control's value, so a first panel starts the piece where the panel is and a later one shows the piece as it plays. Until then, the piece is silent.
 
 ### rack
 
-A fixed modular synthesizer. Patch it with cables on its page at `http://localhost:8000/`, and play it from a MIDI keyboard. Run it as `page-keys` runs, with `--root examples/rack`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The modules and cables are drawn in SVG, and the page controls sit over them.
+A fixed modular synthesizer. Patch it with cables on its page at `http://localhost:8000/`, and play it from the page's keys or a MIDI keyboard. The keyboard module's MOD knob adds to the MIDI modulation wheel at its MOD output, the sum kept within 0 to 1. Run it as `page-keys` runs, with `--root examples/rack`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The modules and cables are drawn in SVG, and the page controls sit over them.
 
 The rack contains thirteen modules, in this order: the keyboard, an LFO, noise, two envelopes, sample and hold, two VCOs, a mixer, a VCF, a VCA, a delay, and the output. The piece builds every cable that can exist, as a gain from an output into an input. The page sets the gain to 1 while the cable is plugged and to 0 while it is pulled. An input hears the sum of its cables. A cable into the same module or an earlier one passes through a feedback pipe and arrives a block later. Gate cables carry events. The keyboard's notes and the LFO's clock reach the envelopes and the sample and hold. A gate from the clock starts an envelope that does not sustain.
 

@@ -9,12 +9,12 @@
 ;; | Control         | Effect                                                     |
 ;; |-----------------|------------------------------------------------------------|
 ;; | Keys            | The loops' pitches; the pad plays them as a chord          |
-;; | Wheel A (CC 1)  | Phasing: the right marimba runs up to 3% faster than the left. At 0, both hold the offset they have reached |
-;; | Wheel B (CC 2)  | Fill: the pattern's steps join one at a time as it rises   |
+;; | Wheel A (CC 1)  | Phasing, added to the page's: the right marimba runs up to 3% faster than the left. At 0, both hold the offset they have reached |
+;; | Wheel B (CC 2)  | Fill, added to the page's: the pattern's steps join one at a time as it rises |
 ;;
 ;; Its page, drawn from the layout below, is the panel above a reverb
-;; pedal. The panel holds the tempo, the phasing, and the fill, which the
-;; page and the wheels set together, the higher of the two counting; the
+;; pedal. The panel holds the tempo, the phasing, and the fill, which add
+;; to wheels A and B, each sum kept within 0 to 1; the
 ;; pad's cutoff, resonance, attack, and release; the breath's rate and
 ;; depth; the marimbas' and the pad's levels; the output's level; and a
 ;; keyboard that holds notes as the MIDI keyboard does. The pedal holds the
@@ -84,16 +84,18 @@
         (pad-level (knob "Pad" :max 0db :initial -20db))
         (reverb-mix (knob "Mix" :initial 1 :unit :percent))
         (reverb-damping (knob "Damping" :initial 0.2 :unit :percent))
-        ;; The reverb's footswitch: at 0, its return is silent.
-        (return  (footswitch "On")))
+        ;; The reverb's footswitch: at 0, its return is silent. The return
+        ;; follows it over 20 ms, so a stomp does not click.
+        (return  (footswitch "On"))
+        (returned (pipe :control)))
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (voice-split :in notes :out slots)
     (let ((freqs (map (fn (s) (let ((f (pipe :control))) (note-to-freq :in s :out f) f)) slots))
           (held  (map (fn (s) (let ((g (pipe :control))) (gate :in s :out g) g)) slots))
-          ;; Each wheel, or its knob on the page where that is higher.
-          (drift (mapper (wheel notes wheel-a) (fn (w) (max w phasing))))
-          (fill  (mapper (wheel notes wheel-b) (fn (w) (max w filling))))
+          ;; Each wheel plus its knob on the page, the sum kept within 0 to 1.
+          (drift (mapper (wheel notes wheel-a) (fn (w) (clamp (+ w phasing) 0 1))))
+          (fill  (mapper (wheel notes wheel-b) (fn (w) (clamp (+ w filling) 0 1))))
           (ticks-l (clock tempo))
           (ticks-r (clock (mapper drift (fn (w) (* tempo (+ 1 (* 0.03 w))))))))
       (pattern-loop ticks-l freqs held fill left)
@@ -120,7 +122,8 @@
     (pan :in pulsed :position 0 :out master)
     (mix :in [bars-l bars-r pulsed] :levels [0.3 0.3 0.4] :out send)
     (process (make reverb :size 0.86 :damping reverb-damping :mix reverb-mix) send wet)
-    (pan :in (mapper wet (fn (x) (* x return))) :position 0 :out master)
+    (smoother :in return :time 20ms :out returned)
+    (pan :in (mapper wet (fn (x) (* x returned))) :position 0 :out master)
     (audio-out :in master :channel 0 :ceiling -1db)
     ;; The panel's meter: the sum of the marimbas and the pad, before the reverb.
     (smoother :in (mapper send (fn (x) (abs x))) :time 100ms :out level)

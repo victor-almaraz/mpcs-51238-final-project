@@ -54,10 +54,10 @@
 
 ;; A tape loop for playing with oneself: what is played comes back after
 ;; each side's time, and again at the feedback times the level of the pass
-;; before, each pass darker by damping. The feedback is repeats, or wheel,
-;; a control pipe such as a modulation wheel's, where that is higher, from
-;; 0 to 0.96. The tape's speed wavers by wow, so the repeats drift in
-;; pitch, very slightly. The output is the input with its repeats: the
+;; before, each pass darker by damping. The feedback is repeats plus
+;; wheel, a control pipe such as a modulation wheel's, the sum kept within
+;; 0 to 1 and scaled to 0 to 0.96. The tape's speed wavers by wow, so the
+;; repeats drift in pitch, very slightly. The output is the input with its repeats: the
 ;; effect's mix is 1, and the input is not attenuated.
 (defclass tape-loop (effect)
   ((mix     :initform 1)
@@ -71,6 +71,6 @@
   (let ((reel (fn (time) (swing 0.25hz 0 (unit-value (wow t) 's) (unit-value time 's))))
         (wheel (wheel t)))
     (comb :in in :time (sides (reel (nth (times t) 0)) (reel (nth (times t) 1))) :max-time 20s
-          :feedback (mapper (repeats t) (fn (r) (* (max r wheel) 0.96)))
+          :feedback (mapper (repeats t) (fn (r) (* (clamp (+ r wheel) 0 1) 0.96)))
           :damping (damping t) :out out)
     (gain :in in :amount 1 :out out)))

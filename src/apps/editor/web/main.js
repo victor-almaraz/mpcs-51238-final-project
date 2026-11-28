@@ -34,7 +34,6 @@ import {
 } from "./schemes.js";
 
 const layoutKey = "espresso.layout";
-const projectKey = "espresso.project";
 
 const projectsFolderKey = "espresso.projectsFolder";  // where New Project and Open Example last made a folder
 const recentProjectsKey = "espresso.recentProjects";  // the folders opened, the last first (Open Recent…)
@@ -306,14 +305,14 @@ class App {
     await events?.listen("server-line", ({ payload }) => this.addLog({ kind: "server", text: payload.text }));
     await events?.listen("server-exit", ({ payload }) => this.#serverEnded(payload));
     await events?.listen("project-changed", ({ payload }) => this.#diskChanged(payload));
-    // The project named on the command line (espresso PROJECT) comes before the one open last.
+    // Only a project named on the command line (espresso PROJECT) opens at start; otherwise the window starts with
+    // no folder, its Open Folder, New Project, Open Example, and recent folders, and the server with no root.
     const launched = await window.__TAURI__.core?.invoke("launch_project").catch(() => null);
-    const saved = launched ?? localStorage.getItem(projectKey);
-    await this.#startServer(saved);
+    await this.#startServer(launched);
     const connected = await this.#connectClient();
     this.#clientStarted();
-    // A folder the user opened meanwhile (Open Folder, a recent one) is not replaced by the saved one.
-    if (connected && saved && this.workspace.root === null) await this.openProject(saved, { quiet: !launched });
+    // A folder the user opened meanwhile (Open Folder, a recent one) is not replaced by the launched one.
+    if (connected && launched && this.workspace.root === null) await this.openProject(launched);
   }
 
   // The client: started, its notifications followed, and greeted. False when it could not start, said in the
@@ -399,7 +398,7 @@ class App {
   }
 
   /** Opens the project at `root`; false when it did not open (Cancel at the piece's stop, or a failure, said). */
-  async openProject(root, { quiet = false } = {}) {
+  async openProject(root) {
     await this.#commitTrash();
     // Another project stops the piece (the server takes the new root); the same one again does not.
     const same = this.workspace.root !== null && root.replace(/\/+$/, "") === this.workspace.root;
@@ -411,24 +410,21 @@ class App {
     try {
       await this.workspace.openProject(root);
     } catch (error) {
-      if (quiet) localStorage.removeItem(projectKey);
       this.#failed(`Could not open ${root}: ${error.message}`, `Could not open “${projectName(root)}”`);
       return false;
     } finally {
       this.opening = null;
       this.renderSide();
     }
-    localStorage.setItem(projectKey, this.workspace.root);  // canonical, as the server is started with it
     this.#noteRecentProject(this.workspace.root);
     this.page.pending = "front";  // a project's first page opens by itself
     // A folder the user opens shows its files, the side bar opened for them, unless focus went elsewhere meanwhile
-    // (a file opened); one restored at start keeps the layout.
-    if (!quiet) {
-      this.#showSide();
-      const lost = focusLost() || document.activeElement === focused;
-      if (lost) this.#treeRow()?.focus();
-    }
+    // (a file opened).
+    this.#showSide();
+    const lost = focusLost() || document.activeElement === focused;
+    if (lost) this.#treeRow()?.focus();
     if (!same) {
+      await this.#closePageWindow();  // the last project's page, whose piece has stopped
       // The stopped piece fades out before its server restarts with the new root, whose samples resolve against it.
       if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
       await this.#startServer(this.workspace.root);
@@ -1203,12 +1199,17 @@ class App {
   /** Close Folder: the project closes, its unsaved changes settled first, its piece stopped, its page closed. */
   async closeFolder() {
     if (this.workspace.root === null || !(await this.settleChanges())) return;
+    const wasPlaying = this.playing;
     if (!(await this.#stopForProject("Closing the folder"))) return;
     await this.#commitTrash();
     if (this.page.open) this.closePage();
+    await this.#closePageWindow();
     this.workspace.closeProject();
-    localStorage.removeItem(projectKey);
     this.#closed = [];
+    // The window is as at a start without a project, and so is the server: no root. The stopped piece fades out
+    // first; a project opened meanwhile has started the server with its own root.
+    if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
+    if (this.workspace.root === null) await this.#startServer(null);
   }
 
   // The project's files for Find in Files: each open file as it is in the editor, the others as on disk.
@@ -1968,6 +1969,14 @@ class App {
     created.once("tauri://destroyed", () => {
       this.page.windowUrl = null;
     });
+  }
+
+  // The page's window closed, when its project closes or another opens: it shows the stopped piece's page, and on
+  // the same port it would reach the next piece's.
+  async #closePageWindow() {
+    const open = await window.__TAURI__?.webviewWindow?.WebviewWindow.getByLabel("page");
+    this.page.windowUrl = null;
+    await open?.close().catch(() => {});
   }
 
   // The page's window on another page (a new port, another project): closed, and made again at the new address.

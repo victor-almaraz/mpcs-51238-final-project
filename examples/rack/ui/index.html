@@ -7,10 +7,15 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: #0b0b0b;
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+         padding: 1.5rem; background: #0b0b0b;
          --es-surface: #262626; --es-line: #4a4a4a; --es-text: #ece9e2; --es-focus: #ec8a3a; }
   /* The rack is drawn at 1800 by 590 and scaled to the window (fit()). */
   #stage { position: relative; flex: none; }
+  /* The keys under the rack, which join a MIDI keyboard's; as wide as the
+     rack at its scale. */
+  #keybed { flex: none; display: flex; }
+  #keybed es-keys { flex: 1; --es-keys-height: 110px; }
   #rack-box { position: absolute; left: 0; top: 0; width: 1800px; height: 590px; transform-origin: 0 0; }
   #rack-box > svg { position: absolute; left: 0; top: 0; display: block; width: 1800px; height: 590px;
                     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; user-select: none; -webkit-user-select: none; }
@@ -59,6 +64,7 @@
     <svg id="cables" viewBox="0 0 1800 590"></svg>
   </div>
 </div>
+<div id="keybed"><es-keys label="Keys" address="/note" low="36" high="84"></es-keys></div>
 <script src="/espresso.js"></script>
 <script src="/espresso-ui.js"></script>
 <script>
@@ -75,10 +81,12 @@
 
   // Scales the rack to the window, at most to its drawn size.
   function fit() {
-    const k = Math.min(1, (innerWidth - 48) / 1800, (innerHeight - 48) / 590);
+    const keybed = document.getElementById("keybed");
+    const k = Math.min(1, (innerWidth - 48) / 1800, (innerHeight - 48 - 12 - keybed.offsetHeight) / 590);
     box.style.transform = `scale(${k})`;
     stage.style.width = 1800 * k + "px";
     stage.style.height = 590 * k + "px";
+    keybed.style.width = 1740 * k + "px";  // the rack's frame, 30 in from each side
   }
   addEventListener("resize", fit);
   fit();
@@ -119,7 +127,7 @@
   // [name, label], and gate jacks are listed apart.
   const levels = lin(0, 1);
   const modules = [
-    { id: "kbd", title: "KBD", columns: 2, knobs: [], inputs: [],
+    { id: "kbd", title: "KBD", columns: 2, knobs: [["mod", "MOD", levels, 0, "level"]], inputs: [],
       outputs: [["kbd-pitch", "PITCH"], ["kbd-mod", "MOD"]], gateOutputs: [["kbd-gate", "GATE"]] },
     { id: "lfo", title: "LFO", columns: 2, knobs: [["rate", "RATE", exp(0.05, 20), 2, hertz]], inputs: [],
       outputs: [["lfo-tri", "TRI"], ["lfo-sqr", "SQR"]], gateOutputs: [["lfo-clock", "CLOCK"]] },
@@ -276,7 +284,9 @@
     return `M${a.x} ${a.y}C${a.x} ${a.y + sag} ${b.x} ${b.y + sag} ${b.x} ${b.y}`;
   };
   const compatible = (from, to) => from && to && from.output && !to.output && from.gate === to.gate;
-  function plug(from, to) {
+  // Plugs a cable, and sends it unless it came from the piece's state
+  // (another page, or the values the server keeps).
+  function plug(from, to, { sending = true } = {}) {
     const key = `${from}>${to}`;
     if (cables.has(key)) return;
     const path = svg("path", { d: curve(jacks.get(from), jacks.get(to)), class: "cable", stroke: palette[colorIndex++ % palette.length] },
@@ -284,16 +294,16 @@
     path.addEventListener("click", () => unplug(key));
     path.addEventListener("pointerdown", (e) => e.stopPropagation());
     cables.set(key, path);
-    send(cableAddress(from, to), 1);
+    if (sending) send(cableAddress(from, to), 1);
     store();
   }
-  function unplug(key) {
+  function unplug(key, { sending = true } = {}) {
     const path = cables.get(key);
     if (!path) return;
     path.remove();
     cables.delete(key);
     const [from, to] = key.split(">");
-    send(cableAddress(from, to), 0);
+    if (sending) send(cableAddress(from, to), 0);
     store();
   }
 
@@ -372,17 +382,27 @@
     for (const [from, to] of defaultPatch) plug(from, to);
   }
 
-  // Every cable once the socket opens, plugged or not, after the knobs'
-  // values (which the knobs send themselves), so the piece matches the
-  // page.
+  // The cables follow the piece's state: a cable another page plugs or
+  // pulls, and the cables the server keeps, which it sends when the page
+  // asks for its values (espresso-ui.js, Sync). Once that answer ends, the
+  // page sends every cable, plugged or not, as the knobs send their values,
+  // so the piece matches the page; a page that opens later shows the patch
+  // the piece plays instead of resetting it.
   const outputs = [...jacks.values()].filter((j) => j.output);
   const inputs = [...jacks.values()].filter((j) => !j.output);
-  document.addEventListener("DOMContentLoaded", () => espresso.onOpen(() => {
+  for (const from of outputs)
+    for (const to of inputs)
+      if (compatible(from, to))
+        espresso.on(cableAddress(from.name, to.name), (v) => {
+          if (v) plug(from.name, to.name, { sending: false });
+          else unplug(`${from.name}>${to.name}`, { sending: false });
+        });
+  espresso.on("/espresso/synced", () => {
     for (const from of outputs)
       for (const to of inputs)
         if (compatible(from, to)) send(cableAddress(from.name, to.name), cables.has(`${from.name}>${to.name}`) ? 1 : 0);
-    status.textContent = "Connected";
-  }));
+  });
+  document.addEventListener("DOMContentLoaded", () => espresso.onOpen(() => { status.textContent = "Connected"; }));
 </script>
 </body>
 </html>

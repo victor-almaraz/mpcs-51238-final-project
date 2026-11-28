@@ -7,7 +7,10 @@
 ;; the page port, and the piece's level returns to the panel as
 ;; ["/level", x]. The panel sends every control's value when it connects,
 ;; so the piece starts where the panel is. The keyboard's keys, pitch
-;; wheel, and modulation wheel (controller 1) arrive over MIDI.
+;; wheel, and modulation wheel (controller 1) arrive over MIDI. The page's
+;; keys, sent as ["/note", note, velocity], join the MIDI keyboard's, and
+;; its modulation wheel, ["/wheel/mod", x] from 0 to 1, adds to the MIDI
+;; keyboard's, the sum kept within 0 to 1.
 ;;
 ;; Pitch and cutoff are summed in octaves. Each oscillator plays the key's
 ;; pitch, with glide, tune, and the pitch wheel (half an octave either
@@ -16,9 +19,11 @@
 ;; one of six waveforms: triangle, triangle and sawtooth (reverse sawtooth
 ;; on oscillator 3), sawtooth, square, and wide and narrow rectangles.
 ;; Oscillator 3 can leave the keyboard, to serve as a slow modulation
-;; source; its frequency then sweeps three octaves either way. The modulation, oscillator 3 or noise as the
-;; modulation mix sets it, scaled by the mod wheel, moves the first two
-;; oscillators' pitch and the filter's cutoff when their switches are on.
+;; source; its frequency then sweeps three octaves either way. The
+;; modulation, oscillator 3 or noise as the modulation mix sets it, scaled
+;; by the mod wheel (the page's and the MIDI keyboard's), moves the first
+;; two oscillators' pitch and the filter's cutoff when their switches are
+;; on.
 ;; The mixer sums the oscillators, an external input (device input 1), and
 ;; white or pink noise into a ladder filter, whose cutoff follows its knob,
 ;; the keyboard (by a third, two thirds, or all of the key's octaves), and
@@ -98,6 +103,8 @@
         (note     (pipe :control))
         (bend     (pipe :control))
         (wheel    (pipe :control))
+        (midi-wheel (pipe :control))
+        (page-keys (pipe :event))
         (slow     (pipe :control))
         (slower   (pipe :control))
         (slowest  (pipe :control))
@@ -120,11 +127,15 @@
         (level    (pipe :control)))
     ;; The keyboard: its latest note (before the first key, the lowest MIDI
     ;; note, which no envelope has opened), its pitch wheel in semitones,
-    ;; and its modulation wheel.
+    ;; and its modulation wheel. The page's keys join the MIDI keyboard's,
+    ;; and the page's modulation wheel adds to the MIDI keyboard's.
     (midi-in :device "" :out notes)
+    (osc-in :port :page :out page-keys)
+    (osc-notes :in page-keys :out notes)
     (note-to-freq :in notes :out note)
     (pitch-bend :in notes :range 6st :out bend)
-    (control-change :in notes :cc 1 :out wheel)
+    (control-change :in notes :cc 1 :out midi-wheel)
+    (clip :in (sum [midi-wheel (control "/wheel/mod")]) :low 0 :high 1 :out wheel)
 
     ;; Glide: the knob blends glides of 60 ms, 250 ms, and 1 s, while the
     ;; glide switch is on.

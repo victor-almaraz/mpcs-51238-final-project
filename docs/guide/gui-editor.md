@@ -4,7 +4,7 @@ The GUI editor lets you write a piece, play it, and change it while it plays, al
 
 The editor is a desktop application built with Tauri. Its interface is a web page shown in the system's webview. Behind the interface, the editor runs the client as its sidecar. The sidecar reads and writes the project's files, compiles the project, and talks to the server. [Installing](installing.md#build-the-gui-editor) describes how to build the editor.
 
-The editor opens the project given on its command line (`espresso-editor PROJECT`). Without one, it opens the project that was open when the editor last closed. The editor starts the bundled `espresso-server` with the project as the server's root, and stops the server when the window closes. When another `espresso-server` is already listening on the port, the editor plays on that server and leaves it running.
+The editor opens the project given on its command line (`espresso-editor PROJECT`). Without one, the window opens with no folder and offers Open Folder, New Project, Open Example, and the recent folders. The editor starts the bundled `espresso-server` with the open project as the server's root, or with no root while no project is open, and stops the server when the window closes. When another `espresso-server` is already listening on the port, the editor plays on that server and leaves it running.
 
 This page writes keys as they are on Linux. On macOS, ⌘ replaces Ctrl in the keys that every scheme shares and in the CUA scheme's keys. Ctrl+Tab and Ctrl+Shift+Tab are exceptions and keep Ctrl. The Emacs, Vim, and nano schemes' own keys also keep Ctrl. On macOS, the CUA scheme uses different keys for five commands: Ctrl+- and Ctrl+Shift+- for Back and Forward, Ctrl+⌘F for Fullscreen, and Ctrl+Shift+Right and Ctrl+Shift+Left for Expand Selection and Shrink Selection.
 
@@ -41,9 +41,9 @@ Start a piece from a template or an example, or open a folder you already have. 
 - **Open Folder…** opens a folder as the project.
 - **Open Recent…** lists the last ten projects. Clear Recent Folders empties the list.
 - **Open Example…** copies one of the examples into a new folder and opens it.
-- **Close Folder** closes the project.
+- **Close Folder** closes the project, its page's tab, and its page's window.
 
-If a piece is playing, opening another project asks for confirmation first, then stops the piece.
+If a piece is playing, opening another project asks for confirmation first, then stops the piece. Opening another project also closes the page's window.
 
 The entry file is the file that Play plays. The editor chooses it in this order:
 
@@ -100,7 +100,7 @@ See and use the piece's page in a tab beside the code, or in its own window. Whe
 
 The first time a plan with a page plays, the page opens in a tab named `Page · NAME`. If you close that tab, Play opens it again in front of the code, and Update opens it behind the code. The Page button in the top bar and View → Show Page bring the tab to the front.
 
-The page's tab has a Reload button, the page's address, Open in Window, and Open in Browser. Drag the tab out of the tab strip to open the page in a separate window, for example on a second screen. That window closes when the editor closes. Save Page as ui/index.html, in Show All Commands, writes the drawn page into the project as the project's own page. If the project already has one, the command asks first.
+The page's tab has a Reload button, the page's address, Open in Window, and Open in Browser. Drag the tab out of the tab strip to open the page in a separate window, for example on a second screen. A page that opens, reloads, or moves to a window shows the values the piece's controls were last given, and every page open at once shows the changes made on the others. That window closes when the editor closes. Save Page as ui/index.html, in Show All Commands, writes the drawn page into the project as the project's own page. If the project already has one, the command asks first.
 
 ## The status bar
 

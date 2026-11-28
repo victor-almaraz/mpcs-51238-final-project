@@ -368,7 +368,7 @@
     check(document.querySelectorAll(".tree .row").length === 4, "every file is listed");
     check(text(".empty h1") === "No File Open", "the empty state without a file");
     check(document.title === "drone — espresso", "the title names the project: " + document.title);
-    check(localStorage.getItem("espresso.project") === "/projects/drone", "the project is remembered");
+    check(localStorage.getItem("espresso.project") === null, "the project is not stored to reopen at the next start");
     // The editor's server (editor-refactor.md §4h.2) started before the client, and again with the project's root
     // once its files are listed.
     await until(() => serverStarts.length === 2, "the server's start with the project's root");

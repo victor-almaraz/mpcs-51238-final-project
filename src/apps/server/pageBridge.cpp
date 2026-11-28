@@ -55,6 +55,16 @@ namespace {
 // How long the thread waits between rounds when nothing happens.
 constexpr int pollMs = 100;
 
+// The address of the OSC message @p osc: its bytes up to the first zero.
+std::string addressOf(std::span<const std::uint8_t> osc) {
+    std::string address;
+    for (const auto b : osc) {
+        if (b == 0) break;
+        address += static_cast<char>(b);
+    }
+    return address;
+}
+
 // The text form of the peer address of @p fd, or empty.
 std::string peerOf(int fd) {
     sockaddr_in a{};
@@ -257,6 +267,13 @@ void pageBridge::wake() const noexcept {
 void pageBridge::listen(std::optional<std::uint16_t> port) {
     if (port == wanted_ && (!port || *port != 0)) return;
     wanted_ = port;
+    // The values pages set belong to the piece on this port: kept across a
+    // stop, which closes the listener, and dropped for another port.
+    if (port && (port != valuesOf_ || *port == 0)) {
+        valuesOf_ = port;
+        const std::scoped_lock lock(mutex_);
+        values_.clear();
+    }
     fileHandle fresh;
     std::uint16_t bound = 0;
     if (port) {
@@ -301,11 +318,7 @@ void pageBridge::send(std::span<const std::uint8_t> osc) {
     // The last message to each of the active plan's addresses is kept for
     // the pages that connect later, so a page opened after a value was sent
     // shows it.
-    std::string address;
-    for (const auto b : osc) {
-        if (b == 0) break;
-        address += static_cast<char>(b);
-    }
+    std::string address = addressOf(osc);
     bool retains = false;
     {
         const std::scoped_lock lock(mutex_);
@@ -337,15 +350,65 @@ void pageBridge::send(std::span<const std::uint8_t> osc) {
 }
 
 // The last message to each address, for a page whose stream or socket has
-// just opened: written at once, all of them, ahead of anything queued.
+// just opened, or that asked for them: written at once, all of them, ahead
+// of anything queued. The values pages set come first and the piece's own
+// messages after them, so a display of an address both write shows the
+// piece's.
 void pageBridge::replay(connection& c) {
     std::vector<std::shared_ptr<const outgoing>> messages;
     {
         const std::scoped_lock lock(mutex_);
-        messages.reserve(retained_.size());
+        messages.reserve(values_.size() + retained_.size());
+        for (const auto& [address, message] : values_) messages.push_back(message);
         for (const auto& [address, message] : retained_) messages.push_back(message);
     }
     write(c, messages);
+}
+
+// A page's messages (io.md §12.5). A sync request is answered on its own
+// connection: every value kept, then syncedAddress, after which the page's
+// controls send their values, now the ones the piece was last given (ui.md
+// §5.3). Every other message is kept as its address's value, sent to the
+// other open pages so they show it, and delivered to the piece.
+void pageBridge::fromPage(connection& c, std::vector<oscBytes> messages) {
+    std::vector<oscBytes> delivered;
+    delivered.reserve(messages.size());
+    for (auto& m : messages) {
+        std::string address = addressOf(m);
+        if (address == syncAddress) {
+            if (!c.listens()) continue;  // a POST has no stream to answer on
+            replay(c);
+            const auto end = protocol::encode({.address = std::string(syncedAddress), .args = {}});
+            if (auto json = messageToPage(end)) {
+                const std::array ended{
+                    std::make_shared<const outgoing>(outgoing{.json = std::move(*json), .osc = end})};
+                write(c, ended);
+            }
+            continue;
+        }
+        // The server's own addresses are not values.
+        if (!address.starts_with(metadata::pageServerPrefix)) {
+            if (auto json = messageToPage(m)) {
+                const auto shown =
+                    std::make_shared<const outgoing>(outgoing{.json = std::move(*json), .osc = m});
+                {
+                    const std::scoped_lock lock(mutex_);
+                    values_.insert_or_assign(std::move(address), shown);
+                }
+                for (auto& [fd, other] : connections_) {
+                    if (fd == c.fd.get() || !other->listens()) continue;
+                    if (other->queued.size() >= connectionQueue) {
+                        counts_.dropped.fetch_add(1);  // this page reads too slowly; others are unaffected
+                        continue;
+                    }
+                    other->queued.push_back(shown);
+                    counts_.sent.fetch_add(1);
+                }
+            }
+        }
+        delivered.push_back(std::move(m));
+    }
+    deliver(std::move(delivered));
 }
 
 void pageBridge::serve(std::shared_ptr<const std::string> page) {
@@ -714,7 +777,7 @@ void pageBridge::post(connection& c, const httpMessage& request) {
         refuse(c, 400, error);
         return;
     }
-    deliver(std::move(*messages));
+    fromPage(c, std::move(*messages));
     c.out += response(204, {}, {});
 }
 
@@ -804,7 +867,7 @@ void pageBridge::frames(connection& c, std::string_view bytes) {
         case opcode::text: {
             std::string why;
             if (auto batch = messagesFromPage(m.payload, why)) {
-                deliver(std::move(*batch));
+                fromPage(c, std::move(*batch));
             } else {
                 counts_.dropped.fetch_add(1);
             }
@@ -813,7 +876,7 @@ void pageBridge::frames(connection& c, std::string_view bytes) {
         case opcode::binary: {
             const std::vector<std::uint8_t> raw(m.payload.begin(), m.payload.end());
             if (auto osc = binaryFromPage(raw)) {
-                deliver({std::move(*osc)});
+                fromPage(c, {std::move(*osc)});
             } else {
                 counts_.dropped.fetch_add(1);
             }

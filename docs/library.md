@@ -139,13 +139,13 @@ Use `synth-panel` to adjust an instrument with knobs on the piece's page. `(synt
 These instrument slots have controls:
 
 - every instrument's `:level`
-- `subtractive`'s, `fm`'s, and `sampler`'s `:attack`, `:sustain`, and `:release`
-- `subtractive`'s `:cutoff`, `:env-amount`, `:resonance`, and `:decay`
+- `subtractive`'s, `fm`'s, and `sampler`'s `:attack`, `:decay`, `:sustain`, and `:release`
+- `subtractive`'s `:cutoff`, `:env-amount`, and `:resonance`
 - `fm`'s `:ratio` and `:index`
 - `pluck`'s `:feedback` and `:damping`
 - `drum-kit`'s `:kick-level`, `:kick-decay`, `:snare-level`, `:snare-decay`, `:clap-level`, `:clap-decay`, `:hat-level`, `:hat-decay`, and `:tone`
 
-The other slots are fixed when the voices are built, so they have no control. These are `:voices`, `:wave`, and `sampler`'s `:buffer`, `:root`, `:start`, and `:loop`. `enveloped`'s `:decay` has no control, because `fm` doubles it in arithmetic that does not accept a pipe. `subtractive` gives its own `:decay` a control.
+The other slots are fixed when the voices are built, so they have no control. These are `:voices`, `:wave`, and `sampler`'s `:buffer`, `:root`, `:start`, and `:loop`.
 
 ## std/effects
 
@@ -193,7 +193,7 @@ Each effect takes these initargs:
 | Class | Initarg | Default | Meaning |
 |---|---|---|---|
 | `effect` | `:mix` | 0.5 | Wet proportion, 0 (dry) to 1 (wet) |
-| `echo` | `:time` | 0.5 beat | Time between repeats, at most 4 s. A time in beats follows the tempo |
+| `echo` | `:time` | 250 ms | Time between repeats, at most 4 s. A time in beats follows the tempo |
 | | `:feedback` | 0.4 | Level of each repeat relative to the one before, -1 to 1 |
 | | `:damping` | 0.3 | How much darker each repeat is, 0 to 1 |
 | `chorus` | `:rate` | 0.8 Hz | Rate of the delay's sweep |
@@ -211,7 +211,7 @@ Each effect takes these initargs:
 | `freeze` | `:hold` | 0 | Above 0.5, the captured spectrum sustains. A constant or a control pipe |
 | | `:fade`, `:size` | 50 ms, 2048 | Crossfade time into and out of the hold, and FFT size |
 | | `:mix` | 1 | As for every effect, but with a default of 1 |
-| `granular-delay` | `:time` | 250 ms | How far behind the input the grains read |
+| `granular-delay` | `:time` | 250 ms | How far behind the input the grains read, at most 100 ms less than `:length` |
 | | `:length` | 2 s | Length of the ring that the input is recorded into. `:time` and `:jitter` fit inside it |
 | | `:density`, `:duration` | 20 Hz, 80 ms | Grains per second, and the length of each grain |
 | | `:jitter` | 20 ms | A random delay, up to this amount, subtracted from each grain's time |
@@ -243,15 +243,19 @@ Use `chain` to build a pedalboard: effects in series that you switch on and off 
 These effect slots have controls:
 
 - every effect's `:mix`
-- `echo`'s `:feedback` and `:damping`
-- `chorus`'s `:rate`
-- `reverb`'s `:damping`
+- `echo`'s `:time` (20 ms to 2 s), `:feedback`, and `:damping`
+- `chorus`'s `:rate`, `:delay` (5 ms to 30 ms), and `:depth` (0 to 10 ms)
+- `reverb`'s `:size` (0.7 to 0.98, Freeverb's range of room sizes) and `:damping`
 - `overdrive`'s `:drive`, `:tone`, and `:level`
-- `spectral-delay`'s `:time`, `:spread`, and `:feedback`
+- `spectral-delay`'s `:time` (10 ms to 4 s), `:spread`, and `:feedback`
 - `freeze`'s `:hold`, as a toggle
-- `granular-delay`'s `:density`, `:duration`, `:jitter`, `:pitch`, and `:pitch-jitter`
+- `granular-delay`'s `:time` (20 ms to 1.5 s), `:density`, `:duration`, `:jitter`, `:pitch`, and `:pitch-jitter`, and its `:record`, as a toggle
 
-The other slots have no control, because they are fixed when the effect is built or are used in arithmetic that does not accept a pipe. These are `echo`'s `:time`, `chorus`'s `:delay` and `:depth`, `reverb`'s `:size`, `granular-delay`'s `:time`, `:length`, and `:record`, `spectral-delay`'s `:shape` and `:max-time`, `freeze`'s `:fade`, and the FFT sizes.
+A slot given a value outside its knob's range widens the range to include it. A slot given a beat value keeps it and has no control, because a knob's range in seconds cannot follow the tempo: `(make echo :time 0.75beat)` repeats every three quarters of a beat at any tempo, with no Time knob, and `(make echo :time 400ms)` has a Time knob.
+
+`echo`'s time, and `chorus`'s delay and depth, ease over 100 ms when a knob or a modulation moves them. A delay line whose time jumps skips its read position through its buffer in one block, which sounds as a burst of noise. The eased time glides instead, and the repeats bend in pitch while it moves, as a tape delay's do. `spectral-delay` and `granular-delay` need no easing: a spectral delay changes each bin's delay between frames, and each grain is windowed.
+
+The other slots have no control, because they are fixed when the effect is built. These are `granular-delay`'s `:length`, `spectral-delay`'s `:shape` and `:max-time`, `freeze`'s `:fade`, and the FFT sizes.
 
 Each slot of the library classes has an accessor named after its initarg, except these:
 

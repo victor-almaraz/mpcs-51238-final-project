@@ -9,17 +9,16 @@
 ;; | Control        | Effect                                                         |
 ;; |----------------|----------------------------------------------------------------|
 ;; | Keys           | Six voices; velocity sets each note's level                   |
-;; | Wheel A (CC 1) | Registration: from the drawbars as set (a soft flute without the page; down) to a full chorus (up) |
-;; | Wheel B (CC 2) | The tape loop's feedback: from one repeat (down) to repeats that fade over minutes (up) |
+;; | Wheel A (CC 1) | Registration, added to the page's: from the drawbars as set (a soft flute without the page; at 0) to a full chorus (at 1) |
+;; | Wheel B (CC 2) | The tape loop's feedback, added to the page's Repeats: from one repeat (at 0) to repeats that fade over minutes (at 1) |
 ;;
 ;; Its page, drawn from the layout below, is the organ's panel above three
 ;; pedals. The panel holds the nine drawbars, 0 to 8 each, starting at the
 ;; soft flute; the registration, which morphs from them to the full chorus
-;; and which the page and wheel A set together, the higher of the two
-;; counting; the drawbars' drift; the attack, the release, and the volume;
-;; the output's level; and a keyboard that plays the voices as the MIDI
-;; keyboard does. The rotary pedal holds its mix, the tape loop its
-;; repeats, set with wheel B as the registration is with wheel A, its
+;; and adds to wheel A, the sum kept within 0 to 1; the drawbars' drift;
+;; the attack, the release, and the volume; the output's level; and a
+;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its mix, the tape loop its
+;; repeats, which add to wheel B as the registration adds to wheel A, its
 ;; damping, and its mix, and the reverb its damping and mix; each pedal's
 ;; footswitch bypasses it. The pedals are the chain's, drawn from the
 ;; effects' :control slots. ui/script.js names the registration's and the
@@ -70,7 +69,7 @@
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (play (make drawbar-organ
-                :drawbars (drifting-drawbars set (mapper (wheel notes wheel-a) (fn (w) (max w registration))) drift)
+                :drawbars (drifting-drawbars set (mapper (wheel notes wheel-a) (fn (w) (clamp (+ w registration) 0 1))) drift)
                 :attack attack :release release :level volume)
           notes organ)
     ;; The chain: the rotary widens the organ to two sides, whose horns turn

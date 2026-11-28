@@ -76,4 +76,17 @@ inline constexpr std::string_view pageReloadAddress = "/espresso/reload";
 /// as pageReloadAddress is.
 inline constexpr std::string_view pageClipsAddress = "/espresso/clips";
 
+/// The address on which a page asks the server for the values its addresses
+/// were last given; the server answers that page alone with them, then
+/// pageSyncedAddress. Reserved as pageReloadAddress is.
+inline constexpr std::string_view pageSyncAddress = "/espresso/sync";
+
+/// The address that ends the server's answer to pageSyncAddress. Reserved
+/// as pageReloadAddress is.
+inline constexpr std::string_view pageSyncedAddress = "/espresso/synced";
+
+/// The prefix of every address the server reserves on the page port, those
+/// above and any it adds; no control, display, or node there may use it.
+inline constexpr std::string_view pageServerPrefix = "/espresso/";
+
 }  // namespace metadata

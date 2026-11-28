@@ -41,35 +41,57 @@
     (call-next-method e in wet)
     (crossfade :a in :b wet :position (wet-mix e) :law :linear :out out)))
 
+;; A time slot's value as a time parameter takes it: a pipe (a knob's,
+;; or a modulated knob's) as it is, and a constant as a plain number of
+;; seconds, for arithmetic and parameters that take plain numbers.
+(define (seconds-of v)
+  (if (pipe? v) v (unit-value v 's)))
+
+;; A delay time t that a knob or a modulation moves, eased over 100 ms:
+;; a jump in a delay's time otherwise skips its read position through the
+;; buffer in one block, a burst of noise, where an eased time glides in
+;; pitch as a tape delay's does. A constant passes as it is.
+(define (eased-time t)
+  (if (pipe? t)
+      (let ((eased (pipe :control)))
+        (smoother :in t :time 100ms :out eased)
+        eased)
+      t))
+
 ;; An echo: repeats every time, each feedback times the last and darker
-;; by damping. A time in beats follows the tempo.
+;; by damping. Its time knob runs from 20 ms to 2 s; a time in beats
+;; follows the tempo and has no knob (a knob's range in seconds cannot
+;; follow it).
 (defclass echo (effect)
-  ((time     :initarg :time     :initform 0.5beat :accessor time)
-   (feedback :initarg :feedback :initform 0.4     :accessor feedback :control (knob :max 0.95 :unit :percent))
-   (damping  :initarg :damping  :initform 0.3     :accessor damping :control (knob :unit :percent))))
+  ((time     :initarg :time     :initform 250ms :accessor time :control (knob :min 20ms :max 2s :scale :exp))
+   (feedback :initarg :feedback :initform 0.4   :accessor feedback :control (knob :max 0.95 :unit :percent))
+   (damping  :initarg :damping  :initform 0.3   :accessor damping :control (knob :unit :percent))))
 
 (defmethod process ((e echo) in out)
-  (comb :in in :time (time e) :max-time 4s
+  (comb :in in :time (eased-time (time e)) :max-time 4s
         :feedback (feedback e) :damping (damping e) :out out))
 
 ;; A chorus: the input delayed by about delay, the delay swept by depth
-;; at rate, which detunes the copy against the dry signal.
+;; at rate, which detunes the copy against the dry signal. Delay and depth
+;; together stay within the line's 50 ms, and their knobs are eased as an
+;; echo's time is.
 (defclass chorus (effect)
   ((rate  :initarg :rate  :initform 0.8hz :accessor rate :control (knob :min 0.05hz :max 5hz))
-   (delay :initarg :delay :initform 15ms  :accessor delay)
-   (depth :initarg :depth :initform 4ms   :accessor depth)))
+   (delay :initarg :delay :initform 15ms  :accessor delay :control (knob :min 5ms :max 30ms))
+   (depth :initarg :depth :initform 4ms   :accessor depth :control (knob :min 0ms :max 10ms))))
 
 (defmethod process ((c chorus) in out)
   (let ((time (pipe :control)))
     (lfo :shape :sine :rate (rate c)
-         :depth (unit-value (depth c) 's) :offset (unit-value (delay c) 's) :out time)
+         :depth (eased-time (seconds-of (depth c))) :offset (eased-time (seconds-of (delay c))) :out time)
     (delay-line :in in :time time :max-time 50ms :out out)))
 
 ;; A reverb: Schroeder's reverberator with Freeverb's tunings, four damped
 ;; feedback combs in parallel and two allpass diffusers in series. Size
-;; sets the combs' feedback, so the decay time.
+;; sets the combs' feedback, so the decay time, over Freeverb's range of
+;; room sizes, 0.7 to 0.98.
 (defclass reverb (effect)
-  ((size    :initarg :size    :initform 0.84 :accessor size)
+  ((size    :initarg :size    :initform 0.84 :accessor size :control (knob :min 0.7 :max 0.98))
    (damping :initarg :damping :initform 0.2  :accessor damping :control (knob :unit :percent))))
 
 (defmethod process ((r reverb) in out)
@@ -77,7 +99,8 @@
         (combs    (pipe :audio :channels (channel-count out)))
         (diffused (pipe :audio :channels (channel-count out))))
     ;; Each comb's gain grows as 1 / (1 - size), and four sum: scale the input to match.
-    (gain :in in :amount (- 1 (size r)) :out scaled)
+    (gain :in in :amount (let ((s (size r))) (if (pipe? s) (mapper s (fn (x) (- 1 x))) (- 1 s)))
+          :out scaled)
     (map (fn (t) (comb :in scaled :time t :max-time 40ms :feedback (size r) :damping (damping r) :out combs))
          [25.31ms 28.96ms 32.24ms 35.31ms])
     (allpass :in combs :time 12.61ms :feedback 0.5 :out diffused)
@@ -98,23 +121,29 @@
 ;; A granular delay (samples.md §8.4): the input recorded into a ring of
 ;; length, and grains read from it time behind the writer's head, each up
 ;; to jitter later. A record of 0, a constant or a control pipe, freezes
-;; the ring, and the grains keep playing what it holds.
+;; the ring, and the grains keep playing what it holds. The time knob
+;; runs from 20 ms to 1.5 s, inside the default ring; a time is kept a
+;; tenth of a second short of the ring's length, so no grain reads across
+;; the writer's head.
 (defclass granular-delay (effect)
-  ((time         :initarg :time         :initform 250ms :accessor time)
+  ((time         :initarg :time         :initform 250ms :accessor time :control (knob :min 20ms :max 1.5s :scale :exp))
    (length       :initarg :length       :initform 2s    :accessor ring-length)
    (density      :initarg :density      :initform 20hz  :accessor density :control (knob :min 2hz :max 80hz))
    (duration     :initarg :duration     :initform 80ms  :accessor duration :control (knob :min 20ms :max 400ms :scale :exp))
    (jitter       :initarg :jitter       :initform 20ms  :accessor jitter :control (knob :min 0ms :max 150ms))
    (pitch        :initarg :pitch        :initform 0st   :accessor pitch :control (knob :min -12st :max 12st))
    (pitch-jitter :initarg :pitch-jitter :initform 0st   :accessor pitch-jitter :control (knob :min 0st :max 12st))
-   (record       :initarg :record       :initform 1     :accessor record)))
+   (record       :initarg :record       :initform 1     :accessor record :control (toggle))))
 
 (defmethod process ((g granular-delay) in out)
   (let ((ring   (buffer :channels (channel-count out) :seconds (ring-length g)))
         (head   (pipe :control))
         (behind (pipe :control)))
     (buffer-write :buffer ring :in in :record (record g) :position head)
-    (subtract :in head :b (unit-value (time g) 's) :out behind)
+    (subtract :in head
+              :b (let ((t (seconds-of (time g))) (longest (- (unit-value (ring-length g) 's) 0.1)))
+                   (if (pipe? t) (mapper t (fn (x) (min x longest))) (min t longest)))
+              :out behind)
     (grains :buffer ring :position behind :density (density g) :duration (duration g)
             :jitter (jitter g) :pitch (pitch g) :pitch-jitter (pitch-jitter g)
             :out out)))

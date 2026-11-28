@@ -7,10 +7,16 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: #0b0b0b;
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+         padding: 1.5rem; background: #0b0b0b;
          --es-surface: #262626; --es-line: #4a4a4a; --es-text: #ece9e2; --es-focus: #ec8a3a; }
   /* The panel is drawn at 1800 by 580 and scaled to the window (fit()). */
   #stage { position: relative; flex: none; }
+  /* The keybed under the panel: the mod wheel, then 44 keys, F to C, as the
+     Model D's; as wide as the panel at its scale. */
+  #keybed { flex: none; display: flex; align-items: stretch; gap: 16px; }
+  #keybed es-keys { flex: 1; --es-keys-height: 110px; }
+  #keybed es-slider { --es-slider-length: 110px; --es-slider-thickness: 14px; }
   #panel-box { position: absolute; left: 0; top: 0; width: 1800px; height: 580px; transform-origin: 0 0; }
   svg#panel { display: block; width: 1800px; height: 580px;
               font-family: Futura, "Century Gothic", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
@@ -49,10 +55,16 @@
 <body>
 <!-- The panel of the Minimoog Model D, its sections and controls where its
      operation manual's panel figures place them, on a grid of five rows
-     (120, 182, 244, 306, and 368); a λ takes the logo's place. The
-     keyboard and its wheels are a MIDI keyboard's. -->
+     (120, 182, 244, 306, and 368); a λ takes the logo's place. Under it
+     are the mod wheel and the keys, which join a MIDI keyboard's: the mod
+     wheel adds to the MIDI keyboard's, and its pitch wheel is the MIDI
+     keyboard's alone. -->
 <div id="stage" role="application" aria-label="mini-clone synthesizer panel">
   <div id="panel-box"><svg id="panel" viewBox="0 0 1800 580" aria-hidden="true"></svg></div>
+</div>
+<div id="keybed">
+  <es-slider label="Mod" address="/wheel/mod" orientation="vertical" min="0" max="1" value="0"></es-slider>
+  <es-keys label="Keys" address="/note" low="41" high="84"></es-keys>
 </div>
 <script src="/espresso.js"></script>
 <script src="/espresso-ui.js"></script>
@@ -65,14 +77,17 @@
   const root = document.getElementById("panel");
   const box = document.getElementById("panel-box");
   const stage = document.getElementById("stage");
+  const keybed = document.getElementById("keybed");
   const rad = (a) => a * Math.PI / 180;
 
-  // Scales the panel to the window, at most to its drawn size.
+  // Scales the panel to the window, at most to its drawn size, leaving
+  // room for the keybed under it, as wide as the panel's frame.
   function fit() {
-    const k = Math.min(1, (innerWidth - 48) / 1800, (innerHeight - 48) / 580);
+    const k = Math.min(1, (innerWidth - 48) / 1800, (innerHeight - 48 - 12 - keybed.offsetHeight) / 580);
     box.style.transform = `scale(${k})`;
     stage.style.width = 1800 * k + "px";
     stage.style.height = 580 * k + "px";
+    keybed.style.width = 1759 * k + "px";  // the panel's frame, which the stage centres
   }
   addEventListener("resize", fit);
   fit();

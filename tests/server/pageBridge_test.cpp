@@ -661,6 +661,55 @@ TEST_CASE("a socket asked for binary frames gets each message as OSC (io.md 12.6
     CHECK(decoded(bytes) == protocol::message{.address = "/level", .args = {0.5f}});
 }
 
+TEST_CASE("a page's value reaches the piece and the other open pages (ui.md 5.3)") {
+    const site s;
+    const auto bridge = listening(s);
+    socketClient first(bridge->port());
+    socketClient second(bridge->port());
+    REQUIRE_THAT(first.handshake(), StartsWith("HTTP/1.1 101 "));
+    REQUIRE_THAT(second.handshake(), StartsWith("HTTP/1.1 101 "));
+    first.send(opcode::text, R"([["/cutoff", 0.5]])");
+    std::vector<oscBytes> got;
+    CHECK(support::waitUntil([&] {
+        for (auto& m : bridge->takeMessages()) got.push_back(std::move(m));
+        return got.size() == 1;
+    }));
+    REQUIRE(got.size() == 1);
+    CHECK(decoded(got[0]).address == "/cutoff");
+    const auto shown = support::unwrap(second.next());
+    CHECK(shown.payload == R"([["/cutoff",0.5]])");
+}
+
+TEST_CASE("a page that asks for sync gets the values pages set, then synced, and the piece gets nothing") {
+    const site s;
+    const auto bridge = listening(s);
+    {
+        socketClient setter(bridge->port());
+        REQUIRE_THAT(setter.handshake(), StartsWith("HTTP/1.1 101 "));
+        setter.send(opcode::text, R"([["/cutoff", 0.25], ["/cutoff", 0.75], ["/q", 2.5]])");
+        std::size_t delivered = 0;
+        CHECK(support::waitUntil([&] {
+            delivered += bridge->takeMessages().size();
+            return delivered == 3;
+        }));
+    }
+    socketClient late(bridge->port());
+    REQUIRE_THAT(late.handshake(), StartsWith("HTTP/1.1 101 "));
+    late.send(opcode::text, R"([["/espresso/sync"]])");
+    std::string answer;
+    while (answer.find("/espresso/synced") == std::string::npos) {
+        const auto frame = late.next();
+        if (!frame) break;
+        answer += frame->payload;
+    }
+    // The last value of each address, before the end of the answer.
+    CHECK_THAT(answer, ContainsSubstring(R"(["/cutoff",0.75])"));
+    CHECK_THAT(answer, !ContainsSubstring(R"(["/cutoff",0.25])"));
+    CHECK_THAT(answer, ContainsSubstring(R"(["/q",2.5])"));
+    CHECK(answer.rfind("/cutoff") < answer.find("/espresso/synced"));
+    CHECK(bridge->takeMessages().empty());
+}
+
 TEST_CASE("a socket needs this port's Origin and version 13 (io.md 12.6 and 12.7)") {
     const site s;
     const auto bridge = listening(s);

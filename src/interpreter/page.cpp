@@ -818,9 +818,10 @@ void evaluator::finishPage() {
     }
     routeTabs();
     // Addresses written by hand are taken first, so a derived one never
-    // repeats one. The server's reload and clips addresses are never derived.
-    std::set<std::string> taken{std::string(metadata::pageReloadAddress),
-                                std::string(metadata::pageClipsAddress)};
+    // repeats one. The server's own addresses are never derived.
+    std::set<std::string> taken{
+        std::string(metadata::pageReloadAddress), std::string(metadata::pageClipsAddress),
+        std::string(metadata::pageSyncAddress), std::string(metadata::pageSyncedAddress)};
     // An element's reports (clips' /playing and /queued) are addresses of
     // its own, claimed with it.
     for (const auto& e : pageElements_) {
@@ -829,7 +830,12 @@ void evaluator::finishPage() {
         for (const auto& report : e->reports) taken.insert(e->node.address + report.second);
     }
     using reportList = std::span<const std::pair<std::string, std::string>>;
-    const auto claim = [&](const std::string& base, reportList reports = {}) {
+    const auto claim = [&](std::string base, reportList reports = {}) {
+        // The server's prefix is never derived: a group labelled Espresso
+        // takes the next free name for its first part instead.
+        const std::string_view server = metadata::pageServerPrefix;
+        if (base.starts_with(server))
+            base = std::string(server.substr(0, server.size() - 1)) + "-2/" + base.substr(server.size());
         const auto free = [&](const std::string& name) {
             return !taken.contains(name) && std::ranges::none_of(reports, [&](const auto& report) {
                 return taken.contains(name + report.second);

@@ -80,9 +80,9 @@ and replace `main.lisp` with:
 ```
 
 - `(keys "Keys" :low 48 :high 71)` adds a keyboard to the page and returns the event pipe of its notes. `midi-in` writes to the same pipe. Writers to an event pipe merge, so the MIDI keyboard and the page keyboard play the same voices.
-- `(synth-panel "pedals" synth ...)` draws the instrument's `:control` slots as knobs: Cutoff, Env amount, Resonance, Decay, Level, Attack, Sustain, and Release. Each knob starts at its slot's value. `synth-panel` sets each slot to its knob's pipe. It therefore comes before `play`, which builds the voices from those pipes. `:voices` and `:wave` are fixed when the voices are built, and they have no knob. The section that contains the keys becomes the panel's keybed, below the knobs.
+- `(synth-panel "pedals" synth ...)` draws the instrument's `:control` slots as knobs: Cutoff, Env amount, Resonance, Level, Attack, Decay, Sustain, and Release. Each knob starts at its slot's value. `synth-panel` sets each slot to its knob's pipe. It therefore comes before `play`, which builds the voices from those pipes. `:voices` and `:wave` are fixed when the voices are built, and they have no knob. The section that contains the keys becomes the panel's keybed, below the knobs.
 - `(import "std/effects")` loads the [effects](../library.md#stdeffects).
-- `(chain dry out ...)` runs the effects in series from `dry` to `out` and returns a pedalboard. Each effect becomes a pedal with its `:control` slots and a footswitch that bypasses it ([Pedals and chains](../library.md#pedals-and-chains)). The echo's `:time` is in beats. It follows the tempo and has no knob.
+- `(chain dry out ...)` runs the effects in series from `dry` to `out` and returns a pedalboard. Each effect becomes a pedal with its `:control` slots and a footswitch that bypasses it ([Pedals and chains](../library.md#pedals-and-chains)). The echo's `:time` is in beats. It follows the tempo and has no knob. A time in seconds, such as `400ms`, has a Time knob instead.
 - `(page panel board)` places the synth panel and the pedalboard on the page.
 
 The keyboard, the knobs, and the pedals are page controls, so the piece needs `:page-port` in `project.lisp`. Without it, the compile fails at the first control.

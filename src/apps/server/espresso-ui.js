@@ -8,9 +8,12 @@
 //            scale="exp" value="800" unit="hz"></es-knob>
 //
 // Controls that send (es-knob, es-slider, es-toggle, es-select) send their
-// value to their address when the user changes it, show the values the
-// piece sends to that address, and send their value again each time the
-// socket opens, so the piece starts where the page is. es-button sends 1
+// value to their address when the user changes it, and show the values the
+// piece and the other open pages send to that address. Each time the
+// socket opens, the page first takes the values the piece was last given,
+// then sends its controls' values, so a page that opens late, reloads, or
+// moves to another window shows the piece as it plays, and the piece
+// starts where a first page is. es-button sends 1
 // while held and 0 when let go. Displays (es-meter, es-lamp, es-value) show
 // what the piece sends and send nothing. Every control fires an "input"
 // event, with { value, fromPage } in event.detail, as it changes. Colors
@@ -161,6 +164,47 @@
     return Number.isFinite(v) ? v : fallback;
   }
 
+  // --- Sync (ui.md §5.3) --------------------------------------------------
+  // Each time the socket opens, once the document is parsed, the page asks
+  // the server for the values its addresses were last given
+  // (/espresso/sync). The server sends them, which the controls show, and
+  // then /espresso/synced, at which each value control sends its value: the
+  // one the piece already has, or the control's starting value for an
+  // address no page has set. A control connected later asks again.
+
+  const senders = new Set();  // each value control's send of its value
+  let open = false;
+  let asking = false;
+  function askSync() {
+    if (asking || !open) return;
+    asking = true;
+    // After the task that asked, so the controls it connects join the answer.
+    setTimeout(() => {
+      asking = false;
+      if (open) espresso.send("/espresso/sync");
+    }, 0);
+  }
+  if (globalThis.espresso) {
+    espresso.on("/espresso/synced", () => { for (const send of senders) send(); });
+    const parsed = () => {
+      espresso.onOpen(() => {
+        open = true;
+        askSync();
+      });
+      if (espresso.onClose) espresso.onClose(() => { open = false; });
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", parsed, { once: true });
+    else parsed();
+  }
+
+  // Adds send, a value control's send of its value, to those the server's
+  // /espresso/synced calls; a control connected after the page's sync asks
+  // for another.
+  function syncs(send) {
+    senders.add(send);
+    askSync();
+  }
+
 
   // --- The base of every control ------------------------------------------
 
@@ -259,8 +303,8 @@
   // A control with a value the user sets and the piece reports: subclasses
   // draw it and say how a pointer moves it. Attributes: address, label,
   // min, max, scale, step, value (the start, and what a reset returns to),
-  // unit, options, and steps. Its value is sent again each time the socket
-  // opens.
+  // unit, options, and steps. Each time the socket opens, it takes the
+  // value the piece was last given, then sends its value (Sync, above).
   class ValueControl extends Control {
     constructor() {
       super();
@@ -290,7 +334,7 @@
 
     bind(address) {
       super.bind(address);
-      espresso.onOpen(() => { if (this.isConnected) espresso.send(address, this.current); });
+      syncs(() => { if (this.isConnected) espresso.send(address, this.current); });
     }
 
     // Sets the value (a received one when send is false), redraws, and
@@ -947,7 +991,7 @@
   // a press or a drag puts the point under the pointer, the arrow keys move
   // it, and a double click returns it to its value ("x,y"). min, max, scale,
   // and step apply to both; y rises upward. It takes the values the piece
-  // sends and sends its own again each time the socket opens.
+  // sends, and sends its own each time the socket opens, after the sync.
   class XY extends Control {
     constructor() {
       super();
@@ -961,7 +1005,7 @@
 
     bind(address) {
       espresso.on(address, (x, y) => { if (typeof x === "number" && typeof y === "number") this.take(x, y, false); });
-      espresso.onOpen(() => { if (this.isConnected) espresso.send(address, ...this.current); });
+      syncs(() => { if (this.isConnected) espresso.send(address, ...this.current); });
     }
 
     startValue() {

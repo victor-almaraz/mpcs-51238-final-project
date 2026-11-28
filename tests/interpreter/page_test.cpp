@@ -336,11 +336,11 @@ TEST_CASE("chain runs every standard effect in series as pedals on a pedalboard 
     CHECK(labels(board) == std::vector<std::string>{"Echo", "Chorus", "Reverb", "Overdrive", "Granular delay",
                                                     "Spectral delay", "Freeze"});
     const pageNode& echo = board.children[0];
-    CHECK(labels(echo) == std::vector<std::string>{"Feedback", "Damping", "Mix", "On"});
+    CHECK(labels(echo) == std::vector<std::string>{"Time", "Feedback", "Damping", "Mix", "On"});
     // A slot's value starts its knob.
-    CHECK(echo.children[0].params.at("initial") == paramValue(0.7));
-    CHECK(echo.children[0].address == "/echo/feedback");
-    CHECK(echo.children[3].kind == "footswitch");
+    CHECK(echo.children[1].params.at("initial") == paramValue(0.7));
+    CHECK(echo.children[1].address == "/echo/feedback");
+    CHECK(echo.children[4].kind == "footswitch");
     CHECK(labels(board.children[3]) == std::vector<std::string>{"Drive", "Tone", "Level", "Mix", "On"});
     CHECK(labels(board.children[6]) == std::vector<std::string>{"Hold", "Mix", "On"});
 }
@@ -375,7 +375,7 @@ TEST_CASE("a synth panel given an instance draws its :control slots in a section
     const pageNode& synth = layout(g).children.at(0);
     CHECK(synth.kind == "synth");
     CHECK(synth.label == "Echo");
-    CHECK(labels(synth.children.at(0)) == std::vector<std::string>{"Feedback", "Damping", "Mix"});
+    CHECK(labels(synth.children.at(0)) == std::vector<std::string>{"Time", "Feedback", "Damping", "Mix"});
 }
 
 TEST_CASE("a slot's :control is a page control's call", "[interpreter][page]") {
@@ -484,9 +484,11 @@ TEST_CASE("groups the page never takes join it, and controls after a pedalboard 
     CHECK(layout(g).children.size() == 2);
 }
 
-TEST_CASE("no derived address is the server's reload address", "[interpreter][page]") {
+TEST_CASE("no derived address is under the server's /espresso/ prefix", "[interpreter][page]") {
     const auto g = graph(R"((let ((h (pipe :control))) (page (section "Espresso" (meter "Reload" h)))))");
-    CHECK(text(nodes(g, "oscOut").at(0), "address") == "/espresso/reload-2");
+    CHECK(text(nodes(g, "oscOut").at(0), "address") == "/espresso-2/reload");
+    CHECK_THAT(errorOf("(osc-out :port :page :address \"/espresso/sync\" :value (pipe :control))"),
+               ContainsSubstring("is the server's, for its own messages to pages"));
     CHECK_THAT(errorOf("(osc-out :port :page :address \"/espresso/reload\" :value (pipe :control))"),
                ContainsSubstring("is the server's, for its own messages to pages"));
 }

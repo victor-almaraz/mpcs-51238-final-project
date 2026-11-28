@@ -19,6 +19,7 @@
 #include <string_view>
 #include <vector>
 
+#include <espresso/metadata/pageSpec.h>
 #include <espresso/protocol/jthread.h>
 
 #include "fileHandle.h"
@@ -79,6 +80,12 @@ public:
     static constexpr std::size_t inboxSize = 1024;
     /// Messages for pages waiting for the bridge's thread.
     static constexpr std::size_t outboxSize = 1024;
+    /// The address on which a page asks for the values it should show:
+    /// the bridge answers that page alone with every value kept, then
+    /// syncedAddress, and delivers nothing to the piece (ui.md §5.3).
+    static constexpr std::string_view syncAddress = metadata::pageSyncAddress;
+    /// The address that ends the answer to syncAddress.
+    static constexpr std::string_view syncedAddress = metadata::pageSyncedAddress;
 
     explicit pageBridge(pageOptions options);
     ~pageBridge() override;
@@ -91,7 +98,9 @@ public:
     /// Control thread: listens on 127.0.0.1 port @p port, the active
     /// plan's page port, closing the listener and its connections first
     /// when it is another; nothing closes them (io.md §12.2). Port 0 takes
-    /// a free one, for tests.
+    /// a free one, for tests. The values pages set are kept while the
+    /// port stays the same, across a stop, and dropped when another port
+    /// opens.
     void listen(std::optional<std::uint16_t> port) override;
     /// Serves @p page, the active plan's page drawn from its layout
     /// (dsl-ui.md §7.1), at `/` when the project has no `ui/index.html`;
@@ -107,6 +116,9 @@ public:
     /// Control thread: queues @p osc for every connected page, and keeps it
     /// as its address's last message, which a page whose stream or socket
     /// opens later receives first, when its address is one follow() named.
+    /// A message a page sends is likewise kept as its address's value and
+    /// sent to the other pages, so every page shows what the piece was
+    /// last given.
     void send(std::span<const std::uint8_t> osc) override;
     /// Control thread: the names the active plan gives the page port
     /// (engineHost::pageNames()): the addresses whose last message is kept,
@@ -138,6 +150,9 @@ private:
     void clips(connection& c, const httpMessage& request);
     void upgrade(connection& c, const httpMessage& request);
     void replay(connection& c);
+    // Messages from the page on @p c: a sync request is answered on c, and
+    // the others kept, sent to the other pages, and delivered.
+    void fromPage(connection& c, std::vector<oscBytes> messages);
     // Writes @p messages to @p c's output, in the form its page reads.
     static void write(connection& c, std::span<const std::shared_ptr<const outgoing>> messages);
     void frames(connection& c, std::string_view bytes);
@@ -158,6 +173,7 @@ private:
     fileHandle wakeWrite_;
     std::atomic<std::uint16_t> port_{0};
     std::optional<std::uint16_t> wanted_;  // control thread: the port asked for
+    std::optional<std::uint16_t> valuesOf_;  // control thread: the port values_ belongs to
 
     mutable std::mutex mutex_;
     std::optional<fileHandle> pendingListener_;  // a listener, or none, the bridge's thread has not taken yet
@@ -165,6 +181,9 @@ private:
     std::vector<std::shared_ptr<const outgoing>> outbox_;  // messages for pages
     // The last message to each address plan_ names, for pages that connect later.
     std::map<std::string, std::shared_ptr<const outgoing>> retained_;
+    // The last message pages sent to each address, for pages that connect
+    // later: the values the piece's controls were last given.
+    std::map<std::string, std::shared_ptr<const outgoing>> values_;
     std::shared_ptr<const pagePlan> plan_;                 // the active plan's names
     std::shared_ptr<const std::string> generated_;         // the active plan's page, if any
     std::shared_ptr<const std::string> shown_;             // the last page served, kept across a stop

@@ -315,14 +315,23 @@
     // piece starts where the page is; buttons, keys, and displays send nothing.
     sent.length = 0;
     fake.open();
+    await new Promise((r) => setTimeout(r, 10));
+    expect("an open asks for the piece's values first", sent.length === 1 && sent[0][0] === "/espresso/sync");
+    fake.receive("/cutoff", 1200);  // a value another page set
+    sent.length = 0;
+    fake.receive("/espresso/synced");
     const opened = new Map(sent.map(([a, v]) => [a, v]));
+    expect("the synced value is sent, not the start", opened.get("/cutoff") === 1200);
+    fake.receive("/cutoff", 800);
     expect("an open sends every value control", opened.size === 12 && sent.length === 12 && opened.get("/xy") === 0.5);
     expect("an open sends the current values",
-           opened.get("/cutoff") === 800 && opened.get("/range") === 2 && opened.get("/level") === 1 &&
+           opened.get("/range") === 2 && opened.get("/level") === 1 &&
            opened.get("/power") === 1 && opened.get("/wave") === 0);
     sent.length = 0;
     fake.open();
-    expect("a reconnect sends them again", sent.length === 12);
+    await new Promise((r) => setTimeout(r, 10));
+    fake.receive("/espresso/synced");
+    expect("a reconnect syncs and sends them again", sent.length === 13 && sent[0][0] === "/espresso/sync");
   } catch (error) {
     failures.push("threw " + error);
   }

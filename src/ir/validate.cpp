@@ -333,7 +333,7 @@ private:
             const auto port = spec.param("port");
             if (!port || numberOf(n.params, *port) != *graph_.pagePort) continue;
             const std::string address = textOf(n, spec, "address");
-            if (address == metadata::pageReloadAddress || address == metadata::pageClipsAddress) {
+            if (address.starts_with(metadata::pageServerPrefix)) {
                 fail(n, "address " + address +
                             " on the page port is the server's, for its own messages to "
                             "pages; choose another");

@@ -40,10 +40,14 @@
     (velocity :in notes :out vel)
     vel))
 
+;; v, a number or a pipe, times k.
+(define (multiplied v k)
+  (if (pipe? v) (mapper v (fn (x) (* x k))) (* v k)))
+
 ;; An envelope's attack, decay, sustain, and release.
 (defclass enveloped ()
   ((attack  :initarg :attack  :initform 5ms   :accessor attack :control (knob :min 1ms :max 2s :scale :exp))
-   (decay   :initarg :decay   :initform 300ms :accessor decay)
+   (decay   :initarg :decay   :initform 300ms :accessor decay :control (knob :min 5ms :max 4s :scale :exp))
    (sustain :initarg :sustain :initform 0.5   :accessor sustain :control (knob :unit :percent))
    (release :initarg :release :initform 300ms :accessor release :control (knob :min 5ms :max 4s :scale :exp))))
 
@@ -62,8 +66,7 @@
   ((wave       :initarg :wave       :initform :saw  :accessor wave)
    (cutoff     :initarg :cutoff     :initform 400hz :accessor cutoff :control (knob :min 50hz :max 8khz))
    (env-amount :initarg :env-amount :initform 3khz  :accessor env-amount :control (knob :max 8khz :scale :linear))
-   (resonance  :initarg :resonance  :initform 0.3   :accessor resonance :control (knob :max 0.95 :unit :percent))
-   (decay      :control (knob :min 5ms :max 4s :scale :exp))))
+   (resonance  :initarg :resonance  :initform 0.3   :accessor resonance :control (knob :max 0.95 :unit :percent))))
 
 (defmethod voice ((s subtractive) notes out)
   (let ((freq     (pipe :control))
@@ -99,7 +102,7 @@
     (note-to-freq :in notes :out freq)
     (sine-osc :freq (mapper freq (fn (x) (* x (ratio f)))) :out modulator)
     ;; The depth envelope peaks at index, so the deviation is modulator × depth × freq.
-    (adsr :gate notes :attack 1ms :decay (* 2 (decay f)) :sustain 0.3 :release (release f)
+    (adsr :gate notes :attack 1ms :decay (multiplied (decay f) 2) :sustain 0.3 :release (release f)
           :gain (index f) :out depth)
     (multiply :in [modulator depth freq] :out deviation)
     (add :in [freq deviation] :out carrier)
@@ -170,10 +173,6 @@
    (tone        :initarg :tone        :initform 0.5   :accessor tone        :control (knob :unit :percent))
    (level       :initform -6db)))
 
-;; v, a number or a pipe, times k.
-(define (drum-times v k)
-  (if (pipe? v) (mapper v (fn (x) (* x k))) (* v k)))
-
 ;; The kit's tone mapped from low to high, a frequency.
 (define (drum-brightness d low high)
   (let ((bright (tone d)))
@@ -207,7 +206,7 @@
     (biquad :mode :band-pass :freq (drum-brightness d 1200hz 4khz) :q 0.8 :in hiss :out band)
     (sine-osc :freq 185hz :out body)
     (drum-hit hits band (snare-decay d) (snare-level d) out)
-    (drum-hit hits body (drum-times (snare-decay d) 0.5) (snare-level d) out)))
+    (drum-hit hits body (multiplied (snare-decay d) 0.5) (snare-level d) out)))
 
 ;; Band-passed noise, lower and narrower than the snare's.
 (define (drum-clap d hits out)
@@ -229,5 +228,5 @@
     (drum-snare d (drum-hits notes 38) sum)
     (drum-clap d (drum-hits notes 39) sum)
     (drum-hat d (drum-hits notes 42) (hat-decay d) sum)
-    (drum-hat d (drum-hits notes 46) (drum-times (hat-decay d) 6) sum)
+    (drum-hat d (drum-hits notes 46) (multiplied (hat-decay d) 6) sum)
     (gain :in sum :amount (level d) :out out)))

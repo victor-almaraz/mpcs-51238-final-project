@@ -310,7 +310,7 @@ TEST_CASE("a control's footprint in units", "[ir][layout]") {
     CHECK(metadata::footprintOf(element("screen", "T", "")) == metadata::pageUnits{3, 2});
 }
 
-TEST_CASE("a section packs its controls in a row, a short one stacking under the one before",
+TEST_CASE("a section packs its controls in a row, short ones stacking a unit apart where they fit",
           "[ir][layout]") {
     std::vector<metadata::layoutProblem> problems;
     const auto p =
@@ -320,10 +320,12 @@ TEST_CASE("a section packs its controls in a row, a short one stacking under the
     CHECK(problems.empty());
     const pageNode& section = p.children[0].children[0];
     CHECK(at(section.children[0]) == std::vector<double>{1, 1});
+    // The lamps, two units high, would stand a unit apart in five units, more
+    // than the knob's four, so they take columns of their own.
     CHECK(at(section.children[1]) == std::vector<double>{4, 1});
-    CHECK(at(section.children[2]) == std::vector<double>{4, 3});
-    CHECK(at(section.children[3]) == std::vector<double>{7, 1});
-    CHECK(sizeOf(section) == std::vector<double>{9, 4});
+    CHECK(at(section.children[2]) == std::vector<double>{7, 1});
+    CHECK(at(section.children[3]) == std::vector<double>{10, 1});
+    CHECK(sizeOf(section) == std::vector<double>{12, 4});
 }
 
 TEST_CASE("a section of columns fills rows in turn, around controls placed by hand", "[ir][layout]") {
@@ -335,8 +337,9 @@ TEST_CASE("a section of columns fills rows in turn, around controls placed by ha
     CHECK(problems.empty());
     const pageNode& section = p.children[0].children[0];
     CHECK(at(section.children[1]) == std::vector<double>{1, 1});
-    CHECK(at(section.children[2]) == std::vector<double>{1, 5});
-    CHECK(sizeOf(section) == std::vector<double>{6, 8});
+    // The next row starts a unit below the first's four-unit knobs.
+    CHECK(at(section.children[2]) == std::vector<double>{1, 6});
+    CHECK(sizeOf(section) == std::vector<double>{6, 9});
     // Two placed on one cell overlap.
     pageNode again = knob("B");
     again.params["at"] = std::vector<double>{5, 2};

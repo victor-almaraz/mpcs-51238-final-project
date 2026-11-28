@@ -173,17 +173,28 @@ private:
             if (!pair(child, "at"))
                 height = std::max(height, pair(child, "span").value_or(footprintOf(child)).h);
         }
+        // A child that flows takes its place a unit clear of every child
+        // above and below it, so one control's value never reads as the
+        // label of the control under it: the unit above it, unless it
+        // starts the section, and the unit below it must be free. Clip
+        // rows, labelled at their left, stack edge to edge as a matrix.
+        bool tight = false;
+        const auto blocker = [&](int x, int y, pageUnits span) {
+            if (tight) return grid.blocker(x, y, span);
+            const int top = std::max(0, y - 1);
+            return grid.blocker(x, top, {.w = span.w, .h = span.h + (y - top) + 1});
+        };
         int cx = 0;
         int cy = 0;
         for (auto& child : node.children) {
             if (pair(child, "at")) continue;
             const pageUnits span = pair(child, "span").value_or(footprintOf(child));
+            tight = child.kind == "clips";
             if (columns > 0) {
                 // Rows of columns units, filled in turn; a taken place is
                 // stepped past at once, as every column it covers is taken.
                 const int row = std::max(columns, span.w);
-                for (auto in = grid.blocker(cx, cy, span); cx + span.w > row || in;
-                     in = grid.blocker(cx, cy, span)) {
+                for (auto in = blocker(cx, cy, span); cx + span.w > row || in; in = blocker(cx, cy, span)) {
                     cx = in ? in->x + in->size.w : cx;
                     if (cx + span.w > row) {
                         cx = 0;
@@ -192,9 +203,10 @@ private:
                 }
             } else {
                 // Down the current column, then on to the next.
-                for (auto in = grid.blocker(cx, cy, span); cy + span.h > height || in;
-                     in = grid.blocker(cx, cy, span)) {
-                    cy = in ? in->y + in->size.h : cy;
+                for (auto in = blocker(cx, cy, span); cy + span.h > height || in;
+                     in = blocker(cx, cy, span)) {
+                    // Past the child in the way, and a unit under it.
+                    cy = in ? in->y + in->size.h + (tight ? 0 : 1) : cy;
                     if (cy + span.h > height) {
                         cy = 0;
                         ++cx;

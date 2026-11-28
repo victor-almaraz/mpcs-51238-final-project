@@ -9,7 +9,7 @@
 ;; and damping, and for each band a delay-time knob over a feedback
 ;; slider; the freeze, with the coin's chance, a footswitch that engages
 ;; or bypasses it, and an LED lit while it holds; and the reverb, with its
-;; mix and tone. A panel beside the board holds the volume and the level.
+;; mix and tone. A panel below the board holds the volume and the level.
 ;; Without the page, the controls keep the values written here.
 
 (import "std/effects")

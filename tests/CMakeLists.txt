@@ -288,6 +288,24 @@ if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
             set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
                 TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
         endforeach()
+        # The page audit (scripts/audit-pages.py) in headless Chrome: it
+        # fails a page whose texts crowd and one that resets the piece when
+        # another page opens, and passes a page without either fault.
+        if(ESPRESSO_CHROME)
+            foreach(piece "crowded-page;overlap: '440 Hz' and 'B'"
+                          "reset-page;a second page [(]a page in its own window[)] opens with /controls/a"
+                          "live-knob;every page passes")
+                list(GET piece 0 folder)
+                list(GET piece 1 expected)
+                set(name "apps: the page audit on ${folder}")
+                add_test(NAME "${name}"
+                    COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-pages.py"
+                            --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit/${folder}" --chrome "${ESPRESSO_CHROME}"
+                            --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
+                set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
+                    TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT} RUN_SERIAL TRUE)
+            endforeach()
+        endif()
         set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS espresso_server espresso_client)
     endif()
     # The tests that render a piece take the report example's IR, which the

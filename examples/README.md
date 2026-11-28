@@ -264,7 +264,7 @@ Its page is a pedalboard of the piece's chain:
 - The freeze sets the chance of the coin that turns it on or off every 16 beats. Its footswitch engages or bypasses the pedal, and a ring around the footswitch shows that it is engaged. The LED is lit while the freeze holds: while the coin holds it and the footswitch engages the pedal.
 - The reverb sets its mix and tone.
 
-A panel beside the board contains the volume and a level meter.
+A panel below the board contains the volume and a level meter.
 
 ### sampler-keys
 

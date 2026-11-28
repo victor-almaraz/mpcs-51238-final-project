@@ -42,8 +42,10 @@ constexpr std::string_view style =
   es-panel[flow="column"] es-section + es-section::before { top: 24px; }
   .es-title { height: 48px; display: flex; align-items: center; border-bottom: 1px solid var(--rule);
               font: 700 18px/1 system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; }
-  es-status { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; color: var(--dim); font-size: 12px;
-              pointer-events: none; }
+  es-status { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 6px 10px;
+              border-radius: 6px; background: #000a; color: #f4f4f4; font-size: 12px; line-height: 1;
+              box-shadow: 0 2px 8px #0008; pointer-events: none; }
+  es-status:empty { visibility: hidden; }
 )";
 
 // The paper theme's colors, over the carbon ones.

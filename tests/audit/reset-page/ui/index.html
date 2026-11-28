@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- A page that sends its starting values each time it connects, as every
+     page did before pages synced: a second page, a reload, or a page
+     dragged into its own window resets what the first page set. -->
+<meta charset="utf-8">
+<title>reset-page</title>
+<style>
+  body { background: #161616; color: #f4f4f4; font: 13px system-ui, sans-serif; }
+  .row { display: flex; gap: 48px; margin: 40px; }
+</style>
+<div class="row">
+  <es-knob address="/controls/a" label="A" min="200" max="2000" value="440" scale="exp" unit="hz"></es-knob>
+  <es-knob address="/controls/b" label="B" min="0" max="1" value="0.25" scale="db" unit="db"></es-knob>
+</div>
+<script src="/espresso.js"></script>
+<script src="/espresso-ui.js"></script>
+<script>
+  espresso.onOpen(() => {
+    for (const k of document.querySelectorAll("es-knob")) {
+      const start = Number(k.getAttribute("value"));
+      k.value = start;
+      espresso.send(k.getAttribute("address"), start);
+    }
+  });
+</script>

@@ -3,7 +3,7 @@
 ![tests](docs/badges/tests.svg)
 ![coverage](docs/badges/coverage.svg)
 
-espresso is a Linux-first workstation for acousmatic, aleatory, and automatic music, and the Lisp dialect its pieces are written in. Pieces compile to an intermediate representation (IR), which a native C++ engine plays.
+espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, then write how they play: acousmatic, aleatory, or automatic music. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ espresso is a Linux-first workstation for acousmatic, aleatory, and automatic mu
 - Linux: `pkg-config` and the ALSA and JACK development packages
 - macOS: the Xcode Command Line Tools
 
-[Installing](docs/guide/installing.md) lists the packages for each platform, and what the GUI editor needs besides.
+[Installing](docs/guide/installing.md) lists the packages for each platform and the extra requirements of the GUI editor.
 
 ## Build
 
@@ -22,42 +22,42 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The build produces `build/bin/espresso-server` and `build/bin/espresso-client`. CMake downloads the C++ libraries into `third_party/` at configure time. OpenSSL comes from the system, and the GUI editor's Rust crates come through Cargo.
+The build produces `build/bin/espresso-server` and `build/bin/espresso-client`. At configure time, CMake downloads the C++ libraries into `third_party/`. OpenSSL comes from the system. Cargo fetches the GUI editor's Rust crates.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [Installing](docs/guide/installing.md) | Requirements for each platform, building, the GUI editor, and the tests |
-| [A first piece](docs/guide/first-piece.md) | A sine tone: a project, playing, updating, a control on a page, and an offline render |
-| [The GUI editor](docs/guide/gui-editor.md) | The desktop editor and the client's sidecar mode |
-| [The terminal editor](docs/guide/terminal-editor.md) | The editor in a terminal: settings, themes, and keys |
-| [Playing](docs/guide/playing.md) | The compiler, the server live and without devices, seeds, and offline renders |
-| [Inputs and outputs](docs/guide/io.md) | Audio and MIDI devices, OSC, serial devices, web data, and pages: what each needs from the machine |
-| [Performance](docs/guide/performance.md) | Threads, the Linux settings that decide whether blocks meet their deadlines, the load, and the load test |
-| [Troubleshooting](docs/guide/troubleshooting.md) | Symptoms, the messages that accompany them, and their remedies |
+| [A first piece](docs/guide/first-piece.md) | Create a project, play a sine tone, change it while it plays, add a control on a page, and render it offline |
+| [The GUI editor](docs/guide/gui-editor.md) | The desktop editor, and the client's sidecar mode that it uses |
+| [The terminal editor](docs/guide/terminal-editor.md) | The terminal editor's settings, themes, and keys |
+| [Playing](docs/guide/playing.md) | Compiling, running the server with and without devices, seeds, and offline rendering |
+| [Inputs and outputs](docs/guide/io.md) | What audio and MIDI devices, OSC, serial devices, web data, and pages need from the machine |
+| [Performance](docs/guide/performance.md) | Threads, the Linux settings that let blocks meet their deadlines, load, and the load test |
+| [Troubleshooting](docs/guide/troubleshooting.md) | Symptoms, their messages, and their fixes |
 | [Tutorials](docs/tutorials/instrument.md) | Four pieces built in stages: [a MIDI instrument with pedals](docs/tutorials/instrument.md), [live web data](docs/tutorials/web-data.md), [samples and grains](docs/tutorials/samples.md), and [clip loops](docs/tutorials/clips.md) |
 | [Language reference](docs/language.md) | The Lisp dialect |
 | [Standard library](docs/library.md) | Voices, instruments, effects, and modulators |
 | [Primitives](docs/reference/primitives.md) | Every primitive's parameters, defaults, ranges, and ports |
 | [IR format](docs/ir.md) | The intermediate representation the server plays |
-| [Live data APIs](docs/resources/data-apis.md) | Public sources of live data a piece reads without an account, with a call for each |
+| [Live data APIs](docs/resources/data-apis.md) | Public live data sources that need no account, with an example call for each |
 | [Examples](examples/README.md) | Each example piece and how to run it |
-| [C++ API](docs/reference/cpp.md) | The public headers of `include/espresso/`, one namespace per module, drawn from their Doxygen comments in the manual |
+| [C++ API](docs/reference/cpp.md) | The public headers in `include/espresso/`, one namespace per module, generated from their Doxygen comments |
 
-Doxygen also writes the C++ API as HTML of its own into `build/docs/api/`, with `docs/api.md` as its main page:
+Doxygen can also write the C++ API as standalone HTML in `build/docs/api/`, with `docs/api.md` as the main page:
 
 ```bash
 cmake --build build --target docs
 ```
 
-`docs/reference/primitives.md` is written from the primitive tables in `src/metadata/primitiveSpec.cpp`, and the interpreter suite fails when it differs from them. After a change to the tables, the page is rewritten with:
+`docs/reference/primitives.md` is generated from the primitive tables in `src/metadata/primitiveSpec.cpp`. The interpreter test suite fails if the page does not match the tables. After changing the tables, regenerate the page:
 
 ```bash
 cmake --build build --target primitive-reference
 ```
 
-The manual is the documents of `docs/` and the C++ API as one HTML site, built by Sphinx with MyST-Parser and Breathe into `build/docs/html/`, which is not committed. The build fails on any warning. Sphinx and its extensions are not downloaded by CMake: install the versions `docs/requirements.txt` lists, for example in a virtual environment, and give CMake its `sphinx-build` when it is not on the `PATH`:
+The manual combines the documents in `docs/` and the C++ API into one HTML site. Sphinx builds it, with MyST-Parser and Breathe, into `build/docs/html/`, which is not committed. The build fails on any warning. CMake does not download Sphinx or its extensions. Install the versions listed in `docs/requirements.txt`, for example in a virtual environment. If `sphinx-build` is not on the `PATH`, pass its location to CMake:
 
 ```bash
 python3 -m venv build/docs-venv
@@ -66,9 +66,9 @@ cmake -B build -S . -DSPHINX_EXECUTABLE="$PWD/build/docs-venv/bin/sphinx-build"
 cmake --build build --target manual
 ```
 
-The `docs` target needs Doxygen; the `manual` and `site` targets need Doxygen and `sphinx-build`. Without the tools it needs, a target reports that it is skipped. `docs/index.md` is the manual's contents, and `docs/conf.py` its configuration.
+The `docs` target needs Doxygen. The `manual` and `site` targets need Doxygen and `sphinx-build`. A target whose tools are missing reports that it is skipped. `docs/index.md` is the manual's table of contents, and `docs/conf.py` is its configuration.
 
-The web site is the landing page of `site/`, in the GUI editor's style, with the manual under `docs/`. The `site` target builds the manual and assembles the site in `build/site/`, which a static host serves as it is:
+The web site is the landing page in `site/`, styled like the GUI editor, with the manual under `docs/`. The `site` target builds the manual and assembles the site in `build/site/`. Any static host can serve that folder unchanged:
 
 ```bash
 cmake --build build --target site

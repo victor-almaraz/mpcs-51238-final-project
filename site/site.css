@@ -93,9 +93,12 @@ section > p { margin: 0 0 24px; max-width: 46em; }
 .card { padding: 20px; border: 1px solid var(--boxRule); border-radius: var(--radius); background: var(--box); }
 .card h3 { margin: 0 0 var(--gap); color: var(--bright); font-size: 18px; }
 .card p { margin: 0; font-size: 15px; }
-.card code, section p code, li code { font: 14px var(--mono); color: var(--bright); }
-ul.plain { margin: 0; padding-left: 1.2em; }
-ul.plain li { margin: 4px 0; }
+.card code, section p code, li code, figcaption code { font: 14px var(--mono); color: var(--bright); }
+/* A feature list: a name, then what it covers. */
+ul.specs { margin: 0 0 32px; padding: 0; list-style: none; max-width: 46em; }
+.split ul.specs { margin-bottom: 0; }
+ul.specs li { display: grid; grid-template-columns: 10em 1fr; gap: 16px; padding: 8px 0; border-top: 1px solid var(--boxRule); }
+ul.specs strong { color: var(--bright); font-weight: 600; }
 
 /* Code, in the editor's colors. */
 pre.code {
@@ -123,6 +126,7 @@ footer a { color: #ffffff; }
 
 @media (max-width: 560px) {
   .top nav .wide { display: none; }
+  ul.specs li { grid-template-columns: 1fr; gap: 2px; }
 }
 
 @media (max-width: 860px) {

@@ -107,13 +107,13 @@ scripts/appimage.sh
 
 With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. The AppImage runs on distributions with glibc 2.35 or later. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the AppImage's path, `build-package-linux/espresso-VERSION-ARCH.AppImage`.
 
-Build the macOS application bundle:
+Build the macOS application:
 
 ```bash
 scripts/macos-app.sh
 ```
 
-The script needs the requirements of the C++ build and of the GUI editor. It prints the bundle's path, `build-package/espresso.app`. The bundle is not signed.
+The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. Neither is signed. The server in the bundle loads OpenSSL from the location it was built against, such as Homebrew's `openssl@3`, so a Mac that runs it needs that OpenSSL too.
 
 ## Run the tests
 

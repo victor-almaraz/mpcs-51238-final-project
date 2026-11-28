@@ -78,9 +78,14 @@ EOF
 
 if ! $native && command -v docker >/dev/null; then
     image=espresso-appimage
-    recipe | docker build -t "$image" -
+    echo "Preparing the container; the first run downloads Ubuntu, Rust, and Tauri" >&2
+    recipe | docker build -t "$image" - >&2
+    # A terminal for the container's progress bars, when the caller has one.
+    tty=
+    if [ -t 1 ] && [ -t 2 ]; then tty=-t; fi
     # The container runs as the caller, so the tree it writes is the caller's.
-    exec docker run --rm --user "$(id -u):$(id -g)" \
+    # shellcheck disable=SC2086 # $tty is empty or one flag
+    exec docker run --rm $tty --user "$(id -u):$(id -g)" \
         -v "$root:$root" -w "$root" \
         -e HOME="$root/$tree/home" \
         -e CARGO_HOME="$root/$tree/cargo-home" \
@@ -97,21 +102,24 @@ mkdir -p "$tree"
 tree=$(cd "$tree" && pwd)
 editor="$root/src/apps/editor/src-tauri"
 
+step 1 3 "Configuring $tree; the first run downloads the libraries"
 # shellcheck disable=SC2046 # one argument per dependency
-cmake -B "$tree" -S . -G Ninja -DCMAKE_BUILD_TYPE=Release \
+quietly "$tree/configure.log" cmake -B "$tree" -S . -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DESPRESSO_BUILD_TESTS=OFF -DFETCHCONTENT_BASE_DIR="$tree/_deps" \
     $(shared_sources)
 # editor_sidecar builds the server and client and copies them where Tauri
 # takes its external binaries.
-cmake --build "$tree" --target editor_sidecar -j "$jobs"
+step 2 3 "Building the server and the client"
+with_progress cmake --build "$tree" --target editor_sidecar -j "$jobs"
 
 # Cargo builds into the tree, so a container's build and the host's stay apart.
 export CARGO_TARGET_DIR="$tree/cargo"
 # Bundling is off in tauri.conf.json, for development builds.
-config='{"bundle": {"active": true, "category": "AudioVideo",
+config='{"bundle": {"active": true, "category": "Music",
   "shortDescription": "A music workstation you program in Lisp",
   "copyright": "Licensed under the GNU Affero General Public License, version 3 or later",
   "linux": {"appimage": {"bundleMediaFramework": false}}}}'
+step 3 3 "Building the editor and the AppImage"
 (cd "$editor" && cargo tauri build --bundles appimage --config "$config")
 
 built=$(find "$CARGO_TARGET_DIR/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' | head -n 1)

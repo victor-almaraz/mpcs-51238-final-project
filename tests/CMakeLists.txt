@@ -161,6 +161,12 @@ if(ESPRESSO_CHROME)
         configure_file(editor/editor_test.html.in "${editorPages}/editor_test.html" @ONLY)
         espresso_add_browser_test("editor: the window opens, edits, saves, plays, and keys each scheme (tauri-editor.md 5.2, 5.3)"
             "${editorPages}/editor_test.html" editor WINDOW 1280,800 BUDGET 20000)
+        # The window as it opens (local-docs/harness.md step 5): a project remembered
+        # from an earlier run is not reopened; one named on the command line is.
+        espresso_add_browser_test("editor: a launch without a project opens on No Folder Open, whatever an earlier run left"
+            "${editorPages}/editor_test.html?flow=stale" editor WINDOW 1280,800 BUDGET 8000)
+        espresso_add_browser_test("editor: a launch with a project opens it, with no file open"
+            "${editorPages}/editor_test.html?flow=launched" editor WINDOW 1280,800 BUDGET 8000)
 
         # The window at 375 px (design-guide.md §4.3): each screenshot state in an
         # iframe that wide, since a headless window is at least 500 px.

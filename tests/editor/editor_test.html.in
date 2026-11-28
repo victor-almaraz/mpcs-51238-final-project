@@ -21,6 +21,16 @@
 <script>
   localStorage.clear();
   const shot = new URLSearchParams(location.search).get("shot");
+  // A launch flow (harness.md step 5), set up before the editor loads:
+  // "stale", a project and its files remembered from an earlier run;
+  // "launched", a project named on the command line.
+  const flow = new URLSearchParams(location.search).get("flow");
+  if (flow === "stale") {
+    localStorage.setItem("espresso.project", "/projects/drone");
+    localStorage.setItem("espresso.recentProjects", JSON.stringify(["/projects/drone"]));
+    localStorage.setItem("espresso.recent", JSON.stringify({ "/projects/drone": ["main.lisp"] }));
+  }
+  if (flow === "launched") window.launchProject = "/projects/drone";
   const root = shot ? "/projects/phasing" : "/projects/drone";
   // A file of examples/phasing, read from disk for a screenshot.
   const example = (name) => {
@@ -446,6 +456,7 @@
     await windowFit();
     await ownServer();
     await newProjects();
+    await flows();
     await savedPage();
     await reviewFixes();
     await keySchemes();
@@ -1856,6 +1867,87 @@
     await until(() => tab("main.lisp")?.classList.contains("current"), "main.lisp again");
   }
 
+  // What the window does on its own across a project's life (harness.md step 5): closing or switching a project
+  // while a piece plays with its page in a window of its own, and quitting while it plays.
+  async function flows() {
+    const pageWindow = () => openWindows.some((w) => w.label === "page");
+    const playWithWindow = async (plan) => {
+      sidecar.status({ plan, page: 8000 });
+      await until(() => app.playing, "a piece playing");
+      await app.openPageWindow();
+      await until(pageWindow, "the page's window");
+    };
+    // Close Folder while it plays: asked first, the piece stopped, its page's window closed, the server started
+    // again with no root, and the window as at a start without a project.
+    await playWithWindow(9);
+    let starts = serverStarts.length;
+    let stops = sent("run.stop").length;
+    const closing = app.closeFolder();
+    await until(() => text("#alert-heading") === "Stop the Playing Piece?", "Close Folder to ask before it stops the piece");
+    button("Stop").click();
+    await closing;
+    check(sent("run.stop").length === stops + 1, "Close Folder stops the playing piece");
+    check(!pageWindow(), "Close Folder closes the page's window");
+    await until(() => serverStarts.length === starts + 1, "the server's start with no root");
+    check(serverStarts.at(-1)?.root === null, "after Close Folder the server has no root: " + JSON.stringify(serverStarts.at(-1)));
+    check(text(".empty h1") === "No Folder Open", "Close Folder ends with No Folder Open: " + text(".empty h1"));
+    check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "no file stays open after Close Folder");
+    // Another project while one plays: asked first, the piece stopped, the page's window closed, the server
+    // started with the new root, and none of the last project's files open.
+    await app.openProject(root);
+    await app.openFile("main.lisp");
+    await playWithWindow(10);
+    starts = serverStarts.length;
+    stops = sent("run.stop").length;
+    const other = "/home/test/Projects/wavetable";
+    const opening = app.openProject(other);
+    await until(() => text("#alert-heading") === "Stop the Playing Piece?" || app.workspace.root === other,
+                "another project to ask before it stops the piece");
+    if (app.workspace.root !== other) button("Stop").click();
+    await opening;
+    check(app.workspace.root === other, "the other project opens");
+    check(sent("run.stop").length === stops + 1, "opening another project stops the playing piece");
+    check(!pageWindow(), "opening another project closes the last one's page window");
+    await until(() => serverStarts.length === starts + 1, "the server's start with the other root");
+    check(serverStarts.at(-1)?.root === other, "the server starts with the other project's root");
+    check(!tab("main.lisp"), "the last project's files do not stay open");
+    // Quit while a piece plays: the window's close, after which main.rs stops the server, which fades the piece
+    // out before it exits (measured: 101 ms after SIGTERM).
+    sidecar.status({ plan: 11, page: null });
+    await until(() => app.playing, "a piece playing again");
+    const closes0 = closes;
+    await app.quit();
+    check(closes === closes0 + 1, "Quit asks the window to close while a piece plays");
+    // Back to the project the tests that follow expect, playing plan 2; the piece playing stops first.
+    const back = app.openProject(root);
+    await until(() => text("#alert-heading") === "Stop the Playing Piece?" || app.workspace.root === root,
+                "the project to open again");
+    if (app.workspace.root !== root) button("Stop").click();
+    await back;
+    await app.openFile("main.lisp");
+    sidecar.status({ plan: 2, page: null });
+  }
+
+  // A launch flow (harness.md step 5): the window as it opens.
+  async function launchFlow(name) {
+    await until(() => serverStarts.length >= 1 && app.connected, "the editor's start");
+    await new Promise((resolve) => setTimeout(resolve, 600));  // anything it would open on its own, opened
+    if (name === "stale") {
+      check(app.workspace.root === null, "a project remembered from an earlier run is not reopened: " + app.workspace.root);
+      check(text(".empty h1") === "No Folder Open", "the window opens on No Folder Open: " + text(".empty h1"));
+      check(serverStarts.length === 1 && serverStarts[0].root === null,
+            "the server starts once, with no root: " + JSON.stringify(serverStarts));
+      check(document.querySelectorAll(".tab").length === 0, "no file opens on its own");
+      check(["Open Folder…", "New Project…", "Open Example…"].every((l) => [...document.querySelectorAll(".empty button")]
+        .some((b) => b.textContent === l)), "No Folder Open offers Open Folder, New Project, and Open Example");
+    }
+    if (name === "launched") {
+      await until(() => app.workspace.root === "/projects/drone", "the project named on the command line");
+      check(serverStarts.at(-1)?.root === "/projects/drone", "the server starts with the named project's root");
+      check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "the named project opens with no file open");
+    }
+  }
+
   // The key schemes (tui.md §8.2): each one's Save, Open, Undo, and Quit, and the Emacs table's run keys (§8.5).
   async function keySchemes() {
     document.querySelector('.top [aria-label="Play Options"]').click();
@@ -2249,6 +2341,7 @@
 
   try {
     if (shot) await screenshot(shot);
+    else if (flow) await launchFlow(flow);
     else await test();
   } catch (e) {
     if (e !== stopped) failures.push("threw: " + (e.stack ?? e));

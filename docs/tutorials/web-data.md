@@ -6,7 +6,7 @@ The tutorial builds the piece in four stages: a tone from one field, a noise fro
 
 ## Poll an endpoint
 
-This stage plays a sine tone whose pitch follows the temperature in Chicago. The tone plays between 110 Hz and 880 Hz.
+This stage plays a sine tone whose pitch follows the temperature in Chicago. The tone plays 110 Hz at -20 °C and 880 Hz at 40 °C, one octave higher for every 20 degrees.
 
 Open-Meteo answers a forecast request with a JSON document. Its current conditions need no API key. Create a folder `weather` that contains `main.lisp`:
 
@@ -87,7 +87,7 @@ Play the piece. Until the first response arrives, `wind` contains 0 and the nois
 
 ## Add a page
 
-This stage adds a page that shows the temperature, the wind, and the pitch as they arrive. The page also contains a volume knob.
+This stage adds a page that shows the temperature, the wind, the pitch, and the noise level as they arrive. The page also contains a volume knob.
 
 A project has a page when its `project.lisp` specifies a port for it. Add `project.lisp` to `weather`:
 

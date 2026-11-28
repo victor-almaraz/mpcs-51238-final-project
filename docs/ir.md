@@ -52,7 +52,7 @@ The server's pipe table sets the index range of each type: 1024 audio pipes, 409
 
 ## Buffers
 
-Buffers hold audio that nodes record, play back, or load from a file. A buffer is audio memory with a fixed number of channels and frames. Nodes read and write it through their `buffer` parameters. A buffer declaration specifies a buffer:
+Buffers hold audio that nodes record and play back, or that the server loads from a file. A buffer is audio memory with a fixed number of channels and frames. Nodes read and write it through their `buffer` parameters. A buffer declaration specifies a buffer:
 
 ```json
 {"buffer": 0, "id": "main.lisp/main/buffer@4:15#0", "channels": 2, "seconds": 20, "file": "samples/rain.wav"}
@@ -102,7 +102,7 @@ A parameter value is one of:
 
 ## Execution order
 
-The order of the `nodes` array decides when each node runs within a block. Nodes run once per block, in array order. A node that reads a pipe, through an input or a bound parameter, comes after every node that writes that pipe. A cycle is valid only through a feedback pipe. This includes a node that reads a pipe it writes. The compiler also places a buffer's writers before its readers, unless doing so would close a cycle. The server does not require this order.
+The order of the `nodes` array sets the order of nodes that share a pipe, buffer, I/O port, or device outputs. Nodes run once per block, in array order. A node that reads a pipe, through an input or a bound parameter, comes after every node that writes that pipe. A cycle is valid only through a feedback pipe. This includes a node that reads a pipe it writes. The compiler also places a buffer's writers before its readers, unless doing so would close a cycle. The server does not require this order.
 
 The server may run the nodes of a block on several threads. Two nodes run in array order when they use the same pipe, buffer, I/O port, or device outputs and at least one of them writes it. Two nodes that both report signal faults also run in array order. A read of an audio or control feedback pipe uses the previous block's data and imposes no order. Other nodes may run at the same time, in either order. Writers of one audio pipe add into it in array order. A plan renders the same bits at every thread count. Every thread that runs nodes rounds to nearest and flushes denormal values to zero. The build does not contract multiplies and adds into fused operations, and it does not accept `-ffast-math`.
 

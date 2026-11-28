@@ -543,7 +543,7 @@ Three kits draw the panels of instruments and effects around controls and sectio
 
 | Element | Draws |
 |---|---|
-| `es-synth` | A synthesizer's panel between wooden cheeks. Its `label` is the model's name, shown with its `maker` under a rule, and its sections stand side by side. A section that contains an `es-keys` is the keybed, placed under the other sections and as wide as the panel |
+| `es-synth` | A synthesizer's panel between wooden cheeks. Its `label`, the model's name, and its `maker` stand at either end of a header above a rule, and its sections stand side by side. A section that contains an `es-keys` is the keybed, placed under the other sections and as wide as the panel |
 | `es-pedal` | A pedal of its `size` in units. Its controls stand in centred rows by their `at` rows, each of its `span`. Below them are its `label` as its name, an LED, and its `es-footswitch`. Its jacks are two units from the top. The LED is its `es-lamp` when it contains one, and otherwise lights while the footswitch engages the pedal. Without a `size`, the pedal is 10 × 18 units with its knobs two to a row, and 14 units wide for more than four knobs |
 | `es-pedalboard` | Pedals in a row, in the order of their chain, each in its own paint |
 
@@ -679,7 +679,7 @@ A call to a generic function adds one step to the instance path, named after the
 
 ## Node IDs
 
-A node's ID lets the next plan find the same node after an edit, so the node keeps its state across the swap.
+A node's ID lets the next plan find the same node after an edit. A node with the same ID and the same type and parameters keeps its state across the swap.
 
 A node's ID consists of its file, the entry piece, and its instance path. The instance path is the chain of named function calls from the piece to the primitive call, each written `callee@line:column#n`. `n` counts calls from the same place under the same parent, so the eight voices that one `map` builds are numbered 0 to 7. Calls to anonymous functions add no step.
 

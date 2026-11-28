@@ -6,11 +6,11 @@ The editor is a desktop application built with Tauri. Its interface is a web pag
 
 The editor opens the project given on its command line (`espresso-editor PROJECT`). Without one, it opens the project that was open when the editor last closed. The editor starts the bundled `espresso-server` with the project as the server's root, and stops the server when the window closes. When another `espresso-server` is already listening on the port, the editor plays on that server and leaves it running.
 
-This page writes keys as they are on Linux. On macOS, ⌘ replaces Ctrl in the keys that every scheme shares and in the CUA scheme's keys. Ctrl+Tab and Ctrl+Shift+Tab are exceptions and keep Ctrl. The Emacs, Vim, and nano schemes' own keys also keep Ctrl. On macOS, the CUA scheme uses different keys for four commands: Ctrl+- and Ctrl+Shift+- for Back and Forward, Ctrl+⌘F for Fullscreen, and Ctrl+Shift+Right and Ctrl+Shift+Left for Expand Selection and Shrink Selection.
+This page writes keys as they are on Linux. On macOS, ⌘ replaces Ctrl in the keys that every scheme shares and in the CUA scheme's keys. Ctrl+Tab and Ctrl+Shift+Tab are exceptions and keep Ctrl. The Emacs, Vim, and nano schemes' own keys also keep Ctrl. On macOS, the CUA scheme uses different keys for five commands: Ctrl+- and Ctrl+Shift+- for Back and Forward, Ctrl+⌘F for Fullscreen, and Ctrl+Shift+Right and Ctrl+Shift+Left for Expand Selection and Shrink Selection.
 
 ## The window
 
-The window puts the files, the code, the console, and the server's state in view at once.
+The window holds the files, the code, the console, and the server's state.
 
 | Part | Contents |
 |---|---|
@@ -215,7 +215,7 @@ The Selection menu shows its own keys beside its items.
 
 ## Preferences
 
-Preferences set the key scheme, the sizes of the interface and the code, and how Play swaps a piece. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
+Preferences set the key scheme, word wrap, the sizes of the interface and the code, and how Play swaps a piece. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
 
 | Group | Setting | Choices | Default |
 |---|---|---|---|

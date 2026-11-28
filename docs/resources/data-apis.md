@@ -26,7 +26,7 @@ Open-Meteo gives current conditions at a latitude and longitude, such as tempera
 
 ## USGS earthquakes
 
-Use earthquakes for sparse, irregular values. The count and the latest magnitude change only when an earthquake is recorded.
+Use earthquakes for sparse, irregular values. The count changes when an earthquake is recorded or leaves the past hour, and the latest magnitude changes when a new earthquake is recorded.
 
 The United States Geological Survey publishes a GeoJSON feed of every earthquake recorded in the past hour. The feed is regenerated every minute. Other feeds cover the past day, week, and month, and some include only larger magnitudes. Documentation: <https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php>.
 
@@ -68,7 +68,7 @@ Each change sends an event on `edits`. `size` carries the page's new length in b
 
 ## Bluesky Jetstream
 
-Use the stream of posts to trigger notes, one for each public post. The `firehose` example plays a short FM note for each post.
+Use the stream of posts to trigger notes, one for each message. The `firehose` example plays a short FM note for each message.
 
 The source is a WebSocket stream of public activity on the Bluesky network. The collections listed in the URL filter the stream. The collection `app.bsky.feed.post` contains posts. Documentation: <https://github.com/bluesky-social/jetstream>.
 

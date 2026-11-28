@@ -57,7 +57,7 @@ A page control can choose the slot while the piece plays. `:select (select "Patt
 
 ## Choose clips on a loop matrix
 
-This stage adds a row of cells to the page, one for each slot of the `drums` bank. You press a cell to choose the clip that plays next.
+This stage adds a row to the page of eight cells, one for each of the player's slots, and a stop button. You press a cell to choose the clip that plays next.
 
 Replace `main.lisp` with:
 
@@ -94,7 +94,7 @@ The arrow keys move between cells. A section with several rows of `clips` stacks
 
 ## Build a band
 
-This stage adds a plucked bass and a synth pad, each with its own bank, row, and effect chain. All three instruments pass through a master chain, and the page has a tab for each instrument.
+This stage adds a plucked bass and a synth pad, each with its own bank, row, and effect chain. All three instruments pass through a master chain, and the page has a tab for each instrument and a Master tab with the loop matrix and the master chain.
 
 Replace `main.lisp` with:
 

@@ -38,7 +38,7 @@ Give the user access to serial devices so that a piece can read and write them.
 
 Connect a piece to web endpoints over HTTP, HTTPS, and WebSocket.
 
-`web-in`, `web-stream`, `web-socket`, and `web-out` connect to HTTP, HTTPS, WS, and WSS endpoints through libcurl. TLS comes from the system's OpenSSL. Failures appear in the editor's console, at most once a second for each node. [Web data](../language.md#web-data) in the language reference describes polling, streams, and requests.
+`web-in`, `web-stream`, `web-socket`, and `web-out` connect to HTTP, HTTPS, WS, and WSS endpoints through libcurl. On Linux, TLS and its certificates come from the system's OpenSSL. On macOS, certificates are checked against the system's trust store. Failures appear in the editor's console, at most once a second for each node. [Web data](../language.md#web-data) in the language reference describes polling, streams, and requests.
 
 ## Pages
 

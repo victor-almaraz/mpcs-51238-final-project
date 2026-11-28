@@ -42,7 +42,7 @@ The calls to `build` are numbered in voice order. Each voice therefore keeps its
 
 ## std/instruments
 
-The instruments turn a stream of notes into sound. The library has a filtered sawtooth or pulse synthesizer, an FM synthesizer, a plucked string, a sampler, and a drum machine. The piece below plays a four-note arpeggio, a note every half beat, on a subtractive synthesizer with its filter at 300 Hz.
+The instruments turn a stream of notes into sound. The library has a filtered sawtooth or pulse synthesizer, an FM synthesizer, a plucked string, a sampler, and a drum machine. The piece below plays a four-note arpeggio, a note every half beat, on a subtractive synthesizer with its filter resting at 300 Hz.
 
 ```lisp
 (import "std/instruments")
@@ -269,7 +269,7 @@ Accessors are generic functions, shared by all classes that have a slot of that 
 
 ## std/modulators
 
-Modulators move knobs over time. The library has a repeating wave, a random drift, a stepped pattern, an envelope at each note, and a follower of an audio signal's level. In the piece below, one slow LFO at 0.3 Hz sweeps a synthesizer's cutoff and a reverb's mix.
+Modulators move knobs over time. The library has a repeating wave, a random value at each step, a stepped pattern, an envelope at each note, and a follower of an audio signal's level. In the piece below, one slow LFO at 0.3 Hz sweeps a synthesizer's cutoff and a reverb's mix.
 
 ```lisp
 (import "std/instruments")
@@ -297,7 +297,7 @@ The modulators move a knob as follows:
 - `lfo-mod`: a repeating wave, such as a sine or a square.
 - `random-mod`: a new random value at each step, with a glide to it.
 - `step-mod`: a repeating sequence of values.
-- `envelope-mod`: an envelope that rises at each note and falls after it.
+- `envelope-mod`: an envelope that rises at each note, falls to a sustain level while the note is held, and falls after it.
 - `follower`: the level of an audio pipe.
 
 Each modulator takes these initargs:

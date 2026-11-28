@@ -4,7 +4,7 @@ This chapter shows how to build the espresso server and client from source, buil
 
 espresso is built from source with CMake. The build produces two programs in `build/bin/`: the server, `espresso-server`, and the client, `espresso-client`. It also prepares the GUI editor, which Cargo builds. The programs run from the build directory. The build has no install step.
 
-Linux is the release platform. On macOS, the same programs build and run from the build directory, without an application bundle or code signing.
+Linux is the release platform. On macOS, the same programs build and run from the build directory. `scripts/macos-app.sh` packages them as a signed application bundle ([Package the editor](#package-the-editor)).
 
 ## Requirements
 
@@ -115,7 +115,7 @@ scripts/macos-app.sh
 
 The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. The bundle is built for the Mac's own architecture. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
 
-By default the script signs the bundle ad hoc. The application then opens without a warning on the Mac that built it. On another Mac, macOS asks before opening it the first time; Control-click it and choose Open.
+By default the script signs the bundle ad hoc. The application then opens without a warning on the Mac that built it. On another Mac, macOS asks before opening it the first time. Allow it in System Settings › Privacy & Security with Open Anyway, or, on macOS 14 and earlier, Control-click it and choose Open.
 
 To make the application open without a warning on any Mac, sign it with a Developer ID and have Apple notarize it. Both need a membership in the Apple Developer Program:
 
@@ -132,7 +132,7 @@ To make the application open without a warning on any Mac, sign it with a Develo
    ESPRESSO_SIGN_IDENTITY="Developer ID Application: NAME (TEAM_ID)" ESPRESSO_NOTARY_PROFILE=espresso-notary scripts/macos-app.sh
    ```
 
-The script signs the programs, the bundle, and the disk image with the hardened runtime, sends the disk image to Apple, and staples the accepted ticket to the image and the bundle.
+The script signs the programs and the bundle with the hardened runtime, signs the disk image, sends the disk image to Apple, and staples the accepted ticket to the image and the bundle.
 
 ## Run the tests
 

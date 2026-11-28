@@ -21,7 +21,7 @@ If `PROJECT_DIR` is not a directory, or an option is unknown, the client exits w
 
 ## The screen
 
-The screen shows the project's files, the code, the console, and the server's state in one terminal.
+The screen holds the project's files, the code, the console, and the server's state.
 
 | Part | Contents |
 |---|---|
@@ -190,7 +190,7 @@ The settings file keeps your preferences between sessions. The settings file is 
   :console-height  8)       ; rows, 1 to 1000
 ```
 
-The values shown are the defaults. When a setting changes, the editor writes the file, creating any missing folders above it. The rewrite keeps the values and drops comments. A setting with an invalid value keeps its default, and the console reports the file, line, and column. If the file does not parse, every setting keeps its default.
+The values shown are the defaults. When a setting changes, the editor writes the file, creating any missing folders above it. The rewrite keeps the values and drops comments. A setting with an invalid value keeps its default, and the console reports the file, line, and column. If the file cannot be read or does not parse, every setting keeps its default.
 
 ## Themes
 

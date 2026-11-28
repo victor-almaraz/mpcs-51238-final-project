@@ -24,7 +24,7 @@ Three Linux system settings decide whether blocks meet their deadlines. Check ea
 - **The `performance` frequency governor.** It keeps each processor at its highest frequency. Other governors lower the frequency of a processor that is idle between blocks, and raise it only after the load returns. This lengthens the blocks that follow. `cpupower frequency-set -g performance` selects the `performance` governor until the next boot.
 - **A CPU latency request.** A worker that sleeps between blocks leaves its processor idle. The deeper the idle state, the later the worker starts the next block. A process can write a latency in microseconds to `/dev/cpu_dma_latency`. While the process keeps the file open, the kernel keeps every processor out of idle states that take longer than that latency to leave. By default, only root can write to the file. `sudo sh -c 'exec 3>/dev/cpu_dma_latency; printf 0 >&3; exec sleep infinity'` holds a request of 0 until the command is stopped. The server makes no such request.
 
-To give the server real-time priority, grant the user an rtprio limit. The limit comes from `/etc/security/limits.conf` and `/etc/security/limits.d/`. If a line such as `@audio - rtprio 95` grants the limit to the `audio` group, add the user to the group and log in again:
+To give the workers and the no-audio timer real-time priority, grant the user an rtprio limit. The limit comes from `/etc/security/limits.conf` and `/etc/security/limits.d/`. If a line such as `@audio - rtprio 95` grants the limit to the `audio` group, add the user to the group and log in again:
 
 ```bash
 sudo usermod -aG audio "$USER"

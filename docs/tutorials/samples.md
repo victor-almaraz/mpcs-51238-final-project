@@ -1,6 +1,6 @@
 # Samples and grains
 
-The finished piece is built from one sound file of struck glass. You hear the glass every two beats at four speeds, over a cloud of grains read from the same file. A page toggle freezes the cloud's spectrum, and grains of a live input play half a second late.
+The finished piece is built from one sound file of struck glass. You hear the glass every two beats at four speeds, over a cloud of grains read from the same file. A page toggle freezes the cloud's spectrum, and grains of a live input play 0.2 s to 0.5 s after it.
 
 The tutorial builds the piece in four stages: the sample on the beat, the cloud of grains, a spectral freeze and delay, and grains of a live input. It assumes that the piece of [A first piece](../guide/first-piece.md) plays and that the machine has an audio output.
 
@@ -157,7 +157,7 @@ The `freeze` and `spectral-delay` effects of [std/effects](../library.md#stdeffe
 
 ## Record live input into a ring
 
-This stage records audio input 1 into a ring buffer and plays grains of it. You hear the input in grains half a second late, and the Freeze toggle also stops the recording.
+This stage records audio input 1 into a ring buffer and plays grains of it. You hear grains of the input from 0.2 s to 0.5 s after it is played, and the Freeze toggle also stops the recording.
 
 `buffer-write` records into a buffer, and a reader that follows some time behind its head plays back what it recorded. The `granular-delay` effect in `examples/freeze-pedal` works this way. Replace `main.lisp` with:
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Use this chapter to find the cause of a problem from its symptom and to fix it. Each section starts with a symptom. Each entry under it gives a cause, the message that shows it, and the fix.
+Use this chapter to find the cause of a problem from its symptom and to fix it. Each section starts with a symptom. Each entry under it gives a cause, any message that shows it, and the fix.
 
 The editors show the client's and the server's messages in their consoles. The server also writes its errors and warnings to standard error.
 
@@ -71,4 +71,4 @@ The server refuses a plan whose buffers would exceed its memory limit. Raise the
 
 - **Serial.** The console shows `server: cannot open serial device /dev/ttyACM0: …; add your user to the dialout group (uucp on some distributions) and log in again`. Add the user to the group and log in again. The server tries to open the device again every second, so a device that is plugged in later opens.
 - **MIDI.** `midi-in` and `midi-out` select a device by its name. `:device` specifies a case-insensitive substring of the name, and an empty `:device` matches every device. Set `:device` to part of the device's name, or leave it empty.
-- **Web data.** The console reports a failing request, stream, or socket at most once a second for each node, with the reason from libcurl. For HTTPS and WSS, check that the system's OpenSSL certificates are installed.
+- **Web data.** The console reports a failing request, stream, or socket at most once a second for each node, with the reason from libcurl. For HTTPS and WSS on Linux, check that the system's OpenSSL certificates are installed.

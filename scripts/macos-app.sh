@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$(uname -s)" = Darwin ] || die "the application bundle is built on macOS"
-for tool in cmake ninja git cargo codesign hdiutil; do
+for tool in cmake ninja git cargo vtool codesign hdiutil; do
     command -v "$tool" >/dev/null || die "$tool not found; see --help for the requirements"
 done
 cargo tauri --version >/dev/null 2>&1 || die "Tauri's command-line tool not found: cargo install tauri-cli --locked"
@@ -107,9 +107,20 @@ for program in "$app"/Contents/MacOS/*; do
 done
 
 step 4 5 "Signing the application${identity:+ as $identity}"
+plist="$app/Contents/Info.plist"
+# The bundle declares the newest macOS that any of its programs was built
+# for, so an older macOS refuses to open it instead of failing to start it.
+# A program records it as LC_BUILD_VERSION's minos or LC_VERSION_MIN_MACOSX's
+# version.
+minimum=$(for program in "$app"/Contents/MacOS/*; do
+    vtool -show-build "$program" | awk '
+        $2 == "LC_VERSION_MIN_MACOSX" { old = 1 }
+        $1 == "minos" || (old && $1 == "version") { print $2; old = 0 }'
+done | sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+[ -n "$minimum" ] || die "no minimum macOS version in the programs"
+plutil -replace LSMinimumSystemVersion -string "$minimum" "$plist"
 # The server records from the audio inputs, which macOS allows a bundle
 # only when its Info.plist says why.
-plist="$app/Contents/Info.plist"
 plutil -remove NSMicrophoneUsageDescription "$plist" >/dev/null 2>&1 || true
 plutil -insert NSMicrophoneUsageDescription -string \
     "espresso records from audio inputs when a piece reads them." "$plist"

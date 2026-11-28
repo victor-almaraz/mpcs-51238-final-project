@@ -282,8 +282,9 @@ private:
     }
 
     // Controls in rows at @p width: each row's controls a unit apart and
-    // centred, a new row when the next would pass the width or is of
-    // another height; each control's place, and the rows' height.
+    // centred, the rows a unit apart, a new row when the next would pass
+    // the width or is of another height; each control's place, and the
+    // rows' height.
     struct packing {
         std::vector<pageUnits> at;
         int height = 0;
@@ -295,6 +296,7 @@ private:
         std::size_t first = 0;
         int top = 0;
         while (first < spans.size()) {
+            if (first > 0) ++top;  // a unit between rows
             std::size_t last = first;
             int used = spans[first].w;
             int tall = spans[first].h;

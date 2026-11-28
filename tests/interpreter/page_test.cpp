@@ -517,6 +517,27 @@ TEST_CASE("drawing or modulating an instance after its nodes are built is an err
         ContainsSubstring("step-mod needs at least one step"));
 }
 
+TEST_CASE("an interval shows in semitones", "[interpreter][page]") {
+    const auto g = graph("(let ((pitch (knob \"Transpose\" :min -12st :max 12st)))\n" + tone() +
+                         "(sine-osc :freq (mapper pitch (fn (p) (+ 440 p))) :out (pipe :audio)))");
+    CHECK(firstSection(g).at(0).params.at("unit") == paramValue(std::string("st")));
+}
+
+TEST_CASE("a pedal's rows of controls stand a unit apart", "[interpreter][page]") {
+    const auto g = withEffects("", "(let ((in (pipe :audio)) (out (pipe :audio)))"
+                                   "(audio-in :channel 0 :out in) (audio-out :in out :channel 0)"
+                                   "(page (chain in out (make echo))))");
+    const pageNode& echo = layout(g).children.at(0).children.at(0);
+    // Time and Feedback in the first row, Damping and Mix in the second, each knob four units high.
+    const auto rowOf = [&](std::size_t i) {
+        return std::get<std::vector<double>>(echo.children.at(i).params.at("at")).at(1);
+    };
+    CHECK(rowOf(0) == 1.0);
+    CHECK(rowOf(1) == 1.0);
+    CHECK(rowOf(2) == 6.0);
+    CHECK(rowOf(3) == 6.0);
+}
+
 TEST_CASE("a slot given a beat value keeps it and has no knob; a step source's rate can be its knob",
           "[interpreter][page]") {
     const auto g =

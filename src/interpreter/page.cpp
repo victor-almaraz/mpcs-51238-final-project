@@ -81,6 +81,7 @@ std::string_view unitFor(dimension d) {
     case dimension::frequency: return "hz";
     case dimension::time: return "s";
     case dimension::level: return "db";
+    case dimension::interval: return "st";
     default: return "";
     }
 }

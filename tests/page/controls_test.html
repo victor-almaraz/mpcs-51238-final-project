@@ -56,6 +56,8 @@
                                position: (v, lo, hi) => Math.sqrt((v - lo) / (hi - lo)) };
   const failures = [];
   const expect = (what, ok) => { if (!ok) failures.push(what); };
+  // A semitone value reads in semitones.
+  expect("a semitone value reads in semitones: " + espressoUI.format(7, "st"), espressoUI.format(7, "st") === "7 st");
   const near = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
   const control = (id) => document.getElementById(id).shadowRoot.querySelector(".control");
   const key = (id, k) => control(id).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));

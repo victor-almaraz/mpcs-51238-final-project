@@ -49,6 +49,12 @@ namespace {
 
 using clock_type = std::chrono::steady_clock;
 
+// The fade of the playing piece when the server exits, in seconds: the
+// editors' default crossfade. The loop serves a little longer, so the
+// audio thread finishes the fade before the devices close.
+constexpr double exitFadeSeconds = 0.05;
+constexpr double exitFadeMargin = 0.02;
+
 // The engine for @p o at @p sampleRate and @p blockSize, or null, with a
 // message, when the system refuses its worker threads.
 std::unique_ptr<primitives::engine> makeEngine(const server::options& o, double sampleRate, int blockSize) {
@@ -297,6 +303,18 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
                  o.verbose ? std::optional(std::ref(std::cout)) : std::nullopt, host.pagePort());
         deviceWork();
         link.sendCountersIfDue(clock_type::now());
+    }
+    // A stop signal or a quit fades the playing piece out before the
+    // devices close, so quitting does not cut the sound mid-wave: the
+    // editor's quit, Ctrl+C, and kill alike. The loop goes on serving
+    // while the audio thread fades.
+    host.stop(static_cast<float>(exitFadeSeconds));
+    const auto faded =
+        clock_type::now() + std::chrono::duration_cast<clock_type::duration>(
+                                std::chrono::duration<double>(exitFadeSeconds + exitFadeMargin));
+    while (clock_type::now() < faded) {
+        link.serveOnce(2);
+        deviceWork();
     }
     return 0;
 }

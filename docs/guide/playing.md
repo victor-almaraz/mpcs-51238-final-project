@@ -34,7 +34,7 @@ The server's options select the audio device, the block size, the number of thre
 
 `espresso-server` runs the audio engine. When it runs on its own, without the GUI editor, it is in headless mode. In headless mode, it plays the pieces that a client sends or a piece given with `--play`, or it renders a piece offline. The GUI editor's executable runs the server as `espresso-editor --headless`, with the same options. In that form, `--play` and `--render` also accept a `.lisp` file or a project directory ([The command line](gui-editor.md#the-command-line)).
 
-The server listens for the client on `127.0.0.1:57190`. It validates submitted IR against `schema/ir.schema.json` and the primitive tables, and it builds plans from the IR. It swaps plans in with state adoption, crossfades, and beat or bar quantization.
+The server listens for the client on `127.0.0.1:57190`. It validates submitted IR against `schema/ir.schema.json` and the primitive tables, and it builds plans from the IR. It swaps plans in with state adoption, crossfades, and beat or bar quantization. When the server is stopped, by the GUI editor's quit, Ctrl+C, or a `kill`, it fades the playing piece out over 50 ms before it closes the audio device, so the sound does not cut off.
 
 ```bash
 build/bin/espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]

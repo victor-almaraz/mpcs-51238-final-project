@@ -95,6 +95,7 @@
     hz: (v) => (Math.abs(v) >= 1000 ? short(v / 1000) + " kHz" : short(v) + " Hz"),
     s: (v) => (Math.abs(v) < 1 ? short(v * 1000) + " ms" : short(v) + " s"),
     db: (v) => (v <= 0 ? "−∞ dB" : short(20 * Math.log10(v)) + " dB"),
+    st: (v) => short(v) + " st",
     "%": (v) => short(v * 100) + "%",
   };
 
@@ -1481,7 +1482,7 @@
         /* At a fixed height from the top, so pedals of every size on a board connect level. */
         .jack { position: absolute; top: calc(2 * var(--u)); width: 10px; height: 26px;
                 background: linear-gradient(#5a5a5a, #2a2a2a); }
-        .rows { display: flex; flex-direction: column; width: 100%; }
+        .rows { display: flex; flex-direction: column; row-gap: var(--u); width: 100%; }
         .row { display: flex; justify-content: center; align-items: flex-start; column-gap: var(--u); width: 100%; }
         .jack.in { left: -10px; border-radius: 3px 0 0 3px; }
         .jack.out { right: -10px; border-radius: 0 3px 3px 0; }

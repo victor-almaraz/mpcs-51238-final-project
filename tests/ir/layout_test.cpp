@@ -367,8 +367,9 @@ TEST_CASE("a pedal is as large as its controls need, two knobs a row, a new row 
     problems = metadata::layOut(p2);
     const pageNode& bands = p2.children[0].children[0];
     CHECK(at(bands.children[0])[1] == 1);
-    CHECK(at(bands.children[2])[1] == 5);
-    CHECK(at(bands.children[3])[1] == 5);
+    // The sliders' row starts a unit below the knobs', which are four units high.
+    CHECK(at(bands.children[2])[1] == 6);
+    CHECK(at(bands.children[3])[1] == 6);
 }
 
 TEST_CASE("a size smaller than what a group holds needs is a problem", "[ir][layout]") {

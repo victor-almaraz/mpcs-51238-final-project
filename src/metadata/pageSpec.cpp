@@ -34,7 +34,7 @@ constexpr paramSpec names(std::string_view name, bool required = false) {
 
 constexpr std::array<std::string_view, 2> flows = {"row", "column"};
 constexpr std::array<std::string_view, 3> scales = {"linear", "exp", "db"};
-constexpr std::array<std::string_view, 4> units = {"hz", "s", "db", "%"};
+constexpr std::array<std::string_view, 5> units = {"hz", "s", "db", "st", "%"};
 constexpr std::array<std::string_view, 2> sizes = {"standard", "big"};
 constexpr std::array<std::string_view, 2> orientations = {"horizontal", "vertical"};
 

@@ -418,7 +418,7 @@ A piece declares its page's controls in the language. Each control function adds
 
 Each function takes its label first, as a string, when it has one. A display then takes the pipe it shows, and a group takes the elements it contains. Keyword arguments follow. They are the element's attributes from Page controls and Page layout, written as keywords (`:scale :exp`, `:orientation :vertical`, `:size :big`, `:unit :percent` for `%`). A `meter`'s `:hold` is a time, `1s` by default, instead of the attribute's milliseconds. `:initial` sets an element's starting value. `:span` and `:at` are vectors of two numbers (`:span [4 4]`).
 
-- **Ranges.** `:min`, `:max`, and `:initial` take numbers in any unit and store them in the canonical unit. The ones written with units must all have the same dimension. A frequency shows in hertz on an exponential scale, a time in seconds, and a level in decibels on a decibel scale, unless `:unit` and `:scale` say otherwise. By default, `:min` is 0 and `:max` is 1.
+- **Ranges.** `:min`, `:max`, and `:initial` take numbers in any unit and store them in the canonical unit. The ones written with units must all have the same dimension. A frequency shows in hertz on an exponential scale, a time in seconds, a level in decibels on a decibel scale, and an interval in semitones, unless `:unit` and `:scale` say otherwise. By default, `:min` is 0 and `:max` is 1.
 - **Starting values.** A control without `:initial` starts at `:min`. Its pipe keeps that value until the page sends one, so the piece plays as written without the page. A pad's `:initial` is one number for both axes.
 - **Addresses.** A control or display takes its address from its label, lowercased, with other characters replaced by hyphens, under the labels of the sections that contain it. For example, `"Rate"` in section `"Sweep"` is `/sweep/rate`. A second section or element with the same name gets `-2`, and a third gets `-3`. Use `:address` to set an address by hand, for an external OSC controller. No derived address repeats it. An element without a label uses its function's name.
 - **Groups.** A page contains panels, a panel contains sections, and a section contains controls and displays. A group given an element it cannot contain wraps the element in the kind of group it does contain: `(page pitch rate)` is a page of one panel of one section. A vector of elements, such as one that `map` returns, is placed as its items. Each element is placed once.
@@ -485,7 +485,7 @@ These attributes map a value to a control's travel:
 | `step` | Rounds the value to a multiple of `step` from `min`. The arrow keys move a linear stepped range by one step |
 | `steps` | Makes a selector with that many positions, 0 to `steps` − 1 |
 | `value` | The starting value, and the value that a reset returns to |
-| `unit` | How the value reads: `hz` (Hz, kHz), `s` (ms below 1 s), `db` (an amplitude in decibels), `%` (0 to 1 as a percent), or a unit the page adds. Without a unit, the value reads as a number with 3 significant digits |
+| `unit` | How the value reads: `hz` (Hz, kHz), `s` (ms below 1 s), `db` (an amplitude in decibels), `st` (semitones), `%` (0 to 1 as a percent), or a unit the page adds. Without a unit, the value reads as a number with 3 significant digits |
 | `options` | Names for the positions of a selector or a stepped range, separated by commas. The first name is for the lowest value |
 | `label` | The text shown with the control, and its name for assistive technology. Without a label, the address is used |
 

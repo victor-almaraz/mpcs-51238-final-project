@@ -26,7 +26,7 @@
         (dense-depth  (knob "Depth" :max 40hz :initial 12hz :scale :linear))
         (length       (knob "Length" :min 10ms :max 500ms :initial 150ms :scale :exp :size :big))
         (jitter       (knob "Jitter" :max 300ms :initial 80ms))
-        (pitch        (knob "Pitch" :max 4 :initial 0.3))
+        (pitch        (knob "Pitch jitter" :min 0st :max 4st :initial 0.3st))
         (reverse      (knob "Reverse" :initial 0.2 :unit :percent))
         (spread       (knob "Spread" :initial 0.8 :unit :percent))
         (volume       (knob "Volume" :max 0db :initial 0.5)))

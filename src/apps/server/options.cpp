@@ -63,7 +63,7 @@ void usage(std::ostream& out) {
            "                   [--threads N] [--worker-spin US]\n"
            "       espresso-server --render IR_FILE --out WAV_FILE [--seconds S] [--sample-rate R]\n"
            "                   [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB]\n"
-           "                   [--profile] [--threads N]\n"
+           "                   [--profile] [--threads N] [--events FILE]\n"
            "       espresso-server --list-devices\n"
            "\n"
            "Runs the audio engine and listens on 127.0.0.1:N (default "
@@ -73,7 +73,9 @@ void usage(std::ostream& out) {
            "--no-audio runs the engine on a timer instead of an audio device.\n"
            "--play plays an IR file at startup, as plan -1, until a client swaps in another.\n"
            "--render plays IR offline and writes a 32-bit float WAV file; with --profile, it\n"
-           "prints the time the nodes took, by type and by node.\n"
+           "prints the time the nodes took, by type and by node. --events delivers timed\n"
+           "messages during it, one JSON object a line: {\"t\": 0.5, \"address\": \"/cutoff\",\n"
+           "\"args\": [1200]}, to the piece's page port, or to the \"port\" a line names.\n"
            "--root is the project root that sample file paths resolve against,\n"
            "and under which buffer saves are written (default .).\n"
            "--buffer-memory bounds the memory of the buffers that pieces declare, in MiB\n"
@@ -163,6 +165,8 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             ok = text(i, o.device);
         } else if (a == "--render") {
             ok = text(i, o.render);
+        } else if (a == "--events") {
+            ok = text(i, o.events);
         } else if (a == "--out") {
             ok = text(i, o.out);
         } else if (a == "--play") {

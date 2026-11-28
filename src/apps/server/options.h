@@ -36,6 +36,7 @@ struct options {
     std::string render;        ///< `--render`: the IR file to render offline; empty: serve
     std::string play;          ///< `--play`: the IR file to play at startup; empty: none
     std::string out;           ///< `--out`: the WAVE file a render writes
+    std::string events;        ///< `--events`: timed messages a render delivers; empty: none
     double seconds = 10.0;     ///< `--seconds`: a render's length
     bool profile = false;      ///< `--profile`: a render prints where the nodes' time went
     /// `--root`: the project root, against which sample paths resolve.

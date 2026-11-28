@@ -42,6 +42,7 @@
 #include "pageBridge.h"
 #include "pageHelper.h"
 #include "pagePairing.h"
+#include "renderEvents.h"
 #include "samples.h"
 #include "serialBridge.h"
 
@@ -70,18 +71,32 @@ std::unique_ptr<primitives::engine> makeEngine(const server::options& o, double 
 // --- Offline render (primitives.md §11.2) ----------------------------------
 
 // Reads, validates, and builds the IR in @p path ("-" for standard
-// input). Prints errors and returns null when it cannot.
-std::shared_ptr<primitives::plan> loadPlan(primitives::engine& engine, const std::string& path,
-                                           std::int32_t id) {
+// input). Prints errors and returns no plan when it cannot.
+server::builtPlan loadPlan(primitives::engine& engine, const std::string& path, std::int32_t id) {
     const auto text = server::readText(path);
     if (!text) {
         std::cerr << "espresso-server: cannot read " << path << "\n";
-        return nullptr;
+        return {};
     }
     protocol::planError error;
-    auto plan = server::buildFromIr(engine, *text, id, error).plan;  // offline: no page (io.md §12.12)
-    if (!plan) std::cerr << path << ": invalid IR\n" << error.message << "\n";
-    return plan;
+    auto built = server::buildFromIr(engine, *text, id, error);  // offline: no page served (io.md §12.12)
+    if (!built.plan) std::cerr << path << ": invalid IR\n" << error.message << "\n";
+    return built;
+}
+
+// The timed messages of --events, or none for an empty path; prints an
+// error and returns nothing when the file cannot be read or parsed.
+std::optional<std::vector<server::timedMessage>> loadEvents(const std::string& path) {
+    if (path.empty()) return std::vector<server::timedMessage>{};
+    const auto text = server::readText(path);
+    if (!text) {
+        std::cerr << "espresso-server: cannot read " << path << "\n";
+        return std::nullopt;
+    }
+    std::string error;
+    auto events = server::readEvents(*text, error);
+    if (!events) std::cerr << path << ": " << error << "\n";
+    return events;
 }
 
 int render(const server::options& o) {
@@ -99,12 +114,22 @@ int render(const server::options& o) {
     const auto owned = makeEngine(o, o.sampleRate, o.blockSize);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
-    auto plan = loadPlan(engine, o.render, 1);
+    const auto events = loadEvents(o.events);
+    if (!events) return 1;
+    auto built = loadPlan(engine, o.render, 1);
+    auto plan = built.plan;
     if (plan) {
         for (const auto& e : server::clipFiles(o.root).sync(engine.clips()))
             std::cerr << "espresso-server: clip " << e << "\n";
     }
     if (!plan) return 1;
+    for (const auto& e : *events) {
+        if (!e.port && !built.pagePort) {
+            std::cerr << "espresso-server: " << o.events << ": " << e.address
+                      << " names no port, and the piece has no page port\n";
+            return 1;
+        }
+    }
     // Saves are written after the block that completes them, as a live
     // server's control thread would (samples.md §18.4).
     std::size_t unsaved = 0;
@@ -115,14 +140,42 @@ int render(const server::options& o) {
             ++unsaved;
         }
     };
+    // Each timed message reaches the piece before the first block that
+    // starts at or after its time, as a page's message arrives between
+    // blocks; the plan's inputs open with its first block, so none arrives
+    // before the second. A message that no node reads is reported, so a script that
+    // names a wrong address fails loudly.
+    std::size_t next = 0;
+    std::size_t rendered = 0;
+    std::size_t unread = 0;
+    const auto afterBlock = [&] {
+        writeSaves();
+        rendered = std::min(rendered + static_cast<std::size_t>(o.blockSize), frames);
+        const double now = static_cast<double>(rendered) / o.sampleRate;
+        for (; next < events->size() && (*events)[next].seconds < now + 1e-9; ++next) {
+            const auto& e = (*events)[next];
+            const auto packet = primitives::oscPacket::of(e.osc, now);
+            if (!packet ||
+                engine.io().deliverOsc(e.port.value_or(built.pagePort.value_or(0)), *packet) == 0) {
+                std::cerr << "espresso-server: " << o.events << ": " << e.address << " at " << e.seconds
+                          << " s reaches no node\n";
+                ++unread;
+            }
+        }
+    };
     const auto played = plan;  // read for the profile once the render ends
-    const auto samples = server::renderOffline(engine, std::move(plan), frames, o.outputs, writeSaves);
+    const auto samples = server::renderOffline(engine, std::move(plan), frames, o.outputs, afterBlock);
     if (o.profile) std::cerr << server::profileReport(*played, static_cast<double>(frames) / o.sampleRate);
+    for (; next < events->size(); ++next) {
+        std::cerr << "espresso-server: " << o.events << ": " << (*events)[next].address << " at "
+                  << (*events)[next].seconds << " s is after the render's end\n";
+        ++unread;
+    }
     if (!server::writeWav(o.out, samples, o.sampleRate)) {
         std::cerr << "espresso-server: cannot write " << o.out << "\n";
         return 1;
     }
-    return unsaved > 0 ? 1 : 0;
+    return unsaved > 0 || unread > 0 ? 1 : 0;
 }
 
 // --- Server -------------------------------------------------------------------

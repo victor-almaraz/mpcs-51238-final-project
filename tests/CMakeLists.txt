@@ -267,6 +267,13 @@ if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
                     $<TARGET_FILE:espresso_server> $<TARGET_FILE:espresso_client>
                     "${PROJECT_SOURCE_DIR}/examples/page-keys" "${PROJECT_SOURCE_DIR}/examples/page-keys/page-keys.lisp")
         set_tests_properties("${name}" PROPERTIES TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        set(name "apps: server --render --events presses keys offline, and an unread message fails")
+        add_test(NAME "${name}"
+            COMMAND "${ESPRESSO_PYTHON}" -I "${CMAKE_CURRENT_SOURCE_DIR}/server/render_events_test.py"
+                    $<TARGET_FILE:espresso_server> $<TARGET_FILE:espresso_client>
+                    "${PROJECT_SOURCE_DIR}/examples/page-keys" "${PROJECT_SOURCE_DIR}/examples/page-keys/page-keys.lisp"
+                    "${CMAKE_CURRENT_BINARY_DIR}/renders/events")
+        set_tests_properties("${name}" PROPERTIES TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
         set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS espresso_server espresso_client)
     endif()
     # The tests that render a piece take the report example's IR, which the

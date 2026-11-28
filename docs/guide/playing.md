@@ -91,11 +91,22 @@ Render a piece to a WAV file without an audio device, or measure how long its no
 ```bash
 build/bin/espresso-server --render piece.ir.json --out piece.wav [--seconds S] [--sample-rate R]
                       [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB] [--profile]
-                      [--threads N]
+                      [--threads N] [--events FILE]
 ```
 
 The server plays an IR file without a device and writes a 32-bit float WAV file. `-` reads the IR from standard input. By default, the file is 10 seconds long, at 48 kHz, with 2 channels. The same IR and seed produce identical files at every `--threads` count.
 
 With `--profile`, the server prints to standard error the time the nodes took in their blocks. It prints the total time as a share of the audio's length, the time for each primitive type, and the ten slowest nodes by ID. With several threads, the total is the sum of the time on every thread.
+
+With `--events`, the render plays a piece as if a page or an OSC controller sent it messages: it presses keys, turns knobs, and stomps footswitches at set times. Each line of the file is a JSON object with the time in seconds, the address, and optional arguments. Lines that start with `#` are comments:
+
+```text
+# Press middle C at 0.5 s, let it go at 1 s, and turn the echo's time to 0.4 s.
+{"t": 0.5, "address": "/note", "args": [60, 100]}
+{"t": 1.0, "address": "/note", "args": [60, 0]}
+{"t": 0, "address": "/echo/time", "args": [0.4]}
+```
+
+A message goes to the piece's page port, or to the OSC port that a `"port"` field names. It reaches the piece before the first block that starts at or after its time. The piece's inputs open with its first block, so no message arrives before the second block, 5.3 ms in at the default block size. A message that no node reads, or one timed after the render's end, is reported, and the render exits with status 1.
 
 [IR format](../ir.md) describes the IR.

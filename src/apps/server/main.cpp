@@ -144,7 +144,7 @@ int render(const server::options& o) {
     }
     if (!plan) return 1;
     for (const auto& e : *events) {
-        if (!e.port && !built.pagePort) {
+        if (!e.web && !e.port && !built.pagePort) {
             std::cerr << "espresso-server: " << o.events << ": " << e.address
                       << " names no port, and the piece has no page port\n";
             return 1;
@@ -175,6 +175,14 @@ int render(const server::options& o) {
         const double now = static_cast<double>(rendered) / o.sampleRate;
         for (; next < events->size() && (*events)[next].seconds < now + 1e-9; ++next) {
             const auto& e = (*events)[next];
+            if (e.web) {
+                if (server::deliverWebDocument(engine.io(), *e.web, now) == 0) {
+                    std::cerr << "espresso-server: " << o.events << ": web data for " << e.address << " at "
+                              << e.seconds << " s reaches no node\n";
+                    ++unread;
+                }
+                continue;
+            }
             const auto packet = primitives::oscPacket::of(e.osc, now);
             if (!packet ||
                 engine.io().deliverOsc(e.port.value_or(built.pagePort.value_or(0)), *packet) == 0) {

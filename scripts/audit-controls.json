@@ -226,13 +226,72 @@
     }
   },
   "edits": {
-    "excused": {
-      "*": "plays only from a live Wikimedia stream, which an offline render does not open"
+    "web": {
+      "url": "https://stream.wikimedia.org/v2/stream/recentchange",
+      "every": 0.03,
+      "data": [
+        {
+          "type": "edit",
+          "length": {
+            "old": 1100,
+            "new": 1200
+          }
+        },
+        {
+          "type": "edit",
+          "length": {
+            "old": 44000,
+            "new": 45210
+          }
+        },
+        {
+          "type": "log"
+        },
+        {
+          "type": "new",
+          "length": {
+            "new": 320
+          }
+        },
+        {
+          "type": "edit",
+          "length": {
+            "old": 8000,
+            "new": 7950
+          }
+        },
+        {
+          "type": "edit",
+          "length": {
+            "old": 150000,
+            "new": 150412
+          }
+        }
+      ]
     }
   },
   "firehose": {
-    "excused": {
-      "*": "plays only from a live Bluesky stream, which an offline render does not open"
+    "web": {
+      "url": "wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post",
+      "every": 0.04,
+      "data": [
+        {
+          "kind": "commit",
+          "time_us": 1732900000000000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000041000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000082000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000123000
+        }
+      ]
     }
   },
   "freeze-pedal": {

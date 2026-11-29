@@ -111,6 +111,12 @@ With `--events`, the render plays a piece as if a page or an OSC controller sent
 
 A message goes to the piece's page port, or to the OSC port that a `"port"` field names. It reaches the piece before the first block that starts at or after its time. The piece's inputs open with its first block, so no message arrives before the second block, 5.3 ms in at the default block size. A message that no node reads, or one timed after the render's end, is reported, and the render exits with status 1. So does a file with a message that names no `"port"` when the piece has no page port.
 
+A line can carry web data in place of a message, so a piece that reads a web source renders without the network. `"web"` names the URL, and `"data"` holds the JSON document that the URL would have sent: a response for `web-in`, an event's data for `web-stream`, or a message for `web-socket`. Every web node that reads that URL, of any of the three kinds, takes the document at its own `:fields`, as it takes what arrives from the network. A document larger than 1 MiB, which a web source refuses, is refused. For `web-stream`, `"event"` names the event (default `message`), and a node that reads another event passes it over. Web data that no node reads is reported as a message is:
+
+```text
+{"t": 0.5, "web": "https://stream.wikimedia.org/v2/stream/recentchange", "data": {"length": {"new": 1200}}}
+```
+
 With `--input`, the render plays an audio file into the piece's audio inputs, one channel of the file to each input, as a device would. The file is resampled to the render's rate and is silent after it ends. Without it, the inputs are silent.
 
 [IR format](../ir.md) describes the IR.

@@ -36,7 +36,7 @@ Open-Meteo answers a forecast request with a JSON document. Its current conditio
 - `smoother` follows `temp` along an exponential curve with the time constant `:time`. A new reading therefore moves the pitch over a few seconds instead of jumping to it.
 - `scale-exp`, in the mapper, converts degrees Celsius to a frequency. It maps -20 to 40 degrees onto 110 Hz to 880 Hz, which is one octave for every 20 degrees.
 
-Play the piece. Until the first response arrives, `temp` contains 0 and you hear 220 Hz. When a request fails, the console shows `server: <what failed>` with the number of failures since the last report. Each node reports at most once a second. An offline render makes no requests, so `temp` keeps its initial value.
+Play the piece. Until the first response arrives, `temp` contains 0 and you hear 220 Hz. When a request fails, the console shows `server: <what failed>` with the number of failures since the last report. Each node reports at most once a second. An offline render makes no requests, so `temp` keeps its initial value unless `--events` gives the render web data ([Playing](../guide/playing.md)).
 
 ## Read a second field
 

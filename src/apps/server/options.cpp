@@ -84,6 +84,8 @@ void usage(std::ostream& out) {
            "prints the time the nodes took, by type and by node. --events delivers timed\n"
            "messages during it, one JSON object a line: {\"t\": 0.5, \"address\": \"/cutoff\",\n"
            "\"args\": [1200]}, to the piece's page port, or to the \"port\" a line names.\n"
+           "A line {\"t\": 1, \"web\": URL, \"data\": {...}} gives the nodes that read URL\n"
+           "that document, as if it arrived from the network.\n"
            "--input plays an audio file into a render's device inputs, one channel each,\n"
            "silent after the file ends.\n"
            "--root is the project of --play or --render (default .): they read its\n"

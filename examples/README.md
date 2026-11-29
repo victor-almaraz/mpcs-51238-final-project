@@ -292,7 +292,7 @@ Its page is the synthesizer's panel. It contains:
 
 ## Serial devices, web data, and pages
 
-These examples read a serial device, web data, or a page in a browser. Their tests feed each source through the engine as its bridge would, so the tests open no device and make no request. Played on a server, the examples do open devices and make requests. An offline render opens none of them, and its sources stay at their initial values.
+These examples read a serial device, web data, or a page in a browser. Their tests feed each source through the engine as its bridge would, so the tests open no device and make no request. Played on a server, the examples do open devices and make requests. An offline render opens none of them. Its serial sources stay at their initial values, and its web sources take only the web data that `--events` gives them.
 
 ### serial-knob
 

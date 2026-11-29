@@ -24,7 +24,7 @@ are identical; scripts/audit-sound.json excuses a check per piece with a
 reason ({"piece": {"excused": {"check": "reason"}}}, checks: loudness,
 clipping, dc, mono), or skips the piece ("skip": "reason"). It reads the
 control audit's settings (scripts/audit-controls.json) for each piece's
-start values, keys, input file, and ranges. The report goes to standard
+start values, keys, input file, ranges, and web data. The report goes to standard
 output and, in full, to build/audit/sound.json. Exits 1 when a check
 fails without an excuse.
 """
@@ -173,9 +173,10 @@ def audit_piece(args, allow, settings_of, folder):
         json.dump(ir, f)
     settings = settings_of.get(name, {})
     keyed = controls.has_keys(ir) or settings.get("keys")
-    start = [{"t": 0, "address": a, "args": [v]} for a, v in settings.get("start", {}).items()]
-    sound = os.path.join(ROOT, settings["input"]) if settings.get("input") else None
     seconds = max(settings.get("seconds", SECONDS), SECONDS)
+    start = [{"t": 0, "address": a, "args": [v]} for a, v in settings.get("start", {}).items()]
+    start += controls.web_events(settings, seconds)
+    sound = os.path.join(ROOT, settings["input"]) if settings.get("input") else None
     page = [(a, *settings.get("ranges", {}).get(a, (lo, hi)), n) for a, _, lo, hi, n in controls.controls_of(ir)]
     default = start + ([{"t": t, "address": "/note", "args": [n, v]} for t, n, v in controls.CHORD] if keyed else [])
     renders = [("default", default),

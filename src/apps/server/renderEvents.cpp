@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,7 +14,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <espresso/primitives/io.h>
+
 #include "pageMessages.h"
+#include "webData.h"
 
 namespace server {
 
@@ -35,6 +40,26 @@ std::optional<std::vector<timedMessage>> readEvents(std::string_view text, std::
         const auto t = j.find("t");
         if (t == j.end() || !t->is_number() || !std::isfinite(t->get<double>()) || t->get<double>() < 0.0)
             return fail("\"t\" is a time in seconds, 0 or more");
+        if (const auto web = j.find("web"); web != j.end()) {
+            if (!web->is_string() || web->get<std::string>().empty()) return fail("\"web\" is a URL");
+            const auto data = j.find("data");
+            if (data == j.end()) return fail("web data needs \"data\", the document");
+            std::string event = "message";
+            if (const auto e = j.find("event"); e != j.end()) {
+                if (!e->is_string()) return fail("\"event\" is an event's name");
+                event = e->get<std::string>();
+            }
+            std::string document = data->dump();
+            if (document.size() > maxDocumentBytes)
+                return fail("the document is larger than a web source takes (1 MiB)");
+            out.push_back({.seconds = t->get<double>(),
+                           .port = std::nullopt,
+                           .osc = {},
+                           .address = web->get<std::string>(),
+                           .web = webDocument{
+                               .url = web->get<std::string>(), .event = event, .text = std::move(document)}});
+            continue;
+        }
         const auto address = j.find("address");
         if (address == j.end() || !address->is_string() || !address->get<std::string>().starts_with('/'))
             return fail("\"address\" is an OSC address, starting with /");
@@ -56,10 +81,36 @@ std::optional<std::vector<timedMessage>> readEvents(std::string_view text, std::
         out.push_back({.seconds = t->get<double>(),
                        .port = port,
                        .osc = std::move(osc->front()),
-                       .address = address->get<std::string>()});
+                       .address = address->get<std::string>(),
+                       .web = std::nullopt});
     }
     std::ranges::stable_sort(out, {}, &timedMessage::seconds);
     return out;
+}
+
+std::size_t deliverWebDocument(primitives::ioHub& io, const webDocument& doc, double time) {
+    using primitives::portKind;
+    const document parsed = parseDocument(doc.text);
+    if (parsed.kind != documentKind::read) return 0;
+    std::size_t reached = 0;
+    for (const auto kind : {portKind::webIn, portKind::webStream, portKind::webSocket}) {
+        // During a swap a node has two ports, oldest first: the newer one's
+        // fields, which its node reads, are the ones read, once a node.
+        std::map<std::string, std::shared_ptr<const primitives::webPort>> readers;
+        for (auto& port : io.webInputs(kind)) {
+            const auto& r = port->request();
+            if (!port->active() || r.url != doc.url) continue;
+            if (kind == portKind::webStream && !r.event.empty() && r.event != doc.event) continue;
+            readers[std::string(port->owner())] = std::move(port);
+        }
+        for (const auto& [owner, port] : readers) {
+            auto e = fieldsOf(parsed.json, fieldPointers(port->request().fields));
+            e.frame.time = time;
+            io.deliverWeb(kind, owner, e.frame);
+            ++reached;
+        }
+    }
+    return reached;
 }
 
 }  // namespace server

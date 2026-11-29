@@ -329,7 +329,7 @@ Write a header as `"Name: value"`. Header values are part of the IR. `espresso-c
           :every 60s :fields ["/current/temperature_2m" "/current/wind_speed_10m"] :value now))
 ```
 
-A request, stream, socket, or device that fails is reported in the console as `server: <what failed>`. Each node reports at most once a second, with the number of failures since its last report. The console line opens the node's source. An offline render opens no device and makes no request. Serial and web sources keep their initial values, and sinks send nothing.
+A request, stream, socket, or device that fails is reported in the console as `server: <what failed>`. Each node reports at most once a second, with the number of failures since its last report. The console line opens the node's source. An offline render opens no device and makes no request. Serial sources keep their initial values, web sources take only the web data that `--events` gives them ([Playing](guide/playing.md)), and sinks send nothing.
 
 ## Pages
 

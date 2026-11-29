@@ -43,7 +43,9 @@ struct options {
     std::string input;  ///< `--input`: an audio file a render takes as its device input; empty: silence
     double seconds = 10.0;     ///< `--seconds`: a render's length
     bool profile = false;      ///< `--profile`: a render prints where the nodes' time went
-    /// `--root`: the project root, against which sample paths resolve.
+    /// `--root`: the project of `--play` or `--render`, whose files they
+    /// read and under which their saves are written. A server without
+    /// `--play` reads only the files clients send (m10.md §3.2.5).
     std::string root = ".";
     /// `--buffer-memory`: the bound on live buffers, in MiB (samples.md
     /// §5.6).

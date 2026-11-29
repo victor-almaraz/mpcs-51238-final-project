@@ -382,12 +382,10 @@
     check(text(".empty h1") === "No File Open", "the empty state without a file");
     check(document.title === "drone — espresso", "the title names the project: " + document.title);
     check(localStorage.getItem("espresso.project") === null, "the project is not stored to reopen at the next start");
-    // The editor's server (editor-refactor.md §4h.2) started before the client, and again with the project's root
-    // once its files are listed.
-    await until(() => serverStarts.length === 2, "the server's start with the project's root");
-    check(serverStarts.length === 2 && serverStarts[0].beforeSidecar && serverStarts[0].root === null &&
-          serverStarts[1].root === "/projects/drone",
-          "the server starts before the client, then with the project's root: " + JSON.stringify(serverStarts));
+    // The editor's server (editor-refactor.md §4h.2) started once, before the client, with no project: it reads
+    // only the files the client sends (m10.md §3.2.5).
+    check(serverStarts.length === 1 && serverStarts[0].beforeSidecar && !("root" in serverStarts[0]),
+          "the server starts once, before the client, with no project: " + JSON.stringify(serverStarts));
 
     // Open a file: a current tab, the text, the current row, the position.
     row("main.lisp").click();
@@ -1912,8 +1910,8 @@
     serverUp = true;
     document.querySelector(".banner button").click();
     await until(() => document.querySelector(".banner").hidden, "Retry to start the server and reach it");
-    check(serverStarts.length === starts + 1 && serverStarts.at(-1).root === "/projects/drone",
-          "Retry starts the server again with the project's root");
+    check(serverStarts.length === starts + 1 && !("root" in serverStarts.at(-1)),
+          "Retry starts the server again, with no project");
 
     // Another server has the port: the editor says so, uses it, and starts none of its own after.
     serverAnswer = { state: "exited", code: 1, line: "espresso-server: cannot listen on 127.0.0.1:57290: Address already in use" };
@@ -1951,8 +1949,8 @@
       await app.openPageWindow();
       await until(pageWindow, "the page's window");
     };
-    // Close Folder while it plays: asked first, the piece stopped, its page's window closed, the server started
-    // again with no root, and the window as at a start without a project.
+    // Close Folder while it plays: asked first, the piece stopped, its page's window closed, the server left
+    // running, and the window as at a start without a project.
     await playWithWindow(9);
     let starts = serverStarts.length;
     let stops = sent("run.stop").length;
@@ -1962,12 +1960,11 @@
     await closing;
     check(sent("run.stop").length === stops + 1, "Close Folder stops the playing piece");
     check(!pageWindow(), "Close Folder closes the page's window");
-    await until(() => serverStarts.length === starts + 1, "the server's start with no root");
-    check(serverStarts.at(-1)?.root === null, "after Close Folder the server has no root: " + JSON.stringify(serverStarts.at(-1)));
+    check(serverStarts.length === starts, "Close Folder leaves the server running: " + JSON.stringify(serverStarts));
     check(text(".empty h1") === "No Folder Open", "Close Folder ends with No Folder Open: " + text(".empty h1"));
     check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "no file stays open after Close Folder");
-    // Another project while one plays: asked first, the piece stopped, the page's window closed, the server
-    // started with the new root, and none of the last project's files open.
+    // Another project while one plays: asked first, the piece stopped, the page's window closed, the server left
+    // running, and none of the last project's files open.
     await app.openProject(root);
     await app.openFile("main.lisp");
     await playWithWindow(10);
@@ -1982,8 +1979,7 @@
     check(app.workspace.root === other, "the other project opens");
     check(sent("run.stop").length === stops + 1, "opening another project stops the playing piece");
     check(!pageWindow(), "opening another project closes the last one's page window");
-    await until(() => serverStarts.length === starts + 1, "the server's start with the other root");
-    check(serverStarts.at(-1)?.root === other, "the server starts with the other project's root");
+    check(serverStarts.length === starts, "another project plays on the same server: " + JSON.stringify(serverStarts));
     check(!tab("main.lisp"), "the last project's files do not stay open");
     // Quit while a piece plays: the window's close, after which main.rs stops the server, which fades the piece
     // out before it exits (measured: 101 ms after SIGTERM).
@@ -2009,15 +2005,15 @@
     if (name === "stale") {
       check(app.workspace.root === null, "a project remembered from an earlier run is not reopened: " + app.workspace.root);
       check(text(".empty h1") === "No Folder Open", "the window opens on No Folder Open: " + text(".empty h1"));
-      check(serverStarts.length === 1 && serverStarts[0].root === null,
-            "the server starts once, with no root: " + JSON.stringify(serverStarts));
+      check(serverStarts.length === 1 && !("root" in serverStarts[0]),
+            "the server starts once, with no project: " + JSON.stringify(serverStarts));
       check(document.querySelectorAll(".tab").length === 0, "no file opens on its own");
       check(["Open Folder…", "New Project…", "Open Example…"].every((l) => [...document.querySelectorAll(".empty button")]
         .some((b) => b.textContent === l)), "No Folder Open offers Open Folder, New Project, and Open Example");
     }
     if (name === "launched") {
       await until(() => app.workspace.root === "/projects/drone", "the project named on the command line");
-      check(serverStarts.at(-1)?.root === "/projects/drone", "the server starts with the named project's root");
+      check(serverStarts.length === 1, "the server starts once for the named project: " + JSON.stringify(serverStarts));
       check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "the named project opens with no file open");
     }
   }

@@ -46,9 +46,9 @@ build/bin/espresso-server --render grains.ir.json --out grains.wav --seconds 10 
 Each of the two programs takes its own project root:
 
 - The client's `--root` defaults to the compiled file's folder. It contains `project.lisp` and the files that `import` loads.
-- The server's `--root` defaults to the server's working directory. Buffer files load from it.
+- The server's `--root`, for `--render` and `--play`, defaults to the server's working directory. Buffer files load from it.
 
-Without `--root grains`, the server refuses the plan with the error `cannot load samples/glass.wav: no such file, or it cannot be read`. The GUI editor starts its server with the project as its root.
+Without `--root grains`, the server refuses the plan with the error `cannot load samples/glass.wav: no such file, or it cannot be read`. The GUI editor sends its server the sample files a piece reads, with the piece.
 
 ## Add a cloud of grains
 

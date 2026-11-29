@@ -223,6 +223,15 @@ TEST_CASE("the page port option takes 0 to 65535 in place of the plan's page por
     }
 }
 
+TEST_CASE("the root option names the project of --play or --render; clients send a server its files (m10.md "
+          "3.2.5)") {
+    const auto alone = parseArgs({"--root", "project"});
+    CHECK(alone.code == 2);
+    CHECK(alone.errors.find("--root names the project of --play or --render") != std::string::npos);
+    CHECK_FALSE(parseArgs({"--render", "a.ir.json", "--out", "a.wav", "--root", "project"}).code);
+    CHECK_FALSE(parseArgs({"--play", "a.ir.json", "--root", "project"}).code);
+}
+
 TEST_CASE("the server has no video options") {
     for (const auto option : {"--no-video", "--frames", "--fps", "--width", "--height"}) {
         INFO(option);
@@ -231,7 +240,8 @@ TEST_CASE("the server has no video options") {
 }
 
 TEST_CASE("an option given twice keeps its last value") {
-    const auto p = parseArgs({"--port", "9000", "--port", "9001", "--root", "a", "--root", "b"});
+    const auto p =
+        parseArgs({"--port", "9000", "--port", "9001", "--play", "x.ir.json", "--root", "a", "--root", "b"});
     CHECK_FALSE(p.code);
     CHECK(p.o.port == 9001);
     CHECK(p.o.root == "b");

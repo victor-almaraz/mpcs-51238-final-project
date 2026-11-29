@@ -126,7 +126,6 @@ pub struct Exit {
 
 struct Running {
     child: Child,
-    root: Option<PathBuf>,
     audio: Audio,
     /// The start this process came from; a watcher of an older one stops.
     generation: u64,
@@ -224,22 +223,22 @@ impl Server {
         }
     }
 
-    /// Starts the server with `root` as its project root (`--root`), and
-    /// waits until it listens or ends, at most READY_WAIT. A server already
-    /// running with that root is kept; one with another root is stopped
-    /// first. The editor starts it with its audio settings (start_with).
+    /// Starts the server and waits until it listens or ends, at most
+    /// READY_WAIT. A server already running is kept. It reads only the
+    /// files the editor sends it, so any project plays on it. The editor
+    /// starts it with its audio settings (start_with).
     #[cfg(test)]
-    pub fn start(&self, root: Option<PathBuf>) -> std::io::Result<Started> {
-        self.start_with(root, Audio::default())
+    pub fn start(&self) -> std::io::Result<Started> {
+        self.start_with(Audio::default())
     }
 
     /// As start, with `audio`'s device, sample rate, and block size; a
     /// server running with other settings is stopped first.
-    pub fn start_with(&self, root: Option<PathBuf>, audio: Audio) -> std::io::Result<Started> {
+    pub fn start_with(&self, audio: Audio) -> std::io::Result<Started> {
         {
             let mut running = self.running.lock().unwrap();
             if let Some(r) = running.as_mut() {
-                if matches!(r.child.try_wait(), Ok(None)) && r.root == root && r.audio == audio {
+                if matches!(r.child.try_wait(), Ok(None)) && r.audio == audio {
                     return Ok(Started::Running);
                 }
             }
@@ -251,9 +250,6 @@ impl Server {
         command.args(audio.args());
         if let Some(port) = self.port {
             command.arg("--port").arg(port.to_string());
-        }
-        if let Some(root) = &root {
-            command.arg("--root").arg(root);
         }
         command
             .stdin(Stdio::null())
@@ -269,7 +265,6 @@ impl Server {
         self.read_lines(child.stderr.take(), true, None);
         *self.running.lock().unwrap() = Some(Running {
             child,
-            root,
             audio,
             generation,
         });
@@ -506,9 +501,9 @@ mod tests {
         let binary = binary();
         let exits = Arc::new(Mutex::new(Vec::new()));
         let s = server(binary, free_port(), Arc::clone(&exits));
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         let first = s.running.lock().unwrap().as_ref().unwrap().generation;
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         assert_eq!(
             s.running.lock().unwrap().as_ref().unwrap().generation,
             first,
@@ -518,7 +513,7 @@ mod tests {
             block_size: Some(512),
             ..Audio::default()
         };
-        assert_eq!(s.start_with(None, audio).unwrap(), Started::Running);
+        assert_eq!(s.start_with(audio).unwrap(), Started::Running);
         assert_ne!(
             s.running.lock().unwrap().as_ref().unwrap().generation,
             first,
@@ -548,7 +543,7 @@ mod tests {
         let exits = Arc::new(Mutex::new(Vec::new()));
         let s = server(binary, free_port(), Arc::clone(&exits));
         let started = Instant::now();
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         assert!(
             started.elapsed() < READY_WAIT,
             "the start waited for its timeout, not the server's line"
@@ -571,9 +566,9 @@ mod tests {
         let port = free_port();
         let exits = Arc::new(Mutex::new(Vec::new()));
         let first = server(binary.clone(), port, Arc::clone(&exits));
-        assert_eq!(first.start(None).unwrap(), Started::Running);
+        assert_eq!(first.start().unwrap(), Started::Running);
         let second = server(binary, port, Arc::clone(&exits));
-        match second.start(None).unwrap() {
+        match second.start().unwrap() {
             Started::Exited { line, .. } => assert!(line.contains("cannot listen"), "{line}"),
             Started::Running => panic!("two servers on one port"),
         }
@@ -585,7 +580,7 @@ mod tests {
         let binary = binary();
         let exits = Arc::new(Mutex::new(Vec::new()));
         let s = server(binary, free_port(), Arc::clone(&exits));
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         let pid = s.running.lock().unwrap().as_ref().unwrap().child.id();
         // SAFETY: the child's id, which this has not reaped.
         unsafe {
@@ -597,32 +592,5 @@ mod tests {
         }
         assert_eq!(exits.lock().unwrap().len(), 1);
         assert!(!s.is_running());
-    }
-
-    #[test]
-    fn a_new_root_restarts_it() {
-        let binary = binary();
-        let exits = Arc::new(Mutex::new(Vec::new()));
-        let s = server(binary, free_port(), Arc::clone(&exits));
-        assert_eq!(s.start(Some(PathBuf::from("."))).unwrap(), Started::Running);
-        let first = s.running.lock().unwrap().as_ref().unwrap().child.id();
-        assert_eq!(s.start(Some(PathBuf::from("."))).unwrap(), Started::Running);
-        assert_eq!(
-            s.running.lock().unwrap().as_ref().unwrap().child.id(),
-            first,
-            "the same root keeps it"
-        );
-        assert_eq!(
-            s.start(Some(std::env::temp_dir())).unwrap(),
-            Started::Running
-        );
-        assert_ne!(
-            s.running.lock().unwrap().as_ref().unwrap().child.id(),
-            first,
-            "another root restarts it"
-        );
-        s.stop();
-        thread::sleep(POLL * 3);
-        assert!(exits.lock().unwrap().is_empty());
     }
 }

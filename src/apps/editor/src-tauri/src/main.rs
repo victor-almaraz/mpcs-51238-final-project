@@ -22,18 +22,18 @@ use server::{bundled, Audio, Devices, Server, Started};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use watch::{ProjectWatcher, Touched};
 
-/// Starts the bundled server with the project `root`, or keeps the one
-/// running with that root, and answers once it listens or has ended. The
-/// web interface calls it at start, when a project opens, and from Retry.
+/// Starts the bundled server, or keeps the one running with these audio
+/// settings, and answers once it listens or has ended. The server reads only
+/// the files the editor sends, so it needs no project. The web interface
+/// calls it at start, on an Audio change, and from Retry.
 #[tauri::command]
 async fn server_start(
     server: tauri::State<'_, Arc<Server>>,
-    root: Option<String>,
     audio: Option<Audio>,
 ) -> Result<Started, String> {
     let server = Arc::clone(&server);
     let audio = audio.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || server.start_with(root.map(PathBuf::from), audio))
+    tauri::async_runtime::spawn_blocking(move || server.start_with(audio))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("espresso-server could not start: {e}"))

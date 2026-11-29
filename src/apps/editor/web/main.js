@@ -313,9 +313,10 @@ class App {
     await events?.listen("server-exit", ({ payload }) => this.#serverEnded(payload));
     await events?.listen("project-changed", ({ payload }) => this.#diskChanged(payload));
     // Only a project named on the command line (espresso PROJECT) opens at start; otherwise the window starts with
-    // no folder, its Open Folder, New Project, Open Example, and recent folders, and the server with no root.
+    // no folder, its Open Folder, New Project, Open Example, and recent folders. The server needs no project: it
+    // reads only the files the client sends with each piece.
     const launched = await window.__TAURI__.core?.invoke("launch_project").catch(() => null);
-    await this.#startServer(launched);
+    await this.#startServer();
     const connected = await this.#connectClient();
     this.#clientStarted();
     // A folder the user opened meanwhile (Open Folder, a recent one) is not replaced by the launched one.
@@ -407,9 +408,8 @@ class App {
   /** Opens the project at `root`; false when it did not open (Cancel at the piece's stop, or a failure, said). */
   async openProject(root) {
     await this.#commitTrash();
-    // Another project stops the piece (the server takes the new root); the same one again does not.
+    // Another project stops the piece; the same one again does not.
     const same = this.workspace.root !== null && root.replace(/\/+$/, "") === this.workspace.root;
-    const wasPlaying = this.playing;
     if (!same && !(await this.#stopForProject(`Opening “${projectName(root)}”`))) return false;
     const focused = document.activeElement;
     this.opening = projectName(root);  // the side bar says so while a large folder is listed
@@ -432,9 +432,6 @@ class App {
     if (lost) this.#treeRow()?.focus();
     if (!same) {
       await this.#closePageWindow();  // the last project's page, whose piece has stopped
-      // The stopped piece fades out before its server restarts with the new root, whose samples resolve against it.
-      if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-      await this.#startServer(this.workspace.root);
     }
     return true;
   }
@@ -1210,17 +1207,12 @@ class App {
   /** Close Folder: the project closes, its unsaved changes settled first, its piece stopped, its page closed. */
   async closeFolder() {
     if (this.workspace.root === null || !(await this.settleChanges())) return;
-    const wasPlaying = this.playing;
     if (!(await this.#stopForProject("Closing the folder"))) return;
     await this.#commitTrash();
     if (this.page.open) this.closePage();
     await this.#closePageWindow();
     this.workspace.closeProject();
     this.#closed = [];
-    // The window is as at a start without a project, and so is the server: no root. The stopped piece fades out
-    // first; a project opened meanwhile has started the server with its own root.
-    if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-    if (this.workspace.root === null) await this.#startServer(null);
   }
 
   // The project's files for Find in Files: each open file as it is in the editor, the others as on disk.
@@ -1542,17 +1534,17 @@ class App {
   }
 
   /**
-   * Starts the editor's server with the project `root`, or keeps it when it
-   * runs with that root (main.rs, server_start). When another server has
-   * the port, the editor uses that one and leaves it alone, and tries its
-   * own again the next time (Retry, another project).
+   * Starts the editor's server, or keeps it when it runs with the Audio
+   * page's settings (main.rs, server_start). When another server has the
+   * port, the editor uses that one and leaves it alone, and tries its own
+   * again the next time (Retry, an Audio change).
    */
-  async #startServer(root) {
+  async #startServer() {
     const invoke = window.__TAURI__?.core?.invoke;
     if (!invoke) return;
     let started;
     try {
-      started = await invoke("server_start", { root: root ?? null, audio: this.#audioSettings() });
+      started = await invoke("server_start", { audio: this.#audioSettings() });
     } catch (error) {
       this.#serverEnded({ code: null, line: String(error) });
       return;
@@ -1588,7 +1580,7 @@ class App {
     this.preferences.audio = { ...this.preferences.audio, ...changes };
     this.#keepPreferences();
     if (this.ownServer === false || !window.__TAURI__) return;
-    await this.#startServer(this.workspace.root);
+    await this.#startServer();
     if (this.ownServer) {
       await this.#request("server.connect", {});
       this.notify("The server restarted with the new audio settings");
@@ -1608,7 +1600,7 @@ class App {
     if (!this.sidecar || this.connecting) return;
     this.connecting = true;
     this.renderBanner();
-    await this.#startServer(this.workspace.root);
+    await this.#startServer();
     await this.#request("server.connect", {});
     this.connecting = false;
     this.renderBanner();

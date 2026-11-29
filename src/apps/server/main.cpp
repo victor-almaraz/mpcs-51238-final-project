@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -269,9 +270,10 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     const auto owned = makeEngine(o, sampleRate, blockSize, resources);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
-    // The project's files: those clients send and, until the live server
-    // has no root, the files under it.
-    const auto files = std::make_shared<server::projectFiles>(resources, o.root);
+    // The project's files: those clients send and, for --play, the files
+    // under its root, as the command line's own client (m10.md §3.2.5).
+    const auto files = std::make_shared<server::projectFiles>(
+        resources, o.play.empty() ? std::filesystem::path() : std::filesystem::path(o.root));
     server::engineHost host(engine, files);
     if (!o.play.empty()) {
         // Through the host, as a client's plan is, so it follows the plan's
@@ -314,8 +316,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     // A new pairing token each start; it appears in no IR and no log file
     // (io.md §12.8).
     server::pageBridge page(
-        {.root = o.root,
-         .files = files,
+        {.files = files,
          .helper = std::string(server::pageHelper()),
          .controls = std::string(server::pageControls()),
          .report = [](std::string_view m) { std::cerr << "espresso-server: " << m << '\n'; },

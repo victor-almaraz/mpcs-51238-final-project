@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use headless::Launch;
-use server::{bundled, Server, Started};
+use server::{bundled, Audio, Devices, Server, Started};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use watch::{ProjectWatcher, Touched};
 
@@ -29,12 +29,24 @@ use watch::{ProjectWatcher, Touched};
 async fn server_start(
     server: tauri::State<'_, Arc<Server>>,
     root: Option<String>,
+    audio: Option<Audio>,
 ) -> Result<Started, String> {
     let server = Arc::clone(&server);
-    tauri::async_runtime::spawn_blocking(move || server.start(root.map(PathBuf::from)))
+    let audio = audio.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || server.start_with(root.map(PathBuf::from), audio))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("espresso-server could not start: {e}"))
+}
+
+/// The audio devices the server can open, for Preferences' Audio page.
+#[tauri::command]
+async fn audio_devices(server: tauri::State<'_, Arc<Server>>) -> Result<Devices, String> {
+    let server = Arc::clone(&server);
+    tauri::async_runtime::spawn_blocking(move || server.devices())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("could not list the audio devices: {e}"))
 }
 
 /// The project named on the command line, made absolute, or none.
@@ -168,6 +180,7 @@ fn main() {
         .manage(ProjectWatcher::default())
         .invoke_handler(tauri::generate_handler![
             server_start,
+            audio_devices,
             launch_project,
             file_trash,
             project_watch,

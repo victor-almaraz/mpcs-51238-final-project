@@ -37,9 +37,10 @@ The server's options select the audio device, the block size, the number of thre
 The server listens for the client on `127.0.0.1:57190`. It validates submitted IR against `schema/ir.schema.json` and the primitive tables, and it builds plans from the IR. It swaps plans in with state adoption, crossfades, and beat or bar quantization. When the server is stopped, by the GUI editor's quit, Ctrl+C, or a `kill`, it fades the playing piece out over 50 ms before it closes the audio device, so the sound does not cut off.
 
 ```bash
-build/bin/espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]
-                      [--inputs N] [--outputs N] [--no-audio] [--verbose] [--play IR_FILE]
-                      [--root DIR] [--buffer-memory MB] [--page-lan] [--page-port N]
+build/bin/espresso-server [--port N] [--device NAME] [--input-device NAME]
+                      [--sample-rate R] [--block-size B] [--inputs N] [--outputs N]
+                      [--no-audio] [--verbose] [--play IR_FILE] [--root DIR]
+                      [--buffer-memory MB] [--page-lan] [--page-port N]
                       [--threads N] [--worker-spin US]
 build/bin/espresso-server --list-devices
 ```
@@ -49,6 +50,7 @@ build/bin/espresso-server --list-devices
 | Option | Default | Effect |
 |---|---|---|
 | `--device NAME` | System default | Audio device, as listed by `--list-devices`. On Linux, a name that JACK does not list selects an ALSA device |
+| `--input-device NAME` | The `--device` device, or the system's default input without `--device` | Audio input device, as listed by `--list-devices`, when the inputs come from another device than the outputs |
 | `--sample-rate R` | `48000` | Requested sample rate. The device may choose another |
 | `--block-size B` | `256` | Requested buffer size, in samples |
 | `--inputs N`, `--outputs N` | `2`, `2` | Device channels. Without input permission, the server continues with no inputs. `--outputs 0` runs the engine on the device's clock and writes silence |

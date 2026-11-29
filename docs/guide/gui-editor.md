@@ -215,17 +215,23 @@ The Selection menu shows its own keys beside its items.
 
 ## Preferences
 
-Preferences set the key scheme, word wrap, the sizes of the interface and the code, and how Play swaps a piece. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
+Preferences set the key scheme, word wrap, the sizes of the interface and the code, how Play swaps a piece, and the server's audio devices, sample rate, and block size. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
 
 | Group | Setting | Choices | Default |
 |---|---|---|---|
 | Editor | Key Scheme | CUA, Emacs, Vim, nano | CUA |
 | Editor | Interface Size | 100% to 200% | 100% |
-| Editor | Word Wrap | On, off | Off |
-| Editor | Code Size | 8 to 32 pixels | 14 |
+| Editor | Word Wrap | On, Off | Off |
+| Editor | Code Size | 8 to 32 pixels | 14 pixels |
 | Play | Crossfade | No Crossfade, 50 ms, 250 ms, 1 s | 50 ms |
 | Play | Quantize | None, Beat, Bar | None |
-| Play | Update on Save | On, off | Off |
+| Play | Update on Save | On, Off | Off |
+| Audio | Output Device | System Default, or a device the server lists | System Default |
+| Audio | Input Device | Default, or a device the server lists | Default: the output device's inputs, or the system's input when the output is System Default |
+| Audio | Sample Rate | 44.1, 48, 88.2, 96 kHz | 48 kHz |
+| Audio | Block Size | 64, 128, 256, 512, 1024 samples | 256 samples |
+
+A change to an Audio setting restarts the editor's server with the new setting, which stops the piece. A device may choose another sample rate or block size than the one asked for. The input device must be of the same type (JACK, ALSA, CoreAudio) as the output device, and an output device without inputs leaves the piece without inputs. While the editor plays on another espresso-server that it did not start, the Audio settings are disabled.
 
 The editor stores its preferences, layout, recent projects, and marks in the webview's storage. It has no settings file.
 

@@ -218,7 +218,9 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
         // for, so a device with outputs only is named as an input only
         // while inputs are wanted.
         setup.outputDeviceName = juce::String(o.device);
-        if (o.inputs > 0) setup.inputDeviceName = setup.outputDeviceName;
+        if (o.inputs > 0)
+            setup.inputDeviceName =
+                o.inputDevice.empty() ? setup.outputDeviceName : juce::String(o.inputDevice);
         // On Linux, PipeWire's JACK interface, whose callback thread is
         // real-time; ALSA's is not.
         if (const auto warning = server::preferJack(devices, o.device); !warning.empty())
@@ -242,6 +244,10 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
         sampleRate = device->getCurrentSampleRate();
         blockSize = device->getCurrentBufferSizeSamples();
         deviceName = (device->getTypeName() + ": " + device->getName()).toStdString();
+        // Inputs from another device than the outputs (--input-device) are named too.
+        if (const juce::String input = devices.getAudioDeviceSetup().inputDeviceName;
+            input.isNotEmpty() && input != device->getName())
+            deviceName += ", input " + input.toStdString();
         if (o.outputs == 0) deviceName += ", silent";
     }
     // A worker sleeps only once it has spun as long as --worker-spin with

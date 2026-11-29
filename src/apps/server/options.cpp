@@ -58,10 +58,11 @@ primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, 
 }
 
 void usage(std::ostream& out) {
-    out << "usage: espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]\n"
-           "                   [--inputs N] [--outputs N] [--no-audio] [--verbose] [--play IR_FILE]\n"
-           "                   [--buffer-memory MB] [--root DIR] [--page-lan] [--page-port N]\n"
-           "                   [--threads N] [--worker-spin US]\n"
+    out << "usage: espresso-server [--port N] [--device NAME] [--input-device NAME]\n"
+           "                   [--sample-rate R] [--block-size B] [--inputs N] [--outputs N]\n"
+           "                   [--no-audio] [--verbose] [--play IR_FILE] [--buffer-memory MB]\n"
+           "                   [--root DIR] [--page-lan] [--page-port N] [--threads N]\n"
+           "                   [--worker-spin US]\n"
            "       espresso-server --render IR_FILE --out WAV_FILE [--seconds S] [--sample-rate R]\n"
            "                   [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB]\n"
            "                   [--profile] [--threads N] [--events FILE] [--input AUDIO_FILE]\n"
@@ -166,6 +167,8 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             o.listDevices = true;
         } else if (a == "--device") {
             ok = text(i, o.device);
+        } else if (a == "--input-device") {
+            ok = text(i, o.inputDevice);
         } else if (a == "--render") {
             ok = text(i, o.render);
         } else if (a == "--input") {

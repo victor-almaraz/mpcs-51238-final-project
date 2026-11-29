@@ -266,6 +266,9 @@
           delete files[args.path];
           return null;
         }
+        if (command === "audio_devices") {
+          return { outputs: ["MacBook Pro Speakers", "Studio 2|6"], inputs: ["MacBook Pro Microphone", "Studio 2|6"] };
+        }
         if (command !== "server_start") throw new Error("no command " + command);
         serverStarts.push({ ...args, beforeSidecar: !spawned });
         return serverAnswer;
@@ -1259,13 +1262,36 @@
     // Preferences (Mod+,): rows applied as they change.
     chord("Mod-,");
     check(text(".dialog h2") === "Preferences" && [...document.querySelectorAll(".preferences .pref > span:first-child")]
-      .map((e) => e.textContent).join() === "Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save",
+      .map((e) => e.textContent).join() === "Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save,"
+        + "Output Device,Input Device,Sample Rate,Block Size",
           "Preferences lists its rows: " + [...document.querySelectorAll(".preferences .pref")].map((e) => e.textContent));
     const wrap = [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith("Word Wrap"))
       .querySelector("input");
     wrap.click();
     check(app.preferences.wrap && app.view.contentDOM.classList.contains("cm-lineWrapping"), "a switch applies at once");
     wrap.click();
+    // Audio: the server's devices, then a choice restarts the editor's server with it.
+    const audioRow = (title) => [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith(title))
+      .querySelector("select");
+    await until(() => audioRow("Output Device").options.length === 3, "the server's output devices");
+    check([...audioRow("Output Device").options].map((o) => o.textContent).join() === "System Default,MacBook Pro Speakers,Studio 2|6",
+          "the output devices, the system's first");
+    check(audioRow("Input Device").value === "" && audioRow("Sample Rate").value === "0" && audioRow("Block Size").value === "0",
+          "each audio setting starts at its default");
+    const starts = serverStarts.length;
+    audioRow("Output Device").value = "Studio 2|6";
+    audioRow("Output Device").dispatchEvent(new Event("change", { bubbles: true }));
+    audioRow("Block Size").value = "128";
+    audioRow("Block Size").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => serverStarts.length === starts + 2, "the server started again");
+    check(JSON.stringify(serverStarts.at(-1).audio) === JSON.stringify({ output: "Studio 2|6", input: null, sampleRate: null,
+      blockSize: 128 }), "with the settings: " + JSON.stringify(serverStarts.at(-1).audio));
+    check(JSON.parse(localStorage.getItem("espresso.preferences")).audio.output === "Studio 2|6", "the settings are kept");
+    audioRow("Output Device").value = "";
+    audioRow("Output Device").dispatchEvent(new Event("change", { bubbles: true }));
+    audioRow("Block Size").value = "0";
+    audioRow("Block Size").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => serverStarts.at(-1).audio.blockSize === null && serverStarts.at(-1).audio.output === null, "the defaults again");
     key("Escape");
     check(!document.querySelector(".scrim"), "Escape closes Preferences");
     app.view.focus();

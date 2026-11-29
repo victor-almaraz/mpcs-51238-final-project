@@ -22,6 +22,7 @@ namespace server {
 struct options {
     std::uint16_t port = protocol::defaultServerPort;  ///< `--port`: the protocol's UDP port
     std::string device;                                ///< `--device`: the audio device's name
+    std::string inputDevice;  ///< `--input-device`: the input device's name; empty: `--device`'s
     double sampleRate = 48000.0;                       ///< `--sample-rate`, in hertz
     int blockSize = 256;                               ///< `--block-size`, in samples
     int inputs = 2;                                    ///< `--inputs`: device input channels

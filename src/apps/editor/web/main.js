@@ -38,7 +38,7 @@ const layoutKey = "espresso.layout";
 const projectsFolderKey = "espresso.projectsFolder";  // where New Project and Open Example last made a folder
 const recentProjectsKey = "espresso.recentProjects";  // the folders opened, the last first (Open Recent…)
 const runKey = "espresso.run";
-const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size (patterns.md §23.5)
+const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size, audio (patterns.md §23.5)
 const codeSizes = { least: 8, most: 32, normal: 14 };
 const schemeKey = "espresso.keys";
 const recentKey = "espresso.recent";  // the recently opened files, by project
@@ -83,7 +83,14 @@ class App {
   #problemsVersion = 0;
   layout = { side: true, panel: true, top: true, tabs: true, status: true };
   run = { fade: 0.05, quantize: "none", updateOnSave: false };
-  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1 };
+  /**
+   * The Preferences dialog's settings. `audio` is the editor's server's device, sample rate, and block size;
+   * an empty name or a 0 is the server's default (the system's device, 48 kHz, 256 samples).
+   */
+  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1,
+    audio: { output: "", input: "", sampleRate: 0, blockSize: 0 } };
+  /** The audio devices the server lists ({outputs, inputs}), once Preferences has asked for them. */
+  audioDevices = null;
   fullscreen = false;
   panelView = "console";
   maximized = false;
@@ -1545,7 +1552,7 @@ class App {
     if (!invoke) return;
     let started;
     try {
-      started = await invoke("server_start", { root: root ?? null });
+      started = await invoke("server_start", { root: root ?? null, audio: this.#audioSettings() });
     } catch (error) {
       this.#serverEnded({ code: null, line: String(error) });
       return;
@@ -1564,6 +1571,28 @@ class App {
       return;
     }
     this.renderServer();
+  }
+
+  // The Audio page's settings as main.rs reads them: null for each default.
+  #audioSettings() {
+    const a = this.preferences.audio ?? {};
+    return { output: a.output || null, input: a.input || null, sampleRate: Number(a.sampleRate) || null,
+      blockSize: Number(a.blockSize) || null };
+  }
+
+  /**
+   * Keeps an Audio page change and restarts the editor's server with it, with the server's fade; the piece stops.
+   * Another server, which the editor plays on but did not start, keeps its own settings.
+   */
+  async setAudio(changes) {
+    this.preferences.audio = { ...this.preferences.audio, ...changes };
+    this.#keepPreferences();
+    if (this.ownServer === false || !window.__TAURI__) return;
+    await this.#startServer(this.workspace.root);
+    if (this.ownServer) {
+      await this.#request("server.connect", {});
+      this.notify("The server restarted with the new audio settings");
+    }
   }
 
   // The editor's server ended without being asked: the banner says so until Retry starts it again.
@@ -2750,8 +2779,44 @@ class App {
       h("div", { class: "group" },
         row("Crossfade", select(fades, this.run.fade, (v) => this.#setRun({ fade: Number(v) }))),
         row("Quantize", select(grids, this.run.quantize, (v) => this.#setRun({ quantize: v }))),
-        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))));
+        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))),
+      ...this.#audioGroup(row, select));
     return this.#notice("Preferences", "preferences-heading", content, "wide");
+  }
+
+  // Preferences' Audio group: the editor's server's devices, sample rate, and block size. The devices come from the
+  // server (main.rs, audio_devices) once the dialog opens; a saved device the server no longer lists stays a choice.
+  #audioGroup(row, select) {
+    const a = this.preferences.audio;
+    const theirs = this.ownServer === false;
+    // The input's default is the output device's inputs, or the system's input with the system's output.
+    const devices = (key, list) => {
+      const names = [...(list ?? [])];
+      if (a[key] && !names.includes(a[key])) names.push(a[key]);
+      return [["", key === "input" ? "Default" : "System Default"], ...names.map((n) => [n, n])];
+    };
+    const output = select(devices("output", this.audioDevices?.outputs), a.output, (v) => this.setAudio({ output: v }));
+    const input = select(devices("input", this.audioDevices?.inputs), a.input, (v) => this.setAudio({ input: v }));
+    const rate = select([[0, "48 kHz (Default)"], [44100, "44.1 kHz"], [48000, "48 kHz"], [88200, "88.2 kHz"],
+      [96000, "96 kHz"]], a.sampleRate, (v) => this.setAudio({ sampleRate: Number(v) }));
+    const block = select([[0, "256 Samples (Default)"], [64, "64 Samples"], [128, "128 Samples"], [256, "256 Samples"],
+      [512, "512 Samples"], [1024, "1024 Samples"]], a.blockSize, (v) => this.setAudio({ blockSize: Number(v) }));
+    const controls = [output, input, rate, block];
+    for (const c of controls) c.disabled = theirs;
+    if (!theirs && !this.audioDevices) {
+      window.__TAURI__?.core?.invoke("audio_devices").then((found) => {
+        this.audioDevices = found;
+        const fill = (el, key, list) => el.replaceChildren(...devices(key, list).map(([v, label]) =>
+          h("option", { value: v, selected: v === a[key] }, label)));
+        fill(output, "output", found.outputs);
+        fill(input, "input", found.inputs);
+      }).catch((error) => this.addLog({ kind: "error", text: String(error) }));
+    }
+    return [h("h3", {}, "Audio"),
+      theirs ? h("p", { class: "dim" }, "The editor plays on another espresso-server, which keeps its own audio settings.")
+        : h("p", { class: "dim" }, "A change restarts the server, which stops the piece."),
+      h("div", { class: "group" },
+        row("Output Device", output), row("Input Device", input), row("Sample Rate", rate), row("Block Size", block))];
   }
 
   // ---- Marks (patterns.md §21.7), kept per project as each marked line's number and text.

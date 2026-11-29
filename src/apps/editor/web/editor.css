@@ -394,7 +394,8 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 /* A choice, and New Project's name field, alike (§27). */
 .preferences .choice, .project .pref .field { height: var(--control); padding: 0 var(--gap); border: 0;
   background: var(--tabHover); color: var(--bright); font: 13px var(--ui); box-shadow: inset 0 -1px 0 var(--secondary); }
-.preferences .choice { min-width: 120px; }
+/* One width for every choice, so their edges line up; a long device name is cut, not the row. */
+.preferences .choice { width: 200px; text-overflow: ellipsis; }
 .preferences .choice:hover, .project .where .btn:hover { background: var(--tabActive); }
 .preferences .stepper .btn { width: var(--control); height: var(--control); padding: 0; background: transparent; }
 .preferences .stepper .btn:hover:not([disabled]) { background: var(--tabHover); }

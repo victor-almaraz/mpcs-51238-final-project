@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -70,6 +71,16 @@ TEST_CASE("oscillators run at their frequency within ±1") {
         CHECK(peak(out) > 0.8);
     }
     CHECK(rms(render(source("sineOsc", {{"freq", 1000.0}}))) == Approx(std::sqrt(0.5)).epsilon(0.01));
+}
+
+TEST_CASE("a pulse of any width averages 0") {
+    for (const double width : {0.1, 0.4, 0.5, 0.9}) {
+        INFO(width);
+        const auto out = render(source("pulseOsc", {{"freq", 1000.0}, {"width", width}}));
+        double sum = 0.0;
+        for (const float v : out) sum += v;
+        CHECK(std::abs(sum / static_cast<double>(out.size())) < 1e-3);
+    }
 }
 
 TEST_CASE("an audio pipe on freq modulates the oscillator") {
@@ -220,6 +231,30 @@ TEST_CASE("delay line without interpolation delays by whole samples") {
     CHECK(peak(r.out(0), 111) == 0.0);
 }
 
+TEST_CASE("comb and allpass delay each channel after the first by spread more") {
+    for (const std::string type : {"comb", "allpass"}) {
+        INFO(type);
+        graph g;
+        g.pipe(audio(0)).pipe(audio(1), 2);
+        g.node("in", "audioIn").outputs["out"] = {audio(0)};
+        auto& d = g.node("delay", type);
+        d.params = {{"time", 0.001}, {"feedback", 0.5}, {"spread", 0.0005}};  // 48 and 24 samples at 48 kHz
+        d.inputs["in"] = {audio(0)};
+        d.outputs["out"] = {audio(1)};
+        g.node("out", "audioOut").inputs["in"] = {audio(1)};
+        renderer r(2);
+        r.play(g.spec);
+        std::vector<std::vector<float>> impulse(1, std::vector<float>(4800, 0.0f));
+        impulse[0][0] = 1.0f;
+        r.run(4800, impulse);
+        // The mono impulse's first echo: at 48 samples on the left, 72 on the right.
+        CHECK(std::abs(r.out(0)[48]) > 0.1);
+        CHECK(std::abs(r.out(1)[72]) > 0.1);
+        CHECK(std::abs(r.out(1)[48]) < 1e-6);
+        CHECK(r.out(0) != r.out(1));
+    }
+}
+
 TEST_CASE("comb and allpass ring out and stay stable") {
     for (const std::string type : {"comb", "allpass"}) {
         INFO(type);
@@ -258,6 +293,40 @@ TEST_CASE("pan is equal power") {
     const double l = rms(r.out(0)), right = rms(r.out(1));
     CHECK(l * l + right * right == Approx(0.5).epsilon(0.01));
     CHECK(l > right);
+}
+
+TEST_CASE("limiter keeps every channel under its ceiling and passes a quiet signal delayed") {
+    for (const double amplitude : {4.0, 0.5}) {
+        INFO(amplitude);
+        graph g;
+        g.pipe(audio(0)).pipe(audio(1)).pipe(audio(2), 2);
+        auto& s = g.node("sine", "sineOsc");
+        s.params["freq"] = 110.0;
+        s.outputs["out"] = {audio(0)};
+        auto& a = g.node("amp", "gain");
+        a.params["amount"] = amplitude;
+        a.inputs["in"] = {audio(0)};
+        a.outputs["out"] = {audio(1)};
+        auto& l = g.node("limiter", "limiter");
+        l.params = {{"ceiling", 0.8}, {"lookahead", 0.002}};
+        l.inputs["in"] = {audio(1)};
+        l.outputs["out"] = {audio(2)};
+        g.node("out", "audioOut").inputs["in"] = {audio(2)};
+        renderer r(2);
+        r.play(g.spec);
+        r.run(second);
+        for (const int ch : {0, 1}) {
+            CHECK(peak(r.out(ch)) <= 0.8 + 1e-6);
+            if (amplitude < 0.8) {
+                // 96 samples late at 48 kHz, and otherwise the sine itself.
+                const double expected =
+                    amplitude * std::sin(2.0 * std::numbers::pi * 110.0 * 1000.0 / 48000.0);
+                CHECK(r.out(ch)[1096] == Approx(expected).margin(1e-4));
+            } else {
+                CHECK(peak(r.out(ch), second / 2) > 0.79);  // held at the ceiling, not far under it
+            }
+        }
+    }
 }
 
 TEST_CASE("svf writes each output with its own channel count") {

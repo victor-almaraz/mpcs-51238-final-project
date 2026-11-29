@@ -97,6 +97,7 @@ public:
           time_(c.param("time")),
           feedback_(c.paramOr("feedback", 0.0f)),
           damping_(c.paramOr("damping", 0.0f)),
+          spread_(K == kind::line ? 0.0 : c.number("spread") * c.sampleRate()),
           mode_(K == kind::line ? static_cast<interpolation>(c.choice("interpolation"))
                                 : interpolation::linear),
           sampleRate_(c.sampleRate()),
@@ -129,9 +130,12 @@ public:
             const auto fb = feedback_.block(ch, n);
             const auto damp = damping_.block(ch, n);
             float& damped = damped_[static_cast<std::size_t>(ch)];
+            // Each channel after the first waits spread longer (Freeverb's stereo spread).
+            const double offset = spread_ * ch;
             for (std::size_t i = 0; i < count; ++i) {
                 // A NaN time gives the shortest delay.
-                const double d = fclamp(static_cast<double>(t[i]) * sampleRate_, shortest, maxSamples_);
+                const double d =
+                    fclamp(static_cast<double>(t[i]) * sampleRate_ + offset, shortest, maxSamples_);
                 float w = 0.0f;
                 if constexpr (K == kind::line) {
                     w = x[i];
@@ -165,6 +169,7 @@ private:
     signal time_;
     signal feedback_;
     signal damping_;
+    double spread_ = 0.0;  // in samples
     interpolation mode_ = interpolation::linear;
     double sampleRate_ = 48000.0;
     double maxSamples_ = 1.0;

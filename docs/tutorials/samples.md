@@ -221,7 +221,7 @@ An offline render opens no device, so the ring records silence. Play the piece w
 build/bin/espresso-client --compile grains/main.lisp | build/bin/espresso-server --root grains --play -
 ```
 
-The `granular-delay` effect of std/effects records a ring and reads grains from it in the same way, but places its grains at the centre of the stereo field. The following call replaces the `buffer-write`, `subtract`, and second `grains` calls:
+The `granular-delay` effect of std/effects records a ring and reads grains from it in the same way. Its grains play at the centre of the stereo field unless `:spread` pans them. The following call replaces the `buffer-write`, `subtract`, and second `grains` calls:
 
 ```lisp
 (process (make granular-delay :time 500ms :length 4s :density 30hz :duration 100ms

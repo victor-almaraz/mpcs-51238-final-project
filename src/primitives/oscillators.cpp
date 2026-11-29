@@ -48,11 +48,15 @@ struct sawShape : stateless {
     }
 };
 
+// A pulse of every width averages 0, as an analog oscillator's AC-coupled
+// output does: the naive pulse, whose mean is 2w - 1, is moved down by it,
+// so a width moves the tone and not the level, and pulse-width modulation
+// does not thump.
 struct pulseShape : stateless {
     float operator()(double t, double dt, float width) noexcept {
         const double w = std::clamp(static_cast<double>(width), 0.001, 0.999);
         const float naive = t < w ? 1.0f : -1.0f;
-        return naive + polyBlep(t, dt) - polyBlep(wrap(t + 1.0 - w), dt);
+        return naive - static_cast<float>(2.0 * w - 1.0) + polyBlep(t, dt) - polyBlep(wrap(t + 1.0 - w), dt);
     }
 };
 

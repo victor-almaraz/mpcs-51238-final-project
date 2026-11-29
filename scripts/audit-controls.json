@@ -39,6 +39,9 @@
       "/release-2": {
         "/lead": 0
       },
+      "/echo/time": {
+        "/lead": 0
+      },
       "/echo/feedback": {
         "/lead": 0
       },

@@ -18,7 +18,8 @@
 ;; pad's cutoff, resonance, attack, and release; the breath's rate and
 ;; depth; the marimbas' and the pad's levels; the output's level; and a
 ;; keyboard that holds notes as the MIDI keyboard does. The pedal holds the
-;; reverb's mix and damping and a footswitch that silences its return. Its
+;; reverb's return, its level in the mix, its damping, and a footswitch
+;; that silences the return. Its
 ;; screen (ui/script.js and ui/style.css) shows the pattern's twelve steps
 ;; with each marimba's place in it and the steps the fill has joined.
 ;; Without the page, the knobs keep the values written here.
@@ -68,7 +69,8 @@
         (pulse   (pipe :control))
         (pulsed  (pipe :audio))
         (send    (pipe :audio))
-        (wet     (pipe :audio))
+        (wet     (pipe :audio :channels 2))
+        (mixed   (pipe :audio :channels 2))
         (master  (pipe :audio :channels 2))
         (level   (pipe :control))
         (tempo   (knob "Tempo" :min 3.2 :max 13.2 :initial pulse-rate :size :big))
@@ -80,9 +82,9 @@
         (release (knob "Release" :min 50ms :max 8s :initial 1.2s :scale :exp))
         (rate    (knob "Rate" :min 0.01hz :max 1hz :initial 0.07hz))
         (depth   (knob "Depth" :max 0.65 :initial 0.35 :unit :percent))
-        (marimba-level (knob "Marimbas" :max 0db :initial -10db))
-        (pad-level (knob "Pad" :max 0db :initial -20db))
-        (reverb-mix (knob "Mix" :initial 1 :unit :percent))
+        (marimba-level (knob "Marimbas" :max 0db :initial -12db))
+        (pad-level (knob "Pad" :max 0db :initial -22db))
+        (reverb-return (knob "Return" :initial 1 :unit :percent))
         (reverb-damping (knob "Damping" :initial 0.2 :unit :percent))
         ;; The reverb's footswitch: at 0, its return is silent. The return
         ;; follows it over 20 ms, so a stomp does not click.
@@ -117,14 +119,17 @@
       (lfo :shape :sine :rate rate :depth depth :offset 0.65 :out breath)
       (multiply :in [pad pulse breath] :out pulsed))
 
-    (pan :in bars-l :position -0.6 :out master)
-    (pan :in bars-r :position 0.6 :out master)
-    (pan :in pulsed :position 0 :out master)
+    (pan :in bars-l :position -0.6 :out mixed)
+    (pan :in bars-r :position 0.6 :out mixed)
+    (pan :in pulsed :position 0 :out mixed)
     (mix :in [bars-l bars-r pulsed] :levels [0.3 0.3 0.4] :out send)
-    (process (make reverb :size 0.86 :damping reverb-damping :mix reverb-mix) send wet)
-    (smoother :in return :time 20ms :out returned)
-    (pan :in (mapper wet (fn (x) (* x returned))) :position 0 :out master)
-    (audio-out :in master :channel 0 :ceiling -1db)
+    ;; The reverb on a send: all wet, both its sides returned at the Return knob's level.
+    (process (make reverb :size 0.86 :damping reverb-damping :mix 1) send wet)
+    (smoother :in (mapper return (fn (on) (* on reverb-return))) :time 20ms :out returned)
+    (gain :in wet :amount returned :out mixed)
+    ;; Every level up turned down rather than clipped.
+    (limiter :in mixed :out master)
+    (audio-out :in master :channel 0)
     ;; The panel's meter: the sum of the marimbas and the pad, before the reverb.
     (smoother :in (mapper send (fn (x) (abs x))) :time 100ms :out level)
     (page
@@ -135,5 +140,5 @@
         (section "Mix" marimba-level pad-level
                  (meter "Level" (mapper level (fn (l) (quantize l 0.01))) :max 0.25 :orientation :vertical))
         notes)
-      (pedal "Reverb" reverb-mix reverb-damping return)
+      (pedal "Reverb" reverb-return reverb-damping return)
       :accent "#a78bfa")))

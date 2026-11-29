@@ -18,10 +18,11 @@
 
 (defpiece main ()
   (let ((synth  (make subtractive :voices 8 :cutoff 1200hz :env-amount 2khz :resonance 0.25
-                                  :attack 5ms :release 400ms :level -9db))
+                                  :attack 5ms :release 400ms :level 0db))
         (notes  (keys "Keys" :low 48 :high 71 :address "/note"))
         (voiced (pipe :audio))
-        (out    (pipe :audio))
+        (board-out (pipe :audio :channels 2))
+        (out    (pipe :audio :channels 2))
         (level  (pipe :control))
         (wobble (make lfo-mod :rate 0.2hz :shape ':triangle)))
     ;; The LFO sweeps a quarter of the cutoff's travel; play applies it to
@@ -36,9 +37,10 @@
                    (section "Output"
                             (meter "Level" (mapper level (fn (l) (quantize l 0.01))) :max 0.25 :orientation :vertical))))
     (play synth notes voiced)
-    (define board (chain voiced out (modulate (make chorus :mix 0.3) 'mix wobble 0.3) (make echo :time 300ms :mix 0.25)
-                         (make reverb :size 0.8 :mix 0.2)))
+    (define board (chain voiced board-out (modulate (make chorus :mix 0.3) 'mix wobble 0.3)
+                         (make echo :time 300ms :mix 0.25) (make reverb :size 0.8 :mix 0.2)))
+    ;; The reverb's two sides out; a loud chord turned down rather than clipped.
+    (limiter :in board-out :out out)
     (audio-out :in out :channel 0)
-    (audio-out :in out :channel 1)
     (smoother :in (mapper out (fn (x) (abs x))) :time 100ms :out level)
     (page panel board :accent "#e8a33d")))

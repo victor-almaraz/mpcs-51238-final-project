@@ -2,7 +2,7 @@
 
 The intermediate representation (IR) is the JSON document that a project compiles to and the server plays. Read this page to write a tool that reads or writes IR, or to read the output of `espresso-client --compile`.
 
-The IR describes a graph of primitives. It declares the graph's pipes and lists its nodes in execution order. The interpreter emits IR. The server validates the IR and builds a plan from it. `schema/ir.schema.json` defines the structure of the IR. The primitive tables in `src/metadata/primitiveSpec.cpp` define the types, parameters, and ports. The metadata version, 0.9.0 (`include/espresso/metadata/version.h`), identifies the revision of the tables. The server prints it at startup and when run with `--version`.
+The IR describes a graph of primitives. It declares the graph's pipes and lists its nodes in execution order. The interpreter emits IR. The server validates the IR and builds a plan from it. `schema/ir.schema.json` defines the structure of the IR. The primitive tables in `src/metadata/primitiveSpec.cpp` define the types, parameters, and ports. The metadata version, 0.10.0 (`include/espresso/metadata/version.h`), identifies the revision of the tables. The server prints it at startup and when run with `--version`.
 
 All values are in canonical units: seconds, hertz, linear amplitude, semitones, and beats.
 

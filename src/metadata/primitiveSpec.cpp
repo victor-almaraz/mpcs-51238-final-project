@@ -254,9 +254,10 @@ constexpr std::array smootherParams = {seconds("time", 0.05, staticOnly), choice
 constexpr std::array delayParams = {seconds("time", 0.25), seconds("max-time", 1.0, staticOnly),
                                     choice("interpolation", interpolations)};
 constexpr std::array combParams = {seconds("time", 0.05), seconds("max-time", 1.0, staticOnly),
-                                   num("feedback", 0.5, -1.0, 1.0), num("damping", 0.2, 0.0, 1.0)};
+                                   num("feedback", 0.5, -1.0, 1.0), num("damping", 0.2, 0.0, 1.0),
+                                   seconds("spread", 0.0, staticOnly)};
 constexpr std::array allpassParams = {seconds("time", 0.005), seconds("max-time", 0.1, staticOnly),
-                                      num("feedback", 0.5, -1.0, 1.0)};
+                                      num("feedback", 0.5, -1.0, 1.0), seconds("spread", 0.0, staticOnly)};
 constexpr std::array bufferWriteParams = {buffer(true), num("record", 1.0, 0.0, 1.0),
                                           num("keep", 0.0, 0.0, 1.0), choice("mode", writeModes)};
 constexpr std::array bufferReadParams = {buffer(false),
@@ -300,6 +301,9 @@ constexpr std::array mixParams = {list("levels")};
 constexpr std::array gainParams = {qty("amount", dimension::level, 1.0, -1e9, 1e9)};
 constexpr std::array clipParams = {num("low", -1.0, -1e9, 1e9), num("high", 1.0, -1e9, 1e9)};
 constexpr std::array panParams = {num("position", 0.0, -1.0, 1.0)};
+constexpr std::array limiterParams = {qty("ceiling", dimension::level, 0.891, 0.0, 1.0),
+                                      qty("lookahead", dimension::time, 0.002, 0.0001, 0.02, staticOnly),
+                                      seconds("release", 0.1, staticOnly)};
 constexpr std::array crossfadeParams = {num("position", 0.5, 0.0, 1.0), choice("law", laws)};
 constexpr std::array operandParams = {num("b", 0.0, -1e9, 1e9)};
 constexpr std::array beatsParams = {num("beats", 0.0, -1e9, 1e9, staticOnly)};
@@ -568,6 +572,8 @@ constexpr auto table = std::to_array<primitiveSpec>({
     {.type = "gain", .kind = generator, .params = gainParams, .inputs = signalIn, .outputs = signalOut},
     // Input limited to a range
     {.type = "clip", .kind = generator, .params = clipParams, .inputs = signalIn, .outputs = signalOut},
+    // Lookahead peak limiter: no sample past the ceiling
+    {.type = "limiter", .kind = generator, .params = limiterParams, .inputs = audioIn, .outputs = audioOut},
     // Equal-power mono to stereo panner
     {.type = "pan",
      .kind = generator,

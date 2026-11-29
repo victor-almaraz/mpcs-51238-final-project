@@ -25,7 +25,7 @@
         (length (pipe :control))
         (notes  (pipe :event))
         (bells  (pipe :audio))
-        (out    (pipe :audio))
+        (out    (pipe :audio :channels 2))
         (tally  (pipe :control))
         (level  (pipe :control))
         (index    (knob "Index" :max 10 :initial 2 :size :big))
@@ -45,7 +45,6 @@
                    :sustain sustain :release release :level volume)
           notes bells)
     (audio-out :in out :channel 0)
-    (audio-out :in out :channel 1)
     ;; The screen's figures: the last post's note, and a count of posts
     ;; from 1 to 8 that it turns into posts a second.
     (osc-out :port :page :address "/pitch" :value pitch)

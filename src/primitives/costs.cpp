@@ -35,6 +35,7 @@ constexpr std::array costs{
     typeCost{.type = "ifft", .nanoseconds = 19},
     typeCost{.type = "ladder", .nanoseconds = 57},
     typeCost{.type = "lfo", .nanoseconds = 24},
+    typeCost{.type = "limiter", .nanoseconds = 18},
     typeCost{.type = "mix", .nanoseconds = 3},
     typeCost{.type = "multiply", .nanoseconds = 5},
     typeCost{.type = "noise", .nanoseconds = 7},

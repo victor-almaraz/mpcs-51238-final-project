@@ -89,7 +89,10 @@
 ;; A reverb: Schroeder's reverberator with Freeverb's tunings, four damped
 ;; feedback combs in parallel and two allpass diffusers in series. Size
 ;; sets the combs' feedback, so the decay time, over Freeverb's range of
-;; room sizes, 0.7 to 0.98.
+;; room sizes, 0.7 to 0.98. Its right channel's delays are Freeverb's
+;; stereo spread (23 samples at 44.1 kHz, 0.5215 ms) longer, so the two
+;; sides differ, a mono input's too; in a chain, it widens a mono input
+;; to two channels (output-channels).
 (defclass reverb (effect)
   ((size    :initarg :size    :initform 0.84 :accessor size :control (knob :min 0.7 :max 0.98))
    (damping :initarg :damping :initform 0.2  :accessor damping :control (knob :unit :percent))))
@@ -101,10 +104,14 @@
     ;; Each comb's gain grows as 1 / (1 - size), and four sum: scale the input to match.
     (gain :in in :amount (let ((s (size r))) (if (pipe? s) (mapper s (fn (x) (- 1 x))) (- 1 s)))
           :out scaled)
-    (map (fn (t) (comb :in scaled :time t :max-time 40ms :feedback (size r) :damping (damping r) :out combs))
+    (map (fn (t) (comb :in scaled :time t :max-time 40ms :feedback (size r) :damping (damping r)
+                       :spread 0.5215ms :out combs))
          [25.31ms 28.96ms 32.24ms 35.31ms])
-    (allpass :in combs :time 12.61ms :feedback 0.5 :out diffused)
-    (allpass :in diffused :time 7.73ms :feedback 0.5 :out out)))
+    (allpass :in combs :time 12.61ms :feedback 0.5 :spread 0.5215ms :out diffused)
+    (allpass :in diffused :time 7.73ms :feedback 0.5 :spread 0.5215ms :out out)))
+
+(defmethod output-channels ((r reverb) in)
+  (max 2 (channel-count in)))
 
 ;; Overdrive: the input driven into tanh saturation, then a low-pass tone
 ;; filter that tames the added harmonics.

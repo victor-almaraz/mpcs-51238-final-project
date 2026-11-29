@@ -1,6 +1,6 @@
 ;; A piece that reports its own loudness to a web endpoint.
 ;;
-;; Three detuned sines swell and fade under an LFO. The level of their sum,
+;; Three sines, a slightly sharp A major triad, swell and fade under an LFO. The level of their sum,
 ;; its magnitude averaged over 300 ms, goes to web-out every 4 beats, which
 ;; posts {"loudness": x} to a listener on this machine
 ;; (examples/README.md has one). The engine does not limit how often a
@@ -33,7 +33,7 @@
     (sine-osc :freq sine-1 :out tones)
     (sine-osc :freq sine-2 :out tones)
     (sine-osc :freq sine-3 :out tones)
-    (gain :in tones :amount (mapper swell (fn (s) (* s 0.2))) :out out)
+    (gain :in tones :amount (mapper swell (fn (s) (* s 0.11))) :out out)
     (audio-out :in out :channel 0)
     (audio-out :in out :channel 1)
 

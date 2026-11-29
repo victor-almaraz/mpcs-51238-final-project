@@ -16,7 +16,7 @@
         (rate   (knob "Rate" :min 0.01hz :max 2hz :initial 0.1hz))
         (centre (knob "Centre" :initial 0.5 :unit :percent))
         (depth  (knob "Depth" :max 0.5 :initial 0.5 :unit :percent))
-        (volume (knob "Volume" :max 0db :initial -15db))
+        (volume (knob "Volume" :max -9db :initial -20db))
         (morph  (pipe :control))
         (tone   (pipe :audio))
         (out    (pipe :audio))

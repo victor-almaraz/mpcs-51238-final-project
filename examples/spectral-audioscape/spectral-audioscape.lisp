@@ -1,8 +1,8 @@
 ;; spectral-audioscape: a generative audioscape. One head loops a short
 ;; FM piano arpeggio from a buffer into a spectral delay of eight bands, each
-;; band with its own delay and feedback. The delay's output
-;; passes a spectral freeze, which a coin toss engages from time to time,
-;; and a reverb.
+;; band with its own delay and feedback. The delay's output, with the
+;; arpeggio itself 10 dB under it, passes a spectral freeze, which a coin
+;; toss engages from time to time, and a reverb.
 ;;
 ;; Its page, drawn from the layout below, is a pedalboard of the chain:
 ;; the loop, with the head's speed; the spectral delay, with the bands' Q
@@ -38,8 +38,8 @@
         (head     (pipe :audio))
         (delayed  (pipe :audio))
         (held     (pipe :audio))
-        (room     (pipe :audio))
-        (loud     (pipe :audio))
+        (room     (pipe :audio :channels 2))
+        (loud     (pipe :audio :channels 2))
         (out      (pipe :audio :channels 2))
         (slow     (pipe :event))
         (flip     (pipe :event))
@@ -53,7 +53,7 @@
         (odds     (knob "Chance" :initial 0.5 :unit :percent))
         (mix      (knob "Mix" :initial 0.4 :unit :percent))
         (tone     (knob "Tone" :initial 0.2 :unit :percent))
-        (volume   (knob "Volume" :max 0db :initial 0.6))
+        (volume   (knob "Volume" :min -30db :max 6db :initial -4db))
         (times    (map delay-knob bands))
         (feedback (map (fn (band) (slider (nth band 3) :max 0.95 :initial (nth band 2) :unit :percent
                                           :orientation :vertical :span [3 6]))
@@ -72,6 +72,8 @@
              (comb :in part :time time :max-time 5s :feedback (nth feedback i)
                    :damping darkness :out delayed)))
          (range (length bands)))
+    ;; The arpeggio itself, 10 dB under the echoes, so the piece sounds from its first moment.
+    (gain :in head :amount -10db :out delayed)
     ;; Every 16 beats, a coin toss turns the freeze on or off, starting off.
     (metro :every 16beat :out slow)
     (chance :in slow :probability odds :out flip)
@@ -81,9 +83,9 @@
     (min :in hold :b engaged :out frozen)
     (process (make freeze :hold frozen :fade 2s :size 4096) delayed held)
     (process (make reverb :size 0.9 :mix mix :damping tone) held room)
-    ;; The bands' echoes pile up to peaks near full scale: leave headroom.
+    ;; The bands' echoes pile up to peaks near full scale: the limiter turns them down rather than clipping them.
     (gain :in room :amount volume :out loud)
-    (pan :in loud :position 0 :out out)
+    (limiter :in loud :out out)
     (audio-out :in out :channel 0)
     (smoother :in (mapper loud (fn (x) (abs x))) :time 100ms :out level)
     ;; The spectral delay's and the reverb's LEDs follow the level; the

@@ -25,7 +25,7 @@
         (pitch   (pipe :control))
         (notes   (pipe :event))
         (plucked (pipe :audio))
-        (out     (pipe :audio))
+        (out     (pipe :audio :channels 2))
         (tally   (pipe :control))
         (level   (pipe :control))
         (volume  (knob "Volume" :max 0db :initial -14db :size :big)))
@@ -46,7 +46,6 @@
                    :out notes)
     (play (make pluck :voices 12 :level volume) notes plucked)
     (audio-out :in out :channel 0)
-    (audio-out :in out :channel 1)
     ;; The screen's figures: the last edit's size, and a count of edits from
     ;; 1 to 8 that it turns into edits a second.
     (osc-out :port :page :address "/size" :value size)

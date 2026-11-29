@@ -214,13 +214,16 @@
             :out echoes)
       (crossfade :a dry :b echoes :position (knob "delay" "mix") :law :linear :out delayed))
 
-    ;; 12. The output: left and right at the volume, and the level for the
-    ;; page.
+    ;; 12. The output: left and right at the volume, into an output stage
+    ;; that saturates softly, as an analog one does: about 7 dB down and
+    ;; nearly linear at a playing level, and never past 0.99 however hard
+    ;; a patch drives it. The level for the page.
     (let ((left (heard out-l))
           (right (heard out-r))
-          (volume (knob "out" "volume")))
-      (pan :in (product [left volume]) :position -1 :out stereo)
-      (pan :in (product [right volume]) :position 1 :out stereo)
+          (volume (knob "out" "volume"))
+          (stage (fn (x) (* 0.99 (tanh (* 0.45 x))))))
+      (pan :in (mapper (product [left volume]) stage) :position -1 :out stereo)
+      (pan :in (mapper (product [right volume]) stage) :position 1 :out stereo)
       (smoother :in (mapper (sum [left right]) (fn (x) (abs (* x 0.5)))) :time 100ms :out level))
     (audio-out :in stereo :channel 0)
     (osc-out :port :page :address "/level" :value (mapper level (fn (l) (quantize l 0.01))))

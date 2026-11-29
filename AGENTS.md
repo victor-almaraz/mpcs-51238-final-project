@@ -165,6 +165,7 @@ scripts/badges.sh
 scripts/appimage.sh
 scripts/macos-app.sh
 scripts/audit-controls.py
+scripts/audit-sound.py
 scripts/audit-pages.py
 scripts/audit-package.sh
 valgrind --leak-check=full --error-exitcode=1 build/tests/<module>_tests
@@ -318,7 +319,7 @@ v2 passes when a piece of 8 instruments with 2 effects each and 8 voices per ins
 
 The user found problems by using the app after tests and reviews had passed. Each was a class of problem no check covered: a control that changed nothing, a page that reset when it opened in a window, crowded rows, a launch that reopened the last project, false claims in the docs, and reports of work that had not been checked (`local-docs/harness.md` §1). A change is done when:
 
-- `scripts/check.sh` passes without `--quick`: the build, the suite (with the editor flows), clang-format and clang-tidy on changed C++, the manual, and the control and page audits. `--package` adds the package audit, for a change to packaging.
+- `scripts/check.sh` passes without `--quick`: the build, the suite (with the editor flows), clang-format and clang-tidy on changed C++, the manual, and the control, sound, and page audits. `--package` adds the package audit, for a change to packaging.
 - Every change a user can see or hear has been seen in a screenshot or measured in a render: the page audit's screenshots, `--render --events` with a measurement, or the package audit's launch.
 - Every change to prose has passed a fact-check against the code (the fact-check skill, with `local-docs/harness/fact-check.md`).
 - Every claim in a report to the user cites its evidence: the command, the test, the measurement, or the code path. Anything not checked is named as unverified, with the reason. An unchecked claim is never reported as done.

@@ -65,7 +65,8 @@
         (drift        (knob "Drift" :initial drawbar-drift :unit :percent))
         (attack       (knob "Attack" :min 5ms :max 5s :initial 400ms :scale :exp))
         (release      (knob "Release" :min 50ms :max 10s :initial 1.8s :scale :exp))
-        (volume       (knob "Volume" :max 0.25 :initial -24db)))
+        (volume       (knob "Volume" :min -40db :max -6db :initial -16db))
+        (chained      (pipe :audio :channels 2)))
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (play (make drawbar-organ
@@ -77,11 +78,13 @@
     ;; reverb run on both. Each is a pedal with a footswitch that bypasses
     ;; it.
     (define board
-      (chain organ master
+      (chain organ chained
              (make rotary)
              (make tape-loop :wheel (wheel notes wheel-b))
              (make reverb :size 0.9 :damping 0.3 :mix 0.35)))
-    (audio-out :in master :channel 0 :ceiling -1db)
+    ;; Every drawbar out and a full chord turned down rather than clipped.
+    (limiter :in chained :out master)
+    (audio-out :in master :channel 0)
     ;; The panel's meter: the left channel's level.
     (smoother :in (mapper master (fn (x) (abs x))) :time 100ms :out level)
     (page

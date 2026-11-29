@@ -1,0 +1,11 @@
+{
+  "edits": {"skip": "plays only live web data (Wikimedia's edit stream), which an offline render does not have (m10.md §4.3)"},
+  "firehose": {"skip": "plays only live web data (Bluesky's firehose), which an offline render does not have (m10.md §4.3)"},
+  "mini-clone": {"excused": {"mono": "a monophonic synthesizer after the Minimoog, with no stereo effect: one channel, centred"}},
+  "rack": {"excused": {"mono": "the start patch cables one delay to both output jacks; patching OUT L and OUT R apart plays stereo"}},
+  "report": {"excused": {"mono": "three sines and no effect"}},
+  "sampler-keys": {"excused": {"mono": "a mono recording and no effect"}},
+  "serial-knob": {"excused": {"mono": "a drone through one filter, with no stereo effect"}},
+  "wavetable": {"excused": {"mono": "three oscillators and no effect"}},
+  "weather": {"excused": {"mono": "a tone and a noise, with no effect"}}
+}

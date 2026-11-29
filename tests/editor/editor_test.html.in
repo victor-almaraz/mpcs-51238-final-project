@@ -170,7 +170,8 @@
         return this.send({ id, result: { text: files[params.path], mtime: String(mtimes[params.path] ?? 0) } });
       }
       if (method === "language") {
-        return this.send({ id, result: { builtins: ["map"], library: [],
+        return this.send({ id, result: { builtins: ["map"],
+          library: [{ path: "std/voices.lisp", text: "(module voices)\n\n(define (voices count notes build) nil)\n" }],
           primitives: [{ name: "sine-osc", params: [{ name: "freq", dimension: "frequency", default: 440 }],
             inputs: [], outputs: [{ name: "out", required: false }] }] } });
       }
@@ -1012,7 +1013,7 @@
     app.view.focus();
     contextAt(app.view.contentDOM);
     check(labels().join(",") === "Cut,Copy,Paste,Undo,Redo,Select All,Toggle Comment,Evaluate Form,Evaluate Last Form,"
-          + "Go to Definition,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
+          + "Go to Definition,Look Up,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
     key("Escape");
     check(!document.querySelector(".menu"), "Escape closes it");
     app.view.focus();
@@ -1511,6 +1512,40 @@
     await app.goToDefinition();
     check(text(".toast").startsWith("module is built into the language"), "a built-in form has no definition to go to: " + text(".toast"));
     toast()?.querySelector('[aria-label="Close"]').click();
+    // A standard library definition: its source, read-only, at the definition.
+    const calling = app.workspace.current;
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(voices 8 n f)\n" }, selection: { anchor: 2 } });
+    check(await app.goToDefinition(), "Go to Definition reaches a library definition");
+    const shown = app.workspace.current;
+    check(shown.path === "std/voices.lisp" && shown.reference, "the library's source opens read-only: " + shown.path);
+    check(app.view.state.doc.toString().slice(app.view.state.selection.main.head).startsWith("voices count"),
+          "at the definition's name");
+    check(app.view.state.readOnly, "the library's source cannot be edited");
+    app.workspace.close(shown.id);
+    app.workspace.select(calling.id);
+    // Look Up: a builtin's entry and example, in a box at the name; Escape closes it.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(knob \"Cutoff\")\n" }, selection: { anchor: 2 } });
+    check(await app.lookUp(), "Look Up opens for a builtin");
+    let box = document.querySelector(".cm-lookUp");
+    check(box && box.querySelector(".name").textContent === "knob" && box.querySelector(".kind").textContent === "builtin",
+          "the box names the builtin: " + box?.textContent.slice(0, 80));
+    check(box?.querySelector(".example")?.textContent.startsWith("(knob \"Cutoff\""), "with its example: " + box?.querySelector(".example")?.textContent);
+    check([...box.querySelectorAll(".action")].map((b) => b.textContent).join() === "Open in Language Reference,Copy Example",
+          "its actions: " + [...box.querySelectorAll(".action")].map((b) => b.textContent).join());
+    app.view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await until(() => !document.querySelector(".cm-lookUp"), "Escape closes the box");
+    // A form, and a library function, whose box goes to its definition.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(let ((n 1)) (voices 8 n f))\n" }, selection: { anchor: 2 } });
+    await app.lookUp();
+    check(document.querySelector(".cm-lookUp .kind")?.textContent === "form", "let is a form");
+    app.view.dispatch({ selection: { anchor: 15 } });
+    await until(() => !document.querySelector(".cm-lookUp"), "moving off the name closes the box");
+    await app.lookUp();
+    box = document.querySelector(".cm-lookUp");
+    check(box?.querySelector(".kind")?.textContent.startsWith("function, std/voices"), "voices is the library's: " + box?.querySelector(".kind")?.textContent);
+    check([...box.querySelectorAll(".action")].some((b) => b.textContent === "Go to Definition"), "and goes to its definition");
+    app.view.dispatch({ effects: [] , changes: { from: 0, insert: " " } });
+    await until(() => !document.querySelector(".cm-lookUp"), "an edit closes the box");
     const done = app.closeAll();
     await until(() => text("#alert-heading") === "Save Changes?", "the test's own edits");
     button("Discard").click();

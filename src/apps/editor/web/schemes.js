@@ -33,7 +33,7 @@ import { isMac, keyLabel } from "./dom.js";
 export const common = {
   F6: "stop", F8: "nextProblem", "Shift-F8": "previousProblem", F9: "toggleFileList", "Mod-F9": "toggleConsole",
   F12: "goToDefinition", "Mod-Shift-Space": "play", "Mod-Shift-/": "showShortcuts",
-  F1: "showLanguageReference", "Mod-,": "preferences", "Mod-Shift-k": "showAllCommands",
+  F1: "showLanguageReference", "Shift-F1": "lookUp", "Mod-,": "preferences", "Mod-Shift-k": "showAllCommands",
   "Mod-F6": "focusNextPart", "Mod-Shift-F6": "focusPreviousPart",
 };
 

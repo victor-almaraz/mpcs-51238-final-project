@@ -51,7 +51,7 @@ export function menuLayout(mac = isMac) {
     { label: "Play", items: ["play", "update", "stop", separator, "evalForm", "evalLastForm", separator, "toggleUpdateOnSave"] },
     ...(mac ? [{ label: "Window", window: true, items: [{ predefined: "Minimize" }, { predefined: "Maximize" }, separator,
       { predefined: "BringAllToFront" }] }] : []),
-    { label: "Help", help: true, items: ["showLanguageReference", "showLibraryReference", "showShortcuts",
+    { label: "Help", help: true, items: ["showLanguageReference", "showLibraryReference", "lookUp", "showShortcuts",
       ...(mac ? [] : [separator, "showAbout"])] },
   ];
 }

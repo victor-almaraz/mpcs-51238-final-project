@@ -25,7 +25,8 @@ import { actsOn, commandNamed, commandTable, menuOrder } from "./commands.js";
 import { MenuBar, acceleratorOf, menuModel, withAccessKeys } from "./menubar.js";
 import * as editing from "./editing.js";
 import { SearchView } from "./search.js";
-import { ReferenceView, references } from "./reference.js";
+import { ReferenceView, highlighted, references, slug } from "./reference.js";
+import { entriesOf, lookUpBox, primitiveSignature, setLookUp } from "./lookUp.js";
 import { markedLines, marksField, nextMark, previousMark, restoredMarks, savedMarks, setMarks, toggleMark } from "./marks.js";
 import { findNext, findPrevious, openFind } from "./find.js";
 import {
@@ -837,7 +838,7 @@ class App {
 
   #codeMenu() {
     return this.#rows(["cut", "copy", "paste", "|", "undo", "redo", "|", "selectAll", "|", "toggleComment", "|",
-      "evalForm", "evalLastForm", "|", "goToDefinition", "toggleMark", "|", "showAllCommands"]);
+      "evalForm", "evalLastForm", "|", "goToDefinition", "lookUp", "toggleMark", "|", "showAllCommands"]);
   }
 
   // The gutter's line: Toggle Mark; Fold where it folds, Unfold where it is folded.
@@ -1797,7 +1798,8 @@ class App {
     }
   }
 
-  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, or the project's.
+  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, the project's, or
+  // the standard library's, whose source opens read-only.
 
   /** Opens the definition of the name at the cursor; says so in the console when there is none. */
   async goToDefinition() {
@@ -1827,11 +1829,119 @@ class App {
       if (offset !== undefined && offset !== null) return this.#openAt(path, offset);
     }
     const library = this.#libraryDefinitions.find((d) => d.name === name);
+    const source = library && this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === library.path);
+    if (source) {
+      const offset = definedIn(source.text);
+      if (offset !== undefined) return this.#openLibraryAt(source, offset);
+    }
     const builtIn = formNames().includes(name) || this.language?.builtins?.includes(name)
       || this.language?.primitives?.some((p) => p.name === name);
     this.notify(library ? `${name} is defined in the standard library (${library.path})`
       : builtIn ? `${name} is built into the language` : `No definition of ${name} in the project`);
     return false;
+  }
+
+  // A standard library file (the sidecar's `language`), read-only in a tab of its own, at `offset`: the library is
+  // built into the client, so its source is shown, never edited or saved.
+  #openLibraryAt(file, offset) {
+    this.#remember();
+    const doc = this.workspace.openText(file.path, file.text);
+    this.workspace.select(doc.id);
+    if (this.page.current) this.showDocument(doc.id);
+    this.renderEditor();
+    this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
+    this.view.focus();
+    return true;
+  }
+
+  // ---- Look Up (lookUp.js): the reference's entry for the name at the cursor, or the selected name.
+
+  #lookUpData = null;  // the references' entries and the examples, read once
+
+  async #lookUpEntries() {
+    if (this.#lookUpData) return this.#lookUpData;
+    const read = async (file, json = false) => {
+      try {
+        const response = await fetch(new URL(file, import.meta.url));
+        if (!response.ok) return json ? {} : "";
+        return json ? response.json() : response.text();
+      } catch {
+        return json ? {} : "";
+      }
+    };
+    this.#lookUpData = {
+      language: entriesOf(await read("docs/language.md"), "language", slug),
+      library: entriesOf(await read("docs/library.md"), "library", slug),
+      examples: await read("examples.json", true),
+    };
+    return this.#lookUpData;
+  }
+
+  /** Opens Look Up's box at the name at the cursor or the selection; says so when the name has no entry. */
+  async lookUp() {
+    const doc = this.workspace.current;
+    if (!doc) return false;
+    const view = this.view;
+    const { state } = view;
+    const selection = state.selection.main;
+    let { from, to } = selection;
+    if (selection.empty) {
+      const text = state.doc.toString();
+      const at = tokenize(text).find((t) => t.from <= from && from <= t.to && /^[^\s()[\]"';]/.test(text[t.from]));
+      if (!at || ["comment", "string", "number", "unitLiteral"].includes(at.category)) return false;
+      ({ from, to } = at);
+    }
+    const name = state.sliceDoc(from, to).trim();
+    if (!name) return false;
+    const { language, library, examples } = await this.#lookUpEntries();
+    const primitive = this.language?.primitives?.find((p) => p.name === name);
+    const inLibrary = this.#libraryDefinitions.find((d) => d.name === name);
+    const inProject = definitions(state.doc.toString()).find((d) => d.name === name)
+      ?? this.#otherDefinitions(state).find((d) => d.name === name && !d.path.startsWith("std/"));
+    // The language's own names: the reference's tables also name attributes and the like, which a
+    // project's definitions of the same name are not.
+    const ownName = formNames().includes(name) || this.language?.builtins?.includes(name) || primitive
+      || name in examples;
+    let entry = null;
+    if (inProject) {  // the project's own definition shadows the language's name
+      // Its signature: the line that defines it, in its file.
+      const source = inProject.path ? this.workspace.documentOf(inProject.path)?.state.doc.toString() : state.doc.toString();
+      const at = source && tokenize(source).find((t) => t.category === "definitionName" && source.slice(t.from, t.to) === name);
+      const line = at ? source.slice(source.lastIndexOf("\n", at.from) + 1, source.indexOf("\n", at.from) >>> 0).trim() : null;
+      entry = { name, kind: `${inProject.kind}${inProject.path ? `, ${inProject.path}` : ""}`, signature: line };
+    } else if (language.has(name) && ownName) {
+      const kind = formNames().includes(name) ? "form" : primitive ? "primitive" : "builtin";
+      entry = { ...language.get(name), kind };
+    } else if (primitive) {
+      entry = { name, kind: "primitive", signature: primitiveSignature(primitive), reference: "language",
+        section: "pipes-and-primitives" };
+    } else if (ownName) {
+      // A name the reference introduces in prose, not in a table: `pipe` under Pipes and primitives.
+      entry = { name, kind: formNames().includes(name) || name === "pipe" ? "form" : "builtin", reference: "language",
+        section: name === "pipe" ? "pipes-and-primitives" : null };
+    } else if (library.has(name) && inLibrary) {
+      entry = { ...library.get(name), kind: `${inLibrary.kind}, ${inLibrary.path}` };
+    } else if (inLibrary) {
+      entry = { name, kind: `${inLibrary.kind}, ${inLibrary.path}`, reference: "library", section: slug(inLibrary.path) };
+    }
+    if (!entry) {
+      this.notify(`No reference entry for ${name}`);
+      return false;
+    }
+    entry.example = examples[name]?.example;
+    // A name the reference introduces in prose takes its signature and meaning from the examples.
+    entry.signature ??= examples[name]?.signature;
+    entry.meaning ??= examples[name]?.meaning;
+    const close = () => this.view.dispatch({ effects: setLookUp.of(null) });
+    const actions = [];
+    if (entry.reference) {
+      actions.push({ label: `Open in ${references[entry.reference].title}`,
+        run: () => { close(); this.showReference(entry.reference, entry.section); } });
+    }
+    if (entry.example) actions.push({ label: "Copy Example", run: () => { close(); this.#copyText(entry.example, "Example copied"); } });
+    if (inLibrary || inProject) actions.push({ label: "Go to Definition", run: () => { close(); this.goToDefinition(); } });
+    view.dispatch({ effects: setLookUp.of({ from, to, dom: lookUpBox(entry, actions, highlighted) }) });
+    return true;
   }
 
   async #openAt(path, offset) {
@@ -2347,6 +2457,7 @@ class App {
     back: () => this.#travel(-1),
     forward: () => this.#travel(1),
     goToDefinition: (doc) => doc && this.goToDefinition(),
+    lookUp: (doc) => doc && this.lookUp(),
     cut: (doc) => doc && this.#clipboard("cut"),
     copy: (doc) => doc && this.#clipboard("copy"),
     paste: (doc) => doc && this.#clipboard("paste"),
@@ -2434,7 +2545,7 @@ class App {
     const documents = this.workspace.documents.length;
     const needs = {
       save: doc, closeBuffer: doc || this.page.current, searchForward: doc, replace: doc, searchNext: doc, searchPrevious: doc,
-      goToLine: doc, goToDefinition: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
+      goToLine: doc, goToDefinition: doc, lookUp: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
       nextProblem: doc && this.problems.length > 0, previousProblem: doc && this.problems.length > 0,
       switchBuffer: project, play: this.connected && project && !this.playing,
       update: this.connected && project && this.playing, stop: this.playing,

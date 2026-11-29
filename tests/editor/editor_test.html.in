@@ -1927,6 +1927,16 @@
     const after = serverStarts.length;
     await app.openProject("/projects/drone");
     check(serverStarts.length === after, "with another server, the editor starts none of its own");
+    // Quitting while a piece plays on that server stops it, with the crossfade, before the window goes.
+    sidecar.status({ plan: 12, page: null });
+    await until(() => app.playing, "a piece playing on the other server");
+    const stops = sent("run.stop").length;
+    window.destroyed = false;
+    await app.quit({ force: true });  // Quit Without Saving; the window's close stops it the same way (#stopElsewhere)
+    check(sent("run.stop").length === stops + 1 && window.destroyed,
+          "quitting stops the piece on the other server, then closes");
+    window.destroyed = false;
+    sidecar.status({ plan: 0, page: null });
     row("main.lisp").click();  // the project opened again, with no file open
     await until(() => tab("main.lisp")?.classList.contains("current"), "main.lisp again");
   }

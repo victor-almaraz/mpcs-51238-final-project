@@ -2290,15 +2290,29 @@ class App {
     if (!tauriWindow) return;
     let settled = false;
     tauriWindow.onCloseRequested(async (event) => {
-      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing)) return;
+      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing && !this.#playsElsewhere())) return;
       event.preventDefault();
       if (this.scrim) return;  // a dialog is open (Save Changes? already, or another): it is answered first
       await this.#commitTrash();
       if (await this.settleChanges()) {
         settled = true;
+        await this.#stopElsewhere();
         await tauriWindow.destroy();
       }
     });
+  }
+
+  // Whether a piece this editor sent plays on a server it did not start, which quitting does not stop by itself
+  // (the editor's own server stops with it, with its fade).
+  #playsElsewhere() {
+    return this.ownServer === false && this.playing;
+  }
+
+  // Before the window closes: stops such a piece with the run's crossfade, and waits for the fade to end.
+  async #stopElsewhere() {
+    if (!this.#playsElsewhere()) return;
+    await this.stop().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, Math.round(this.run.fade * 1000) + 50));
   }
 
   // ---- Commands by name (tui.md §8.1), for the key schemes and the menus.
@@ -2582,7 +2596,10 @@ class App {
   async quit({ force = false } = {}) {
     const tauriWindow = window.__TAURI__?.window?.getCurrentWindow();
     if (!tauriWindow) return;
-    if (force) await this.#commitTrash();
+    if (force) {
+      await this.#commitTrash();
+      await this.#stopElsewhere();
+    }
     (force ? tauriWindow.destroy() : tauriWindow.close()).catch((error) =>
       this.#failed(`Could not close the window: ${error.message ?? error}`, "Could not close the window"));
   }

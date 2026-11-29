@@ -107,6 +107,8 @@ scripts/appimage.sh
 
 With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. The AppImage runs on distributions with glibc 2.35 or later. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the AppImage's path, `build-package-linux/espresso-VERSION-ARCH.AppImage`.
 
+`scripts/appimage.sh` checks the AppImage it builds with `scripts/audit-package.sh`: its architecture, the newest glibc it needs, its desktop file, and a headless run. A failed check fails the build.
+
 Build the macOS application:
 
 ```bash
@@ -133,6 +135,14 @@ To make the application open without a warning on any Mac, sign it with a Develo
    ```
 
 The script signs the programs and the bundle with the hardened runtime, signs the disk image, sends the disk image to Apple, and staples the accepted ticket to the image and the bundle.
+
+Check a built application with the package audit:
+
+```bash
+scripts/audit-package.sh
+```
+
+It checks the programs' architectures and libraries, the minimum macOS in the Info.plist against what the programs need, the microphone usage description, and the signature. It then launches the application, checks that the server starts with no project, stops the application as `kill` does, and checks that the server exits after its fade. The launch opens the editor's window for a few seconds; `--no-launch` skips it.
 
 ## Run the tests
 

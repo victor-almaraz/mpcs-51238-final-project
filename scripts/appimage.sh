@@ -14,6 +14,9 @@ Builds the AppImage and prints its path:
 
   build-package-linux/espresso-VERSION-ARCH.AppImage
 
+and audits it (scripts/audit-package.sh): its architecture, glibc 2.35
+at most, its desktop file, and a headless run.
+
 With Docker on the PATH, the build runs in an Ubuntu 22.04 container that
 the script prepares, on Linux or macOS alike, and nothing else needs to be
 installed. The AppImage then runs on distributions with glibc 2.35 or later.
@@ -30,7 +33,7 @@ options:
 requirements without Docker (Debian and Ubuntu package names):
   build-essential cmake (3.25 or later) ninja-build git pkg-config
   libasound2-dev libjack-jackd2-dev libssl-dev libwebkit2gtk-4.1-dev
-  libsoup-3.0-dev file patchelf, Rust 1.90 or later, and
+  libsoup-3.0-dev file patchelf binutils, Rust 1.90 or later, and
   `cargo install tauri-cli --locked`
 EOF
 }
@@ -93,7 +96,7 @@ if ! $native && command -v docker >/dev/null; then
 fi
 
 [ "$(uname -s)" = Linux ] || die "Docker not found: install it, or run the script on Linux"
-for tool in cmake ninja git pkg-config cargo file patchelf; do
+for tool in cmake ninja git pkg-config cargo file patchelf objdump; do
     command -v "$tool" >/dev/null || die "$tool not found; see --help for the requirements"
 done
 cargo tauri --version >/dev/null 2>&1 || die "Tauri's command-line tool not found: cargo install tauri-cli --locked"
@@ -102,14 +105,14 @@ mkdir -p "$tree"
 tree=$(cd "$tree" && pwd)
 editor="$root/src/apps/editor/src-tauri"
 
-step 1 3 "Configuring $tree; the first run downloads the libraries"
+step 1 4 "Configuring $tree; the first run downloads the libraries"
 # shellcheck disable=SC2046 # one argument per dependency
 quietly "$tree/configure.log" cmake -B "$tree" -S . -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DESPRESSO_BUILD_TESTS=OFF -DFETCHCONTENT_BASE_DIR="$tree/_deps" \
     $(shared_sources)
 # editor_sidecar builds the server and client and copies them where Tauri
 # takes its external binaries.
-step 2 3 "Building the server and the client"
+step 2 4 "Building the server and the client"
 with_progress cmake --build "$tree" --target editor_sidecar -j "$jobs"
 
 # Cargo builds into the tree, so a container's build and the host's stay apart.
@@ -119,7 +122,7 @@ config='{"bundle": {"active": true, "category": "Music",
   "shortDescription": "A music workstation you program in Lisp",
   "copyright": "Licensed under the GNU Affero General Public License, version 3 or later",
   "linux": {"appimage": {"bundleMediaFramework": false}}}}'
-step 3 3 "Building the editor and the AppImage"
+step 3 4 "Building the editor and the AppImage"
 (cd "$editor" && cargo tauri build --bundles appimage --config "$config")
 
 built=$(find "$CARGO_TARGET_DIR/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' | head -n 1)
@@ -127,4 +130,8 @@ built=$(find "$CARGO_TARGET_DIR/release/bundle/appimage" -maxdepth 1 -name '*.Ap
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$editor/Cargo.toml" | head -n 1)
 appimage="$tree/espresso-$version-$(uname -m).AppImage"
 cp "$built" "$appimage"
+step 4 4 "Auditing the AppImage"
+# Its architecture, the newest glibc it needs, its desktop file, and a
+# headless run (scripts/audit-package.sh); a failure fails the build.
+"$root/scripts/audit-package.sh" "$appimage" >&2
 echo "$appimage"

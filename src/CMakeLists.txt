@@ -34,6 +34,7 @@ espresso_add_module(protocol
         protocol/crc32.cpp
         protocol/udp.cpp
         protocol/irTransfer.cpp
+        protocol/resources.cpp
         protocol/serverSession.cpp
         protocol/client.cpp)
 find_package(Threads REQUIRED)

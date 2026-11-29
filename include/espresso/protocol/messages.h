@@ -29,6 +29,10 @@ inline constexpr std::size_t maxChunkBytes = std::size_t{32} * 1024;
 /// Largest assembled IR the server accepts.
 inline constexpr std::size_t maxIrBytes = std::size_t{64} * 1024 * 1024;
 
+/// Largest resource (a project file sent to the server), and the most the
+/// resources the server keeps may hold in total (m10.md §3.2.5).
+inline constexpr std::size_t maxResourceBytes = std::size_t{512} * 1024 * 1024;
+
 /// Interval between `/counters` messages (`protocol.md` §5).
 inline constexpr int countersIntervalMs = 100;
 
@@ -73,6 +77,17 @@ inline constexpr std::string_view irBegin = "/ir.begin";
 inline constexpr std::string_view irChunk = "/ir.chunk";
 /// Ends an IR transfer.
 inline constexpr std::string_view irEnd = "/ir.end";
+/// Announces a resource transfer: request ID, content hash, bytes, chunk
+/// count, CRC-32.
+inline constexpr std::string_view resBegin = "/res.begin";
+/// Carries one resource chunk: hash, index, bytes; no reply.
+inline constexpr std::string_view resChunk = "/res.chunk";
+/// Ends a resource transfer: request ID, hash.
+inline constexpr std::string_view resEnd = "/res.end";
+/// Names a project path's current bytes for the session: request ID,
+/// path, hash. Replied `/done` when the server holds the hash, else
+/// `/res.need`.
+inline constexpr std::string_view resMap = "/res.map";
 /// Schedules a swap to a plan.
 inline constexpr std::string_view play = "/play";
 /// Fades out the active plan.
@@ -96,6 +111,10 @@ inline constexpr std::string_view helloOk = "/hello.ok";
 inline constexpr std::string_view statusReply = "/status.reply";
 /// Reply to `/ir.end` listing chunks to resend.
 inline constexpr std::string_view irMissing = "/ir.missing";
+/// Reply to `/res.end` listing chunks to resend: request ID, hash, indices.
+inline constexpr std::string_view resMissing = "/res.missing";
+/// Reply to `/res.map` when the server lacks the bytes: request ID, hash.
+inline constexpr std::string_view resNeed = "/res.need";
 /// Reply to `/c.get`.
 inline constexpr std::string_view controlValue = "/c.value";
 /// Reply to `/sync`.
@@ -127,6 +146,7 @@ enum class errorCode : std::int32_t {
     deviceError = 9,         ///< A device failed
     signalFault = 10,        ///< A sink muted itself: non-finite samples
     fileError = 11,          ///< A buffer could not be saved to its file
+    resourceInvalid = 12,    ///< A resource announcement, its chunks, or its checksum is invalid
 };
 
 /// True when replies to @p addr carry the request ID as their first
@@ -134,7 +154,7 @@ enum class errorCode : std::int32_t {
 constexpr bool isReply(std::string_view addr) noexcept {
     return addr == address::done || addr == address::fail || addr == address::helloOk ||
            addr == address::statusReply || addr == address::irMissing || addr == address::controlValue ||
-           addr == address::synced;
+           addr == address::synced || addr == address::resMissing || addr == address::resNeed;
 }
 
 /// What a `/fail` names in its trailing arguments (`protocol.md` §5).

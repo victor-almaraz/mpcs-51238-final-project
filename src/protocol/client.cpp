@@ -1,3 +1,4 @@
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include <espresso/protocol/jthread.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/udp.h>
 
 namespace protocol {
@@ -117,10 +119,49 @@ requestResult client::request(std::string_view addr, std::vector<argument> args,
 }
 
 std::optional<planError> client::submitIr(std::int32_t planId, std::string_view payload) {
-    const auto chunks = splitChunks(payload);
+    return transfer(
+        {.begin = address::irBegin,
+         .end = address::irEnd,
+         .missing = address::irMissing,
+         .beginArgs = irBeginArgs(planId, payload),
+         .key = planId,
+         .chunk = [planId](std::int32_t i, std::string_view c) { return chunkMessage(planId, i, c); },
+         .payload = payload});
+}
+
+std::optional<std::string> client::sendResource(std::string_view payload) {
+    const auto hash = contentHash(payload);
+    auto error =
+        transfer({.begin = address::resBegin,
+                  .end = address::resEnd,
+                  .missing = address::resMissing,
+                  .beginArgs = resBeginArgs(payload),
+                  .key = std::bit_cast<std::int64_t>(hash),
+                  .chunk = [hash](std::int32_t i, std::string_view c) { return resChunkMessage(hash, i, c); },
+                  .payload = payload});
+    if (error) return error->message;
+    return std::nullopt;
+}
+
+std::optional<std::string> client::mapResource(const std::string& path, std::string_view payload) {
+    const auto hash = std::bit_cast<std::int64_t>(contentHash(payload));
+    for (int round = 0; round < 2; ++round) {
+        auto r = request(address::resMap, {path, hash});
+        if (!r.reply) return "/res.map " + path + ": " + r.error;
+        if (r.reply->address == address::done) return std::nullopt;
+        if (r.reply->address != address::resNeed) return "/res.map " + path + ": " + r.failText();
+        if (auto error = sendResource(payload)) return path + ": " + *error;
+    }
+    return "/res.map " + path + ": the server does not keep the file sent";
+}
+
+std::optional<planError> client::transfer(const chunked& t) {
+    const auto chunks = splitChunks(t.payload);
     const auto count = static_cast<std::int32_t>(chunks.size());
-    auto begin = request(address::irBegin, irBeginArgs(planId, payload));
-    if (!begin.ok()) return planError::plain("/ir.begin: " + begin.failText());
+    const std::string beginName(t.begin);
+    const std::string endName(t.end);
+    auto begin = request(t.begin, t.beginArgs);
+    if (!begin.ok()) return planError::plain(beginName + ": " + begin.failText());
 
     // Sends the chunks in windows of chunksPerWindow. The server handles
     // datagrams in order, so /synced means the window left its receive
@@ -129,7 +170,7 @@ std::optional<planError> client::submitIr(std::int32_t planId, std::string_view 
     auto sendChunks = [&](const std::vector<std::int32_t>& indices) -> std::optional<planError> {
         for (std::size_t n = 0; n < indices.size(); ++n) {
             const auto index = indices[n];
-            send(chunkMessage(planId, index, chunks[static_cast<std::size_t>(index)]));
+            send(t.chunk(index, chunks[static_cast<std::size_t>(index)]));
             if ((n + 1) % chunksPerWindow == 0 && n + 1 < indices.size()) {
                 if (const auto synced = request(address::sync); !synced.ok())
                     return planError::plain("/sync: " + synced.failText());
@@ -142,12 +183,12 @@ std::optional<planError> client::submitIr(std::int32_t planId, std::string_view 
     if (auto error = sendChunks(all)) return error;
 
     for (int round = 0; round < maxIrRounds; ++round) {
-        auto end = request(address::irEnd, {planId});
-        if (!end.reply) return planError::plain("/ir.end: " + end.error);
+        auto end = request(t.end, {t.key});
+        if (!end.reply) return planError::plain(endName + ": " + end.error);
         if (end.reply->address == address::done) return std::nullopt;
-        if (end.reply->address != address::irMissing) {
+        if (end.reply->address != t.missing) {
             auto error = end.failNames();
-            error.message = "/ir.end: " + error.message;
+            error.message = endName + ": " + error.message;
             return error;
         }
         std::vector<std::int32_t> missing;
@@ -157,7 +198,8 @@ std::optional<planError> client::submitIr(std::int32_t planId, std::string_view 
         }
         if (auto error = sendChunks(missing)) return error;
     }
-    return planError::plain("/ir.end: chunks still missing after " + std::to_string(maxIrRounds) + " rounds");
+    return planError::plain(endName + ": chunks still missing after " + std::to_string(maxIrRounds) +
+                            " rounds");
 }
 
 std::chrono::steady_clock::time_point client::lastHeard() const {

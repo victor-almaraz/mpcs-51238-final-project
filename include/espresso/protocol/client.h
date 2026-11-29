@@ -92,11 +92,34 @@ public:
     /// error and, when the server named one, the failing node or buffer.
     std::optional<planError> submitIr(std::int32_t planId, std::string_view payload);
 
+    /// Sends @p payload as a resource, named by its content hash, as
+    /// submitIr() sends IR (m10.md §3.2.5). Returns an error, or none.
+    std::optional<std::string> sendResource(std::string_view payload);
+
+    /// Names @p payload by @p path (relative to the project's root, `/`
+    /// separators) for the server: `/res.map`, and, when the server lacks
+    /// the bytes, sendResource() and `/res.map` again. Returns an error, or
+    /// none.
+    std::optional<std::string> mapResource(const std::string& path, std::string_view payload);
+
     /// Time of the last datagram from the server.
     std::chrono::steady_clock::time_point lastHeard() const;
 
 private:
     void receiveLoop(const udpSocket& socket, const espresso::stop_token& stop);
+
+    // A payload sent in chunks: announced at begin, carried by chunk(index, bytes), checked at end, whose
+    // reply lists chunks to resend at missing; key is the end message's argument after the request ID.
+    struct chunked {
+        std::string_view begin;
+        std::string_view end;
+        std::string_view missing;
+        std::vector<argument> beginArgs;
+        argument key;
+        std::function<message(std::int32_t, std::string_view)> chunk;
+        std::string_view payload;
+    };
+    std::optional<planError> transfer(const chunked& t);
 
     clientOptions options_;
     listener unsolicited_;

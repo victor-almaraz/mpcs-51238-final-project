@@ -31,7 +31,7 @@
     ;; The panel first: it sets the synthesizer's slots to its knobs' pipes,
     ;; which play then builds the voices from.
     (define panel
-      (synth-panel "page-keys" synth
+      (synth-panel "Page keys" synth
                    (section "LFO" wobble)
                    (section "Keys" notes)
                    (section "Output"

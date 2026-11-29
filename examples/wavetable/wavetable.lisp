@@ -5,7 +5,7 @@
 ;; resampled, so each stays 2048 samples long at any server rate.
 ;;
 ;; Its page is the synthesizer's panel, drawn from the layout below: the
-;; pitch of the lowest oscillator, the sweep's rate, centre, and depth, and
+;; pitch of the lowest oscillator, the sweep's rate, center, and depth, and
 ;; the volume; the panel shows the output's level, and the sweep's screen
 ;; (ui/script.js and ui/style.css) the eight tables and where the sweep is.
 ;; Without the page, the knobs keep the values written here.
@@ -14,14 +14,15 @@
   (let ((tables (buffer :file "samples/tables.wav" :resample #f))
         (root   (knob "Pitch" :min 55hz :max 440hz :initial 110hz :size :big))
         (rate   (knob "Rate" :min 0.01hz :max 2hz :initial 0.1hz))
-        (centre (knob "Centre" :initial 0.5 :unit :percent))
-        (depth  (knob "Depth" :max 0.5 :initial 0.5 :unit :percent))
+        (center (knob "Center" :initial 0.5 :unit :percent))
+        (depth  (knob "Depth" :initial 1 :unit :percent))
         (volume (knob "Volume" :max -9db :initial -20db))
         (morph  (pipe :control))
         (tone   (pipe :audio))
         (out    (pipe :audio))
         (level  (pipe :control)))
-    (lfo :shape :triangle :rate rate :depth depth :offset centre :out morph)
+    ;; At full depth the sweep reaches 0.5 either side of its center.
+    (lfo :shape :triangle :rate rate :depth (mapper depth (fn (d) (* 0.5 d))) :offset center :out morph)
     ;; The root, a fifth above it, and an octave above it.
     (map (fn (ratio) (wavetable-osc :buffer tables :freq (mapper root (fn (r) (* r ratio))) :position morph :out tone))
          [1 1.5 2])
@@ -34,7 +35,7 @@
     (page
       (synth-panel "wavetable"
         (section "Oscillators" root)
-        (section "Sweep" (screen "Tables" :span [9 3]) rate centre depth :columns 9)
+        (section "Sweep" (screen "Tables" :span [9 3]) rate center depth :columns 9)
         (section "Output" volume
                  (meter "Level" (mapper level (fn (l) (quantize l 0.01))) :max 0.25 :orientation :vertical)))
       :accent "#4fd1c5")))

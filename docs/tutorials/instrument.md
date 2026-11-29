@@ -80,7 +80,7 @@ and replace `main.lisp` with:
 ```
 
 - `(keys "Keys" :low 48 :high 71)` adds a keyboard to the page and returns the event pipe of its notes. `midi-in` writes to the same pipe. Writers to an event pipe merge, so the MIDI keyboard and the page keyboard play the same voices.
-- `(synth-panel "pedals" synth ...)` draws the instrument's `:control` slots as knobs: Cutoff, Env amount, Resonance, Level, Attack, Decay, Sustain, and Release. Each knob starts at its slot's value. `synth-panel` sets each slot to its knob's pipe. It therefore comes before `play`, which builds the voices from those pipes. `:voices` and `:wave` are fixed when the voices are built, and they have no knob. The section that contains the keys becomes the panel's keybed, below the knobs.
+- `(synth-panel "pedals" synth ...)` draws the instrument's `:control` slots as knobs: Cutoff, Env amt, Resonance, Level, Attack, Decay, Sustain, and Release. Each knob starts at its slot's value. `synth-panel` sets each slot to its knob's pipe. It therefore comes before `play`, which builds the voices from those pipes. `:voices` and `:wave` are fixed when the voices are built, and they have no knob. The section that contains the keys becomes the panel's keybed, below the knobs.
 - `(import "std/effects")` loads the [effects](../library.md#stdeffects).
 - `(chain dry out ...)` runs the effects in series from `dry` to `out` and returns a pedalboard. Each effect becomes a pedal with its `:control` slots and a footswitch that bypasses it ([Pedals and chains](../library.md#pedals-and-chains)). The echo's `:time` is in beats. It follows the tempo and has no knob. A time in seconds, such as `400ms`, has a Time knob instead.
 - `(page panel board)` places the synth panel and the pedalboard on the page.
@@ -128,10 +128,10 @@ Replace `main.lisp` with:
 
 - `(make lfo-mod :rate 0.2hz :shape ':triangle)` creates a [modulator](../library.md#stdmodulators). It produces a triangle wave from 0 to 1, one cycle every five seconds. The shape is a keyword value, so it is quoted.
 - `(modulate synth 'cutoff wobble 0.3)` records that the LFO moves the Cutoff knob by 0.3 of its travel. An LFO is bipolar, so the cutoff sweeps half that amount to either side of the knob's value. The Cutoff knob runs from 50 Hz to 8 kHz on an exponential scale. Around 800 Hz, the cutoff therefore sweeps from about 370 Hz to 1.7 kHz. `play` applies the modulation, so `synth-panel` draws the slot and `modulate` modulates it before `play`.
-- `(section "LFO" wobble)` draws the modulator's Rate knob in the synth panel. The modulator's shape is fixed when its signal is built, and it has no knob.
+- `(section "LFO" wobble)` draws the modulator's Rate and Depth knobs in the synth panel. The modulator's shape is fixed when its signal is built, and it has no knob.
 - `modulate` returns the instance, so it can stand in place of `make`. Here the chorus's mix follows the same LFO, by 0.2 of its travel.
 
-Play the piece. A modulated knob shows the span that its modulations reach, drawn around its track. Turn the Cutoff knob to move the centre of the sweep. Turn the LFO's Rate knob to change the speed of the sweep.
+Play the piece. A modulated knob shows the span that its modulations reach, drawn around its track. Turn the Cutoff knob to move the center of the sweep. Turn the LFO's Rate knob to change the speed of the sweep, and its Depth knob to change how far it reaches.
 
 ## Write an effect
 

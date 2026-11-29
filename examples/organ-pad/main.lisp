@@ -17,7 +17,7 @@
 ;; soft flute; the registration, which morphs from them to the full chorus
 ;; and adds to wheel A, the sum kept within 0 to 1; the drawbars' drift;
 ;; the attack, the release, and the volume; the output's level; and a
-;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its mix, the tape loop its
+;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its Fast switch and mix, the tape loop its
 ;; repeats, which add to wheel B as the registration adds to wheel A, its
 ;; damping, and its mix, and the reverb its damping and mix; each pedal's
 ;; footswitch bypasses it. The pedals are the chain's, drawn from the
@@ -88,7 +88,7 @@
     ;; The panel's meter: the left channel's level.
     (smoother :in (mapper master (fn (x) (abs x))) :time 100ms :out level)
     (page
-      (synth-panel "organ-pad"
+      (synth-panel "Organ pad"
         (section "Drawbars" set registration drift)
         (section "Envelope" attack release)
         (section "Output" volume

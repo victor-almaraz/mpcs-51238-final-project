@@ -55,9 +55,19 @@
 (define (input name position)
   (list name position (pipe :audio) (pipe :audio :feedback #t)))
 
-;; What an input hears: the sum of its cables.
+;; A signal held within the rack's rails, -10 to 10, as a modular's signals
+;; stay within its power supply's. Normal levels (audio near ±1, pitch in
+;; octaves) pass untouched; a patch that feeds back stops at the rails
+;; rather than growing without bound.
+(define (rails signal)
+  (let ((out (pipe :audio)))
+    (clip :in signal :low -10 :high 10 :out out)
+    out))
+
+;; What an input hears: the sum of its cables, those that come back
+;; through the feedback pipe within the rails.
 (define (heard jack)
-  (sum [(nth jack 2) (nth jack 3)]))
+  (sum [(nth jack 2) (rails (nth jack 3))]))
 
 ;; An output jack: its name, its module's position, and its pipe.
 (define (output name position signal)

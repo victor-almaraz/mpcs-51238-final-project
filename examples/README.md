@@ -134,8 +134,8 @@ The organ feeds one `chain` of a rotary speaker, a tape loop, and the standard l
 
 | Effect | Behavior |
 |---|---|
-| `rotary` | The turning horn sweeps a delay, which bends the pitch. The horn's direction moves the swept signal's level by up to 25%. The rotary mixes 70% swept signal with 30% dry. Its speed drifts on a slow LFO between 0.6 and 1.2 Hz. The two sides' horns turn half a turn apart |
-| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob plus wheel B, the sum kept within 0 to 1 and scaled to 0 to 0.96), and each pass is darker. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
+| `rotary` | The turning horn sweeps a delay, which bends the pitch. The horn's direction moves the swept signal's level by up to 25%. The rotary mixes 70% swept signal with 30% dry. Its Fast switch moves the horns from about 0.9 Hz (chorale) to 6.7 Hz (tremolo), gliding there with a one-second time constant, and the speed drifts by 0.3 Hz either way on a slow LFO. The two sides' horns turn half a turn apart |
+| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob plus wheel B, the sum kept within 0 to 1 and scaled to 0 to 0.96), and each pass is darker. The Damping knob darkens what goes onto the tape, from 12 kHz to 1 kHz, so it darkens the first repeat too. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
 | `reverb` | Size 0.9, 35% wet |
 
 The two tape lengths differ, so a phrase's repeats move between the speakers and fall out of step with each other.
@@ -161,7 +161,7 @@ Its page is the organ's panel above three pedals. The panel contains:
 
 The pedals are the chain's effects:
 
-- the rotary's mix;
+- the rotary's Fast switch and mix;
 - the tape loop's mix, its repeats, and its damping. The repeats add to wheel B as the registration adds to wheel A;
 - the reverb's damping and mix.
 
@@ -287,8 +287,8 @@ A cloud of grains over struck glass. One slow LFO moves where the grains read, a
 Its page is the granulator's panel. It contains:
 
 - a screen of the glass recording that shades the scanned span and marks the read head;
-- below the screen, the rate, centre, and depth of the LFO that moves where the grains read;
-- the rate, centre, and depth of the LFO that sets how many grains start each second, with that count;
+- below the screen, the rate, center, and depth of the LFO that moves where the grains read;
+- the rate, center, and depth of the LFO that sets how many grains start each second, with that count;
 - each grain's length, timing and pitch jitter, and chance of reversing;
 - the stereo spread and the volume, with a level meter.
 
@@ -299,7 +299,7 @@ A drone of three wavetable oscillators, a fifth and an octave apart, that share 
 Its page is the synthesizer's panel. It contains:
 
 - the lowest oscillator's pitch;
-- the sweep's rate, centre, and depth, under a screen of the eight tables that marks where the sweep is;
+- the sweep's rate, center, and depth, under a screen of the eight tables that marks where the sweep is;
 - the volume, with a level meter.
 
 ## Serial devices, web data, and pages
@@ -349,7 +349,7 @@ Its page is the FM synthesizer's panel and its reverb pedal. The panel contains:
 
 - a screen of the posts a second and the last post's note, with a light at each post;
 - the modulation index and the notes' velocity;
-- the envelope's attack, sustain, and release;
+- the envelope's attack, decay, sustain, and release;
 - the volume, with a level meter.
 
 The reverb pedal below the panel contains the reverb's damping and mix, and a footswitch that bypasses it.
@@ -369,12 +369,12 @@ h.HTTPServer(("127.0.0.1", 8080), R).serve_forever()'
 Its page is the synthesizer's panel. It contains:
 
 - the three sines' pitches;
-- a screen that draws the swell's last 20 seconds, above the swell's rate, centre, and depth;
+- a screen that draws the swell's last 20 seconds, above the swell's rate, center, and depth;
 - the report: a screen of the request it posts, with the loudness posted last, a light at each report, and the requests dropped, above a loudness meter.
 
 ### page-keys
 
-A synthesizer and its pedals, played from a page drawn from the instrument and the effects themselves. The project's `project.lisp` sets the page port to 8000, so open `http://localhost:8000/` while the piece plays. `synth-panel` draws a knob for each of the subtractive synthesizer's `:control` slots (cutoff, envelope amount, resonance, the envelope, and the level). Each knob starts at the value `make` sets. `chain` draws the chorus, echo, and reverb as pedals, with footswitches that bypass them. An LFO from `std/modulators` sweeps the cutoff and the chorus's mix around their knobs, and each knob shows the span it sweeps. The LFO is drawn as a section of the panel, with its rate knob. The page's keyboard plays the eight voices, and its meter shows the piece's level.
+A synthesizer and its pedals, played from a page drawn from the instrument and the effects themselves. The project's `project.lisp` sets the page port to 8000, so open `http://localhost:8000/` while the piece plays. `synth-panel` draws a knob for each of the subtractive synthesizer's `:control` slots (cutoff, envelope amount, resonance, the envelope, and the level). Each knob starts at the value `make` sets. `chain` draws the chorus, echo, and reverb as pedals, with footswitches that bypass them. An LFO from `std/modulators` sweeps the cutoff and the chorus's mix around their knobs, and each knob shows the span it sweeps. The LFO is drawn as a section of the panel, with its Rate and Depth knobs. The page's keyboard plays the eight voices, and its meter shows the piece's level.
 
 Play `page-keys` with:
 

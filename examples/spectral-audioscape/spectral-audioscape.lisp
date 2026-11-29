@@ -17,7 +17,7 @@
 ;; The arpeggio's length, which the head sweeps once a loop.
 (define loop-length 6)
 
-;; The eight bands, two thirds of an octave apart: each band's centre,
+;; The eight bands, two thirds of an octave apart: each band's center,
 ;; starting delay and feedback, the label of its feedback slider, and
 ;; the name in its controls' addresses (/spectral/NAME). The
 ;; delays, from 0.5 to 5 s, and the feedback, from 0.3 to 0.8, were drawn

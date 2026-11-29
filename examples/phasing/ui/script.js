@@ -3,7 +3,7 @@
 // joined dimmed; and the units of the tempo and the phasing, which the
 // language does not name.
 espressoUI.units.bpm = (rate) => `${Math.round(rate * 15)} BPM`;  // sixteenths: four steps a beat
-espressoUI.units.phasing = (w) => `+${(w * 3).toFixed(2)}%`;      // the right marimba up to 3% faster
+espressoUI.units.phasing = (w) => (w > 0 ? `+${(w * 3).toFixed(1)}%` : "0%");  // the right marimba up to 3% faster
 const units = [
   [document.querySelector('es-knob[label="Tempo"]'), "bpm"],
   [document.querySelector('es-knob[label="Phasing"]'), "phasing"],

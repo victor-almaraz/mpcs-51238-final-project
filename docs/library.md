@@ -140,7 +140,7 @@ These instrument slots have controls:
 
 - every instrument's `:level`
 - `subtractive`'s, `fm`'s, and `sampler`'s `:attack`, `:decay`, `:sustain`, and `:release`
-- `subtractive`'s `:cutoff`, `:env-amount`, and `:resonance`
+- `subtractive`'s `:cutoff`, `:env-amount` (labelled Env amt), and `:resonance`
 - `fm`'s `:ratio` and `:index`
 - `pluck`'s `:feedback` and `:damping`
 - `drum-kit`'s `:kick-level`, `:kick-decay`, `:snare-level`, `:snare-decay`, `:clap-level`, `:clap-decay`, `:hat-level`, `:hat-decay`, and `:tone`
@@ -178,7 +178,7 @@ The effects sound as follows:
 
 `spectral-delay` and `freeze` delay their wet signal by the FFT size, and their dry signal is not delayed. Setting `granular-delay`'s `:record` to 0 freezes the ring into a sustained cloud of the last moments recorded. For example, a sustain pedal mapped to a control pipe can set `:record`.
 
-An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. In a reverb that writes two channels, each comb and allpass delay of the right channel is Freeverb's stereo spread (0.5215 ms) longer than the left's, so even a mono input comes out wide. In a chain, the pipe after a reverb that is not last has at least two channels. `granular-delay` is the exception. Its grains read a mono mix of the ring and are panned at random within `:spread` of the centre, so a stereo input loses its two sides. With the default `:spread` of 0, the grains play at the centre. On one channel, `:spread` has no effect.
+An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. In a reverb that writes two channels, each comb and allpass delay of the right channel is Freeverb's stereo spread (0.5215 ms) longer than the left's, so even a mono input comes out wide. In a chain, the pipe after a reverb that is not last has at least two channels. `granular-delay` is the exception. Its grains read a mono mix of the ring and are panned at random within `:spread` of the center, so a stereo input loses its two sides. With the default `:spread` of 0, the grains play at the center. On one channel, `:spread` has no effect.
 
 `(output-channels effect in)` returns the channel count that an effect writes for the audio pipe `in`. `chain` uses it. By default, it returns the channel count of `in`. An effect that changes the count, such as one that widens a mono input to two sides, defines its own method:
 
@@ -197,7 +197,7 @@ Each effect takes these initargs:
 | | `:feedback` | 0.4 | Level of each repeat relative to the one before, -1 to 1 |
 | | `:damping` | 0.3 | How much darker each repeat is, 0 to 1 |
 | `chorus` | `:rate` | 0.8 Hz | Rate of the delay's sweep |
-| | `:delay` | 15 ms | Centre of the swept delay |
+| | `:delay` | 15 ms | Center of the swept delay |
 | | `:depth` | 4 ms | How far the delay sweeps each way |
 | `reverb` | `:size` | 0.84 | Feedback of the four combs. The decay grows longer as it nears 1 |
 | | `:damping` | 0.2 | How fast high frequencies decay, 0 to 1 |
@@ -216,7 +216,7 @@ Each effect takes these initargs:
 | | `:density`, `:duration` | 20 Hz, 80 ms | Grains per second, and the length of each grain |
 | | `:jitter` | 20 ms | A random delay, up to this amount, subtracted from each grain's time |
 | | `:pitch`, `:pitch-jitter` | 0, 0 | Transposition of the grains in semitones, and a random transposition of up to this amount in either direction |
-| | `:spread` | 0 | How far from the centre each grain is panned at random, from 0 to 1. Needs two or more channels |
+| | `:spread` | 0 | How far from the center each grain is panned at random, from 0 to 1. Needs two or more channels |
 | | `:record` | 1 | 0 freezes the ring, so the grains keep playing its contents. A constant or a control pipe |
 
 ### Pedals and chains
@@ -266,7 +266,7 @@ Each slot of the library classes has an accessor named after its initarg, except
 | `instrument` | `:voices` | `voice-count` |
 | `sampler` | `:buffer`, `:start`, `:loop` | `sample-buffer`, `sample-start`, `loop-mode` |
 | `granular-delay` | `:length` | `ring-length` |
-| `lfo-mod` | `:shape`, `:phase` | `lfo-shape`, `lfo-phase` |
+| `lfo-mod` | `:shape`, `:phase`, `:depth` | `lfo-shape`, `lfo-phase`, `lfo-depth` |
 | `envelope-mod` | `:notes` | `envelope-notes` |
 | `follower` | `:in`, `:time` | `followed`, `follow-time` |
 
@@ -312,6 +312,7 @@ Each modulator takes these initargs:
 | `lfo-mod` | `:rate` | 1 Hz | Cycles per second. Its knob runs from 0.05 to 20 Hz |
 | | `:shape` | `':sine` | `':sine`, `':triangle`, `':saw`, `':square`, or `':sample-and-hold`. Fixed when the signal is built |
 | | `:phase` | 0 | Where the cycle starts, in turns (1 is a full cycle) |
+| | `:depth` | 1 | How far the wave swings about its center, from 0 (not at all) to 1 (from 0 to 1). Its knob runs from 0 to 100% |
 | `random-mod` | `:rate` | 2 Hz | New values per second. Each value comes from a generator seeded from the project seed and the node. Its knob runs from 0.05 to 20 Hz |
 | | `:smooth` | 50 ms | Glide time to each new value. Fixed when the signal is built |
 | `step-mod` | `:rate` | 4 Hz | Steps per second. Its knob runs from 0.1 to 30 Hz |

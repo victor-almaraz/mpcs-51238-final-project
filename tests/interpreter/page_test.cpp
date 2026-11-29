@@ -408,7 +408,7 @@ TEST_CASE("a section given an instance draws its :control slots, as a modulator'
                                "(gain :in in :amount (modulated g wobble 0.5) :out out))");
     const pageNode& section = layout(g).children.at(0).children.at(0);
     CHECK(section.label == "LFO");
-    CHECK(labels(section) == std::vector<std::string>{"Rate"});
+    CHECK(labels(section) == std::vector<std::string>{"Rate", "Depth"});
     CHECK(section.children.at(0).address == "/lfo/rate");
     // The LFO's rate is the knob's pipe, not a constant.
     const auto rateIn = std::ranges::find_if(g.nodes, [](const nodeSpec& n) {
@@ -586,6 +586,22 @@ TEST_CASE("a slot's value outside its knob's range widens the range", "[interpre
     CHECK(feedback.label == "Feedback");
     CHECK(feedback.params.at("min") == paramValue(0.8));
     CHECK(feedback.params.at("initial") == paramValue(0.8));
+}
+
+TEST_CASE("a synth panel's label prefixes the slots it draws, so two instruments' knobs do not number",
+          "[interpreter][page]") {
+    compileOptions options;
+    options.pagePort = 8000;
+    const auto r = interpreter::compile(
+        "(import \"std/instruments\")\n(defpiece main ()\n"
+        "(let ((a (make pluck)) (b (make pluck)) (n (keys \"K\")) (o (pipe :audio)))"
+        "(page (synth-panel \"Plucked bass\" a) (synth-panel \"Lead\" b)) (play a n o) (play b n o)))\n",
+        "main.lisp", options);
+    INFO(r.text());
+    REQUIRE(r.ok());
+    const pageNode& page = layout(unwrap(r.graph));
+    CHECK(page.children.at(0).children.at(0).children.at(0).address == "/plucked-bass/feedback");
+    CHECK(page.children.at(1).children.at(0).children.at(0).address == "/lead/feedback");
 }
 
 TEST_CASE("a group given a size too small for what it holds is an error at its call (canvas.md 2.3)",

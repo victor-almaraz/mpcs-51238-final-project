@@ -132,7 +132,7 @@
 ;; runs from 20 ms to 1.5 s, inside the default ring; a time is kept a
 ;; tenth of a second short of the ring's length, so no grain reads across
 ;; the writer's head. Spread pans each grain at random within it of the
-;; centre, on a chain of two channels.
+;; center, on a chain of two channels.
 (defclass granular-delay (effect)
   ((time         :initarg :time         :initform 250ms :accessor time :control (knob :min 20ms :max 1.5s :scale :exp))
    (length       :initarg :length       :initform 2s    :accessor ring-length)

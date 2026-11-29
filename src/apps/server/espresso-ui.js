@@ -1107,7 +1107,7 @@
   // written, in one row, a control that fits the section's height below the
   // one before stacking under it; columns="n" makes rows n units wide, filled
   // in turn. span="w h" and at="column row" (from 1) place a child by hand.
-  // A control sits centred in its footprint; any other child fills its cells.
+  // A control sits centered in its footprint; any other child fills its cells.
   // Neither element has a shadow root: a page styles both, and what they
   // hold, as its own HTML.
 
@@ -1302,7 +1302,7 @@
   // organ's drawbar: a slider of 0 to 8, pulled down to raise it.
   // es-status, the connection's state as text. es-synth, a panel between
   // wooden cheeks under its model's name (label) and maker; es-pedal, an
-  // enclosure with its knobs on a centred grid over its name, an LED, and
+  // enclosure with its knobs on a centered grid over its name, an LED, and
   // its footswitch; es-pedalboard, pedals in a row in the order of their
   // chain.
 
@@ -1530,7 +1530,7 @@
           }
         }
         // Controls the compiler placed (at="column row") go in rows by their
-        // row, each row centred, each control its span's size.
+        // row, each row centered, each control its span's size.
         const rows = root.querySelector(".rows");
         const tops = new Set();
         for (const child of this.children) {
@@ -1668,6 +1668,14 @@
         if (!kept) this.place();
         this.apply();
       };
+      // A view the page placed itself (opened, or fitted) follows the window as it changes size; one the user
+      // panned or zoomed stays where they left it.
+      new ResizeObserver(() => {
+        if (this.view.auto && !this.waiting && !this.hidden_()) {
+          this.place();
+          this.apply();
+        }
+      }).observe(this);
       const start = () => this.start();
       // After the controls have taken their sizes, once the document is parsed.
       if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => setTimeout(start, 0));
@@ -1680,20 +1688,35 @@
     shown() { if (this.waiting) this.start(); }
     size() {
       const c = this.content();
-      return c ? { w: c.offsetWidth, h: c.offsetHeight } : { w: 0, h: 0 };
+      // A child wider or taller than the page's own box (a panel past a grid's columns) counts too.
+      return c ? { w: Math.max(c.offsetWidth, c.scrollWidth), h: Math.max(c.offsetHeight, c.scrollHeight) } : { w: 0, h: 0 };
     }
 
-    // At 100%, centred where the page fits the window, else from its top left.
+    // The part of the window a placed page takes: clear of the edges, and of the band along the bottom where the
+    // status line and the zoom bar float, so neither covers a footswitch.
+    area() {
+      const edge = 16;
+      const bottom = 56;
+      return { x: edge, y: edge, w: Math.max(1, this.clientWidth - 2 * edge), h: Math.max(1, this.clientHeight - edge - bottom) };
+    }
+
+    // At 100%, centered in the area, where the page fits it; else fitted to it, so no part opens out of sight.
     place() {
       const { w, h } = this.size();
-      this.view = { zoom: 1, x: Math.max(0, (this.clientWidth - w) / 2), y: Math.max(0, (this.clientHeight - h) / 2) };
+      const a = this.area();
+      if (w > a.w || h > a.h) {
+        this.fit();
+        return;
+      }
+      this.view = { zoom: 1, x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, auto: true };
     }
 
     fit() {
       const { w, h } = this.size();
       if (w === 0 || h === 0) return;
-      const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(this.clientWidth / w, this.clientHeight / h)));
-      this.view = { zoom, x: (this.clientWidth - w * zoom) / 2, y: (this.clientHeight - h * zoom) / 2 };
+      const a = this.area();
+      const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(a.w / w, a.h / h)));
+      this.view = { zoom, x: a.x + (a.w - w * zoom) / 2, y: a.y + (a.h - h * zoom) / 2, auto: true };
       this.apply();
     }
 
@@ -1703,11 +1726,13 @@
       this.view.x = at.x - ((at.x - this.view.x) * z) / this.view.zoom;
       this.view.y = at.y - ((at.y - this.view.y) * z) / this.view.zoom;
       this.view.zoom = z;
+      this.view.auto = false;
       this.apply();
     }
     zoomBy(factor, at) { this.zoomTo(this.view.zoom * factor, at); }
 
     panBy(dx, dy) {
+      this.view.auto = false;
       this.view.x += dx;
       this.view.y += dy;
       this.apply();
@@ -1730,7 +1755,8 @@
     restore() {
       try {
         const v = JSON.parse(localStorage.getItem(this.key) || "null");
-        if (v && [v.x, v.y, v.zoom].every(Number.isFinite)) {
+        // A placed view is placed again, for the window as it is now.
+        if (v && !v.auto && [v.x, v.y, v.zoom].every(Number.isFinite)) {
           this.view = v;
           return true;
         }
@@ -2141,7 +2167,8 @@
         if (open) {
           const from = tab.getAttribute("from");
           const to = tab.getAttribute("to");
-          this.routing.textContent = [from ? `From ${from}` : "", to ? `To ${to}` : ""].filter(Boolean).join("  ·  ");
+          this.routing.textContent = [from ? `Receives from ${from}` : "", to ? `Sends to ${to}` : ""]
+            .filter(Boolean).join("  ·  ");
           tab.querySelector("es-canvas")?.shown();
         }
       });

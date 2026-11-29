@@ -849,15 +849,21 @@ void evaluator::finishPage() {
         return name;
     };
     std::map<std::string, std::string, std::less<>> addresses;  // node ID to address
-    const std::function<metadata::pageNode(const elementObject&, const std::string&)> tree =
-        [&](const elementObject& e, const std::string& prefix) {
+    // An untitled section in a synth panel (the one synth-panel draws an instance's slots in) prefixes its
+    // controls with the panel's name, as a pedal's label does: /synth-lead/level, not /level-3.
+    const std::function<metadata::pageNode(const elementObject&, const std::string&, const std::string&)>
+        tree = [&](const elementObject& e, const std::string& prefix, const std::string& panel) {
             metadata::pageNode node = e.node;
             const auto& spec = metadata::findPageKind(e.node.kind)->get();
             if (spec.role == pageRole::group) {
                 std::string inner = prefix;
                 if (prefixes(e.node.kind) && !e.node.label.empty())
                     inner = claim(prefix + '/' + slug(e.node.label, e.node.kind));
-                for (const auto& child : e.children) node.children.push_back(tree(*child, inner));
+                else if (e.node.kind == "section" && e.node.label.empty() && !panel.empty())
+                    inner = claim(prefix + '/' + panel);
+                const std::string within =
+                    e.node.kind == "synth" && !e.node.label.empty() ? slug(e.node.label, e.node.kind) : panel;
+                for (const auto& child : e.children) node.children.push_back(tree(*child, inner, within));
                 return node;
             }
             if (spec.role == pageRole::space) return node;
@@ -868,7 +874,7 @@ void evaluator::finishPage() {
             for (const auto& [id, suffix] : e.reports) addresses[id] = node.address + suffix;
             return node;
         };
-    graph_.layout = tree(*page_, "");
+    graph_.layout = tree(*page_, "", "");
     // The page is named for its project, so pages of projects served on one
     // port keep what they save apart (espresso-ui.js).
     graph_.layout->label = options_.project;

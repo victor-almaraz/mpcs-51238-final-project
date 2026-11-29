@@ -65,7 +65,7 @@
 (defclass subtractive (instrument enveloped)
   ((wave       :initarg :wave       :initform :saw  :accessor wave)
    (cutoff     :initarg :cutoff     :initform 400hz :accessor cutoff :control (knob :min 50hz :max 8khz))
-   (env-amount :initarg :env-amount :initform 3khz  :accessor env-amount :control (knob :max 8khz :scale :linear))
+   (env-amount :initarg :env-amount :initform 3khz  :accessor env-amount :control (knob "Env amt" :max 8khz :scale :linear))
    (resonance  :initarg :resonance  :initform 0.3   :accessor resonance :control (knob :max 0.95 :unit :percent))))
 
 (defmethod voice ((s subtractive) notes out)

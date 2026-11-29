@@ -17,6 +17,8 @@
   #keybed { flex: none; display: flex; align-items: stretch; gap: 16px; }
   #keybed es-keys { flex: 1; --es-keys-height: 110px; }
   #keybed es-slider { --es-slider-length: 110px; --es-slider-thickness: 14px; }
+  /* The wheel's value under its slot, clear of the thumb at the bottom of its travel. */
+  #keybed es-slider::part(value) { margin-top: 10px; }
   #panel-box { position: absolute; left: 0; top: 0; width: 1800px; height: 580px; transform-origin: 0 0; }
   svg#panel { display: block; width: 1800px; height: 580px;
               font-family: Futura, "Century Gothic", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
@@ -30,7 +32,7 @@
   .line { stroke: #ece9e2; stroke-width: 1; fill: none; }
   .tick { stroke: #8d887f; stroke-width: 1.2; }
 
-  /* The controls (espresso-ui.js), each centred on its point of the panel,
+  /* The controls (espresso-ui.js), each centered on its point of the panel,
      which prints their legends and scales. */
   #panel-box > :not(svg) { position: absolute; transform: translate(-50%, -50%); }
   es-knob::part(label), es-knob::part(value), es-knob::part(track), es-knob::part(fill),
@@ -87,7 +89,7 @@
     box.style.transform = `scale(${k})`;
     stage.style.width = 1800 * k + "px";
     stage.style.height = 580 * k + "px";
-    keybed.style.width = 1759 * k + "px";  // the panel's frame, which the stage centres
+    keybed.style.width = 1759 * k + "px";  // the panel's frame, which the stage centers
   }
   addEventListener("resize", fit);
   fit();
@@ -132,8 +134,9 @@
   // The panel: five sections and the power column, 1759 wide and 486 high.
   const panel = svg("g", { transform: "translate(20 74)" }, root);
   svg("rect", { x: 0, y: 0, width: 1759, height: 486, rx: 6, fill: "#121212", class: "line" }, panel);
-  for (const x of [240, 631, 1087, 1477, 1694]) svg("line", { x1: x, y1: 0, x2: x, y2: 486, class: "line" }, panel);
-  svg("line", { x1: 1087, y1: 298, x2: 1477, y2: 298, class: "line" }, panel);
+  // Each switch stands inside its section's borders.
+  for (const x of [244, 631, 1052, 1477, 1694]) svg("line", { x1: x, y1: 0, x2: x, y2: 486, class: "line" }, panel);
+  svg("line", { x1: 1052, y1: 298, x2: 1477, y2: 298, class: "line" }, panel);
   const [row1, half1, row2, half2, row3] = [120, 182, 244, 306, 368];
   const legendRow = 56;
   const titleRow = 452;
@@ -261,9 +264,9 @@
   toggle({ x: 52, y: row3, name: "Glide", color: "white", on: true, address: "/glide/on" });
   legend(panel, 164, row3 - 18, ["DECAY"]);
   toggle({ x: 164, y: row3, name: "Decay", color: "white", on: true, address: "/decay/on" });
-  text(panel, 120, titleRow, "CONTROLLERS", "title");
-  legend(panel, 240, half1 - 20, ["OSCILLATOR", "MODULATION"]);
-  toggle({ x: 240, y: half1, name: "Oscillator modulation", color: "orange", on: false, address: "/osc/mod" });
+  text(panel, 125, titleRow, "CONTROLLERS", "title");
+  legend(panel, 205, row1 - 20, ["OSCILLATOR", "MODULATION"]);
+  toggle({ x: 205, y: row1, name: "Oscillator modulation", color: "orange", on: false, address: "/osc/mod" });
 
   // OSCILLATOR BANK
   legend(panel, 339, legendRow, ["RANGE"]);
@@ -288,10 +291,10 @@
   range(3, row3);
   frequency(3, row3, -0.108);
   wave(3, row3, 3);
-  legend(panel, 266, row3 - 40, ["OSC. 3", "CONTROL"]);
-  toggle({ x: 266, y: row3, vertical: true, name: "Oscillator 3 keyboard control", color: "orange", on: true, onLabel: false,
+  legend(panel, 271, row3 - 40, ["OSC. 3", "CONTROL"]);
+  toggle({ x: 271, y: row3, vertical: true, name: "Oscillator 3 keyboard control", color: "orange", on: true, onLabel: false,
            address: "/osc3/control" });
-  text(panel, 435, titleRow, "OSCILLATOR BANK", "title");
+  text(panel, 440, titleRow, "OSCILLATOR BANK", "title");
 
   // MIXER: the oscillators' volumes on the left, the external input and
   // noise on the right, and the five switches between them.
@@ -317,17 +320,17 @@
   toggle({ x: 1010, y: half2, vertical: true, onBottom: true, always: true, name: "Pink noise", color: "blue", on: false,
            onLabel: false, address: "/noise/pink" });
   text(panel, 1010, half2 + 46, "PINK");
-  text(panel, 859, titleRow, "MIXER", "title");
+  text(panel, 841, titleRow, "MIXER", "title");
 
   // MODIFIERS: the filter's switches on the boundary with the mixer, and
   // the filter and its contour above the loudness contour.
   legend(panel, 1087, row1 - 20, ["FILTER", "MODULATION"]);
   toggle({ x: 1087, y: row1, name: "Filter modulation", color: "orange", on: false, address: "/filter/mod" });
   toggle({ x: 1087, y: half1, name: "Keyboard control 1", color: "orange", on: true, onLabel: false, address: "/filter/kb1" });
-  text(panel, 1051, half1 + 4, "1");
+  text(panel, 1062, half1 + 4, "1");
   legend(panel, 1087, row2 - 18, ["KEYBOARD", "CONTROL"]);
   toggle({ x: 1087, y: row2, name: "Keyboard control 2", color: "orange", on: false, address: "/filter/kb2" });
-  text(panel, 1051, row2 + 4, "2");
+  text(panel, 1062, row2 + 4, "2");
   text(panel, 1306, legendRow - 14, "FILTER").setAttribute("style", "font-size: 13px");
   knob({ x: 1194, y: row1, label: ["CUTOFF FREQUENCY"], name: "Cutoff frequency", dial: cutoffDial, min: -5, max: 5, start: 0,
          unit: "cutoff", address: "/filter/cutoff" });
@@ -346,7 +349,7 @@
   contour("/filter", "Filter contour", row2, 0.01, 0.24, 0.3, 52);
   text(panel, 1306, 309, "LOUDNESS CONTOUR").setAttribute("style", "font-size: 11.5px");
   contour("/amp", "Loudness contour", row3, 0.01, 0.18, 0.8, 48);
-  text(panel, 1282, titleRow, "MODIFIERS", "title");
+  text(panel, 1264, titleRow, "MODIFIERS", "title");
 
   // OUTPUT
   volume("/volume", "Volume", 1536, row1, 0.7, ["VOLUME"]);

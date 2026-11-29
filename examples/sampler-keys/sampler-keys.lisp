@@ -33,7 +33,7 @@
     (audio-out :in out :channel 1)
     (smoother :in (mapper out (fn (x) (abs x))) :time 100ms :out level)
     (page
-      (synth-panel "sampler-keys"
+      (synth-panel "Sampler keys"
         (section "Sample" (screen "Recording" :span [13 5]) start :columns 17)
         (section "Envelope" attack release)
         (section "Output" volume

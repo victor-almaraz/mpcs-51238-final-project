@@ -59,12 +59,16 @@
 ;; ':sample-and-hold) at rate, from phase, a turn being 1.
 (defclass lfo-mod (modulator)
   ((rate  :initarg :rate  :initform 1hz   :accessor rate :control (knob :min 0.05hz :max 20hz))
+   (depth :initarg :depth :initform 1     :accessor lfo-depth :control (knob :unit :percent))
    (shape :initarg :shape :initform ':sine :accessor lfo-shape)
    (phase :initarg :phase :initform 0     :accessor lfo-phase)))
 
 (defmethod make-signal ((l lfo-mod))
   (let ((out (pipe :control)))
-    (lfo :shape (lfo-shape l) :rate (rate l) :phase (lfo-phase l) :depth 0.5 :offset 0.5 :out out)
+    ;; Depth scales the swing about the center, 0.5, where a modulation moves nothing.
+    (lfo :shape (lfo-shape l) :rate (rate l) :phase (lfo-phase l)
+         :depth (let ((d (lfo-depth l))) (if (pipe? d) (mapper d (fn (x) (* 0.5 x))) (* 0.5 d)))
+         :offset 0.5 :out out)
     out))
 
 ;; A random source: a new value at rate, drawn from a generator seeded from
@@ -182,7 +186,7 @@
   (if (> lo 0) lo 0.001))
 
 ;; The offset, in the travel, of a modulation [source amount polarity]:
-;; amount times the source's signal, centred on 0 when bipolar.
+;; amount times the source's signal, centered on 0 when bipolar.
 (define (offset-of modulation)
   (let ((u (signal (nth modulation 0)))
         (amount (nth modulation 1))

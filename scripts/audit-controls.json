@@ -8,35 +8,30 @@
     }
   },
   "organ-pad": {
-    "seconds": 18,
-    "with": {
-      "/tape-loop/damping": {
-        "/tape-loop/repeats": 1
-      }
-    }
+    "seconds": 18
   },
   "autoband": {
     "seconds": 10,
     "with": {
-      "/ratio": {
+      "/synth-lead/ratio": {
         "/lead": 0
       },
-      "/index": {
+      "/synth-lead/index": {
         "/lead": 0
       },
-      "/level-3": {
+      "/synth-lead/level": {
         "/lead": 0
       },
-      "/attack-2": {
+      "/synth-lead/attack": {
         "/lead": 0
       },
-      "/decay-2": {
+      "/synth-lead/decay": {
         "/lead": 0
       },
-      "/sustain-2": {
+      "/synth-lead/sustain": {
         "/lead": 0
       },
-      "/release-2": {
+      "/synth-lead/release": {
         "/lead": 0
       },
       "/echo/time": {
@@ -54,10 +49,10 @@
       "/echo/on": {
         "/lead": 0
       },
-      "/snare-level": {
+      "/drum-machine/snare-level": {
         "/drums": 1
       },
-      "/snare-decay": {
+      "/drum-machine/snare-decay": {
         "/drums": 1
       }
     }

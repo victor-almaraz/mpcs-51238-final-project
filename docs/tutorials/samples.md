@@ -83,7 +83,7 @@ This stage adds a stereo cloud of short grains read from the same buffer. You he
 ```
 
 - `lfo` sweeps the control pipe `where` along a triangle from 0.3 s to 2.7 s and back every 20 s. Its `:depth` and `:offset` are plain numbers. Here they are seconds, the unit of a buffer position. A time such as `1.2s` is an error in these parameters.
-- `grains` starts 20 grains a second, each 150 ms long, so about three overlap at a time. Each grain starts at `:position` plus a random offset of up to `:jitter`. It is transposed up or down by up to `:pitch-jitter`, plays backward with probability `:reverse`, and is panned at random within `:spread` of the centre. The random values come from a generator seeded from the project seed and the node ID, so every render is the same.
+- `grains` starts 20 grains a second, each 150 ms long, so about three overlap at a time. Each grain starts at `:position` plus a random offset of up to `:jitter`. It is transposed up or down by up to `:pitch-jitter`, plays backward with probability `:reverse`, and is panned at random within `:spread` of the center. The random values come from a generator seeded from the project seed and the node ID, so every render is the same.
 - `bus` has two channels, for the panned grains. `pan` writes the hits to the same pipe. Writers to an audio pipe sum.
 - `audio-out` plays the channels of its pipe starting at `:channel`: the left channel on 0 and the right channel on 1.
 
@@ -221,7 +221,7 @@ An offline render opens no device, so the ring records silence. Play the piece w
 build/bin/espresso-client --compile grains/main.lisp | build/bin/espresso-server --root grains --play -
 ```
 
-The `granular-delay` effect of std/effects records a ring and reads grains from it in the same way. Its grains play at the centre of the stereo field unless `:spread` pans them. The following call replaces the `buffer-write`, `subtract`, and second `grains` calls:
+The `granular-delay` effect of std/effects records a ring and reads grains from it in the same way. Its grains play at the center of the stereo field unless `:spread` pans them. The following call replaces the `buffer-write`, `subtract`, and second `grains` calls:
 
 ```lisp
 (process (make granular-delay :time 500ms :length 4s :density 30hz :duration 100ms

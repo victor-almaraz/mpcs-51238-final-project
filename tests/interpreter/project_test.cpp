@@ -93,7 +93,7 @@ TEST_CASE("an invalid project file gives its errors and no options") {
     CHECK(r.errors[0].text() == "project.lisp:2:14: :page-port takes a port from 1024 to 65535");
 }
 
-TEST_CASE("the entry file is main.lisp else the edited file else the only file") {
+TEST_CASE("the entry file is main.lisp, else NAME.lisp, else the only top-level file, else the edited file") {
     using sources = std::map<std::filesystem::path, std::string>;
     // The project file is never the entry file.
     CHECK(entryFile(sources{{"project.lisp", ""}, {"a.lisp", ""}}) == "a.lisp");
@@ -104,6 +104,10 @@ TEST_CASE("the entry file is main.lisp else the edited file else the only file")
     CHECK(entryFile(sources{{"b.lisp", ""}}, "notes.txt") == "b.lisp");
     CHECK(entryFile(sources{{"b.lisp", ""}, {"a.lisp", ""}}).empty());
     CHECK(entryFile(sources{}).empty());
+    // NAME.lisp, for a project folder NAME, before the edited file; a file in a folder is a module.
+    CHECK(entryFile(sources{{"phasing.lisp", ""}, {"marimba.lisp", ""}}, "marimba.lisp", "phasing") ==
+          "phasing.lisp");
+    CHECK(entryFile(sources{{"a.lisp", ""}, {"lib/tone.lisp", ""}}, "lib/tone.lisp") == "a.lisp");
 }
 
 TEST_CASE("a project file without arguments keeps the defaults") {

@@ -186,7 +186,7 @@ std::string_view commandLabel(std::string_view command) {
         {"searchPrevious", "Find Previous"},
         {"play", "Play"},
         {"stop", "Stop"},
-        {"evalLastForm", "Evaluate Form"},
+        {"evalLastForm", "Evaluate Last Form"},
         {"toggleFileList", "Show File List"},
         {"toggleConsole", "Show Console"},
         {"mainMenu", "Main Menu"},
@@ -600,7 +600,7 @@ Element app::renderHeaderBar() {
     };
     const int startWidth = cells({play, " ", stopLabel});
 
-    const std::string fadeLabel = compact ? "" : "Fade ";
+    const std::string fadeLabel = compact ? "" : "Crossfade ";
     const std::string fadeValue = " " + workspace::formatMilliseconds(settings_.fade, true) + " ";
     const std::string quantLabel = compact ? "" : "Quantize ";
     const std::string quantValue = " " + titleCase(toString(settings_.quant)) + " ▾ ";
@@ -613,7 +613,7 @@ Element app::renderHeaderBar() {
         clickable(S.field(text(fadeValue)),
                   [this](const Mouse&) {
                       openPrompt(promptKind::fade,
-                                 "Fade (ms): ", workspace::formatMilliseconds(settings_.fade));
+                                 "Crossfade (ms): ", workspace::formatMilliseconds(settings_.fade));
                   },
                   {.kind = look::field,
                    .wheel =
@@ -949,7 +949,7 @@ std::vector<app::preferenceRow> app::preferenceRows() {
                  setTheme(all[wrapIndex(static_cast<std::size_t>(at - all.begin()), dir, all.size())]);
              }},
         {.group = "Keyboard",
-         .title = "Key Bindings",
+         .title = "Key Scheme",
          .value = titleCase(toString(settings_.keys)) + " ▾",
          .change =
              [this, cycle](int dir) {
@@ -958,12 +958,12 @@ std::vector<app::preferenceRow> app::preferenceRows() {
                                      workspace::keyScheme::vim, workspace::keyScheme::nano},
                                     dir));
              }},
-        {.group = "Playback",
-         .title = "Fade",
+        {.group = "Play",
+         .title = "Crossfade",
          .value = "−  " + workspace::formatMilliseconds(settings_.fade, true) + "  +",
          .change = [this](int dir) { setFade(settings_.fade + dir * 0.01); },
          .kind = preferenceRow::control::stepper},
-        {.group = "Playback",
+        {.group = "Play",
          .title = "Quantize",
          .value = titleCase(toString(settings_.quant)) + " ▾",
          .change =
@@ -974,7 +974,7 @@ std::vector<app::preferenceRow> app::preferenceRows() {
                                          dir);
                  persistSettings();
              }},
-        toggleRow("Playback", "Rebuild on Save", settings_.rebuildOnSave),
+        toggleRow("Play", "Update on Save", settings_.rebuildOnSave),
         toggleRow("Layout", "Show File List", settings_.fileList),
         toggleRow("Layout", "Show Console", settings_.console),
     };

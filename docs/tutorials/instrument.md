@@ -33,13 +33,13 @@ Create a folder `pedals` that contains `main.lisp`:
 - `midi-in` writes the notes of every MIDI input into the event pipe `notes`. `:device` selects inputs by a case-insensitive substring of their names. The empty string matches every device ([Inputs and outputs](../guide/io.md#midi)).
 - `(play synth notes out)` builds the voices and plays the notes into the audio pipe `out`. Each voice's amplitude follows its note's velocity.
 
-Play the piece as [Playing](../guide/first-piece.md#play-the-piece) describes, or from the command line:
+Play the piece as [Play the piece](../guide/first-piece.md#play-the-piece) in A first piece describes, or from the command line:
 
 ```bash
 build/bin/espresso-client --compile pedals/main.lisp | build/bin/espresso-server --root pedals --play -
 ```
 
-If you plug in a keyboard while the piece plays, the server opens it immediately. The synthesizer's settings are the constants written in `make`. An offline render of the piece is silent, because its only notes come from the keyboard.
+If you plug in a keyboard while the piece plays, the server opens it within 2 seconds. The synthesizer's settings are the constants written in `make`. An offline render of the piece is silent, because its only notes come from the keyboard.
 
 ## Add a page and pedals
 

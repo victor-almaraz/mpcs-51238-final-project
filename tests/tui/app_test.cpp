@@ -320,7 +320,7 @@ TEST_CASE("a press on an overlay that a key closed does nothing", "[tui][app][hi
     project p;
     app a(p.options());
     a.runCommand("showPreferences");
-    const auto keyBindings = frame(a).find("Key Bindings");
+    const auto keyBindings = frame(a).find("Key Scheme");
     a.handleKey("ESC");
     REQUIRE(a.overlayName().empty());
     click(a, keyBindings);
@@ -352,10 +352,10 @@ TEST_CASE("preferences apply immediately", "[tui][app][hig]") {
     a.runCommand("showPreferences");
     REQUIRE(a.overlayName() == "preferences");
     const frame f(a);
-    CHECK(f.contains("Key Bindings"));
+    CHECK(f.contains("Key Scheme"));
     CHECK(f.contains("50 ms"));
     CHECK_FALSE(f.contains("Apply"));
-    click(a, f.find("Key Bindings"));
+    click(a, f.find("Key Scheme"));
     CHECK(a.keys().scheme() == workspace::keyScheme::cua);
 
     a.handleKey("<down>");   // Fade
@@ -582,7 +582,7 @@ TEST_CASE("dialogs and overlays and menus and the prompt are raised surfaces", "
     a.handleKey("ESC");
 
     a.runCommand("showPreferences");
-    CHECK(onSurface("Playback"));
+    CHECK(onSurface("Update on Save"));
     a.handleKey("ESC");
 
     a.runCommand("showShortcuts");
@@ -1098,7 +1098,7 @@ TEST_CASE("a menu's focus follows the pointer and skips items that cannot be use
     CHECK(f.screen.CellAt(undo.first, undo.second).foreground_color == s.t().surfaceSecondary.color);
     a.handleKey("<up>");  // past Redo and Undo, around to Evaluate Form
     const frame up(a);
-    const auto eval = up.find("Evaluate Form");
+    const auto eval = up.find("Evaluate Last Form");
     CHECK(up.screen.CellAt(eval.first, eval.second).background_color == s.t().accent.color);
 
     const auto selectAll = up.find("Select All");

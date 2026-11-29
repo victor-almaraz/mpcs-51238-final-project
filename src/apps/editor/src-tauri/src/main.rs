@@ -120,7 +120,7 @@ fn bundled_projects(app: &tauri::AppHandle, kind: &str) -> Result<PathBuf, Strin
     Ok(resources.join(kind))
 }
 
-/// The project the editor was started on (`espresso PROJECT`), which it opens in place of the last one.
+/// The project the editor was started on (`espresso PROJECT`), which it opens; without one, it opens no folder.
 #[tauri::command]
 fn launch_project(project: tauri::State<'_, LaunchProject>) -> Option<String> {
     project.0.clone()

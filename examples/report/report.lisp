@@ -1,6 +1,7 @@
 ;; A piece that reports its own loudness to a web endpoint.
 ;;
-;; Three sines, a slightly sharp A major triad, swell and fade under an LFO. The level of their sum,
+;; Three sines, an A major triad whose third and fifth are a few cents
+;; sharp, swell and fade under an LFO. The level of their sum,
 ;; its magnitude averaged over 300 ms, goes to web-out every 4 beats, which
 ;; posts {"loudness": x} to a listener on this machine
 ;; (examples/README.md has one). The engine does not limit how often a

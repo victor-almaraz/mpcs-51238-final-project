@@ -48,7 +48,7 @@ html { background: var(--window); color: var(--text); font: 16px/1.6 var(--ui); 
 body { margin: 0; }
 a { color: var(--accentText); text-decoration: none; }
 a:hover { text-decoration: underline; }
-img { display: block; max-width: 100%; height: auto; }
+img, picture { display: block; max-width: 100%; height: auto; }
 
 /* The top bar, as the editor's. */
 .top {

@@ -27,7 +27,7 @@ The test suite compiles every example and checks that it compiles to the same va
 | `page-keys` | Its page | Eight subtractive voices and a chain of three pedals. The page is drawn from the instrument's and the effects' controls |
 | `phasing` | Its page, a MIDI keyboard with two modulation wheels | Two marimbas play one pattern on clocks that drift apart, over a pad of the held notes |
 | `rack` | Its page, a MIDI keyboard | A fixed modular synthesizer of thirteen modules. Patch it with cables in a web page |
-| `report` | None | Three detuned sines. Every four beats, the piece posts their loudness to a web endpoint |
+| `report` | None | Three sines in an A major triad whose third and fifth are a few cents sharp. Every four beats, the piece posts their loudness to a web endpoint |
 | `sampler-keys` | Its page, any MIDI keyboard | One recording of middle C, played across the keyboard by eight voices |
 | `serial-knob` | Its page, a potentiometer on a USB serial board | A drone whose filter cutoff follows the potentiometer plus the page's Brightness knob |
 | `spectral-audioscape` | None | A short FM piano arpeggio, looped from a buffer through an eight-band spectral delay, a spectral freeze, and a reverb |
@@ -87,7 +87,7 @@ Its page is the synthesizer's panel above a reverb pedal. The panel contains:
 - the volume, with a level meter;
 - a keyboard that plays the voices as a MIDI keyboard does.
 
-The pedal contains the reverb's mix and damping, and a footswitch that bypasses it.
+The pedal contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ## phasing
 
@@ -163,7 +163,7 @@ The pedals are the chain's effects:
 
 - the rotary's Fast switch and mix;
 - the tape loop's mix, its repeats, and its damping. The repeats add to wheel B as the registration adds to wheel A;
-- the reverb's damping and mix.
+- the reverb's size, damping, and mix.
 
 Each pedal's footswitch bypasses it.
 
@@ -331,7 +331,7 @@ Its page is the synthesizer's panel. It contains:
 
 ### edits
 
-Wikipedia, edit by edit. `web-stream` keeps Wikimedia's stream of recent changes open. The stream sends a server-sent event for each edit to a Wikimedia wiki, tens a second. Each edit plucks a note of a pentatonic scale, drawn at random. The edited page's new length sets the velocity on a log scale: soft for a stub, full for a long article. Wikimedia asks clients to identify themselves with a contact in `User-Agent`. Add one to the header before sharing a piece that uses the stream.
+Wikimedia's wikis, edit by edit. `web-stream` keeps Wikimedia's stream of recent changes open. The stream sends a server-sent event for each edit to a Wikimedia wiki, tens a second. Each edit plucks a note of a pentatonic scale, drawn at random. The edited page's new length sets the velocity on a log scale: soft for a stub, full for a long article. Wikimedia asks clients to identify themselves with a contact in `User-Agent`. Add one to the header before sharing a piece that uses the stream.
 
 Its page is the string synthesizer's panel and its reverb pedal. The panel contains:
 
@@ -339,7 +339,7 @@ Its page is the string synthesizer's panel and its reverb pedal. The panel conta
 - the strings' volume, with the velocity the last edit played;
 - a level meter.
 
-The reverb pedal below the panel contains the reverb's damping and mix, and a footswitch that bypasses it.
+The reverb pedal below the panel contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ### firehose
 
@@ -352,11 +352,11 @@ Its page is the FM synthesizer's panel and its reverb pedal. The panel contains:
 - the envelope's attack, decay, sustain, and release;
 - the volume, with a level meter.
 
-The reverb pedal below the panel contains the reverb's damping and mix, and a footswitch that bypasses it.
+The reverb pedal below the panel contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ### report
 
-A piece that reports its loudness. Three detuned sines swell under an LFO. At the start and every 4 beats, `web-out` posts `{"loudness": x}` to `http://localhost:8080/loudness`, where x is the output's magnitude averaged over 300 ms. This listener prints what it receives:
+A piece that reports its loudness. Three sines, an A major triad whose third and fifth are a few cents sharp, swell under an LFO. At the start and every 4 beats, `web-out` posts `{"loudness": x}` to `http://localhost:8080/loudness`, where x is the output's magnitude averaged over 300 ms. This listener prints what it receives:
 
 ```bash
 python3 -c 'import http.server as h

@@ -34,6 +34,11 @@ namespace workspace {
 
 namespace {
 
+// "1 node", "2 nodes": a count and its noun, singular or plural.
+std::string counted(std::size_t n, std::string_view noun) {
+    return std::to_string(n) + ' ' + std::string(noun) + (n == 1 ? "" : "s");
+}
+
 namespace address = protocol::address;
 
 // A connected server that sends nothing for this long is considered gone;
@@ -289,7 +294,7 @@ protocol::requestResult interpreterLink::send(std::string_view addr, std::vector
 // reported with their locations; the running plan is unchanged (§13.3).
 std::optional<metadata::graphSpec> interpreterLink::compileProject(const runRequest& request,
                                                                    runReply& reply) {
-    const auto entry = interpreter::entryFile(request.sources, request.file);
+    const auto entry = interpreter::entryFile(request.sources, request.file, request.project);
     if (entry.empty()) {
         add(reply, consoleKind::error,
             "play: add a main.lisp, or open the file to play; the running plan is unchanged");
@@ -339,9 +344,9 @@ std::optional<metadata::graphSpec> interpreterLink::compileProject(const runRequ
         report(consoleKind::info, "", w.file, w.span, ": warning: " + w.message);
     const metadata::graphSpec& graph = *result.graph;
     add(reply, consoleKind::info,
-        "play: compiled " + entry.generic_string() + ": " + std::to_string(graph.nodes.size()) +
-            " node(s), " + std::to_string(graph.pipes.size()) + " pipe(s)" +
-            (graph.buffers.empty() ? "" : ", " + std::to_string(graph.buffers.size()) + " buffer(s)"));
+        "play: compiled " + entry.generic_string() + ": " + counted(graph.nodes.size(), "node") + ", " +
+            counted(graph.pipes.size(), "pipe") +
+            (graph.buffers.empty() ? "" : ", " + counted(graph.buffers.size(), "buffer")));
     return result.graph;
 }
 
@@ -429,12 +434,11 @@ runReply interpreterLink::process(const runRequest& request) {
         if (errors > 0) {
             // A failed compilation leaves the running plan unchanged (`interpreter.md` §13.3).
             add(reply, consoleKind::error,
-                "play: " + std::to_string(errors) + " file(s) failed to read; the running plan is unchanged");
+                "play: " + counted(errors, "file") + " failed to read; the running plan is unchanged");
             break;
         }
         add(reply, consoleKind::info,
-            "play: read " + std::to_string(request.sources.size()) + " file(s), " + std::to_string(forms) +
-                " form(s)");
+            "play: read " + counted(request.sources.size(), "file") + ", " + counted(forms, "form"));
         // Connect first: the server's sample rate converts smp literals.
         if (const bool connected = ensureConnected(reply); const auto ir = compileProject(request, reply)) {
             if (connected) sendPlan(request, *ir, reply);

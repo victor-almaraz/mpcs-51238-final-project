@@ -25,7 +25,7 @@ The screen holds the project's files, the code, the console, and the server's st
 
 | Part | Contents |
 |---|---|
-| Header bar | ▶ Play and ■ Stop. The current file's name, with `•` while it has unsaved changes, and the project's folder. The Fade and Quantize fields. ≡, the main menu. ×, which quits |
+| Header bar | ▶ Play and ■ Stop. The current file's name, with `•` while it has unsaved changes, and the project's folder. The Crossfade and Quantize fields. ≡, the main menu. ×, which quits |
 | File list | The project's files as a single list of paths. Click a path to open the file. Drag the list's divider to resize it |
 | Tabs | One tab for each buffer. A buffer with unsaved changes shows `•` after its name. × closes a tab, and + opens a file |
 | Code | The buffer, with line numbers and syntax highlighting. The bracket that matches the one at the cursor is bold |
@@ -41,8 +41,8 @@ Every command in the menus can be reached with the mouse. ≡ (or F10) opens the
 
 | Menu | Items |
 |---|---|
-| Main menu | Open File…, Switch Buffer…, Save, Save As…, Close Tab; Find…, Evaluate Form; Show File List, Show Console; Preferences, Keyboard Shortcuts, About espresso |
-| Context menu | Undo, Redo; Cut, Copy, Paste, Select All; Find…, Find Backward…, Find Next, Find Previous; Evaluate Form |
+| Main menu | Open File…, Switch Buffer…, Save, Save As…, Close Tab; Find…, Evaluate Last Form; Show File List, Show Console; Preferences, Keyboard Shortcuts, About espresso |
+| Context menu | Undo, Redo; Cut, Copy, Paste, Select All; Find…, Find Backward…, Find Next, Find Previous; Evaluate Last Form |
 
 F1 lists the keyboard shortcuts of the current scheme. Each menu item shows its key.
 
@@ -72,17 +72,18 @@ Play the project, then change the code and update it while it plays.
 |---|---|
 | Play (▶, F5) | Compiles the project and plays it. If a piece is playing, Play updates it |
 | Stop (■, F6) | Stops the piece. The piece fades out over the crossfade |
-| Evaluate Form (F8) | Checks the syntax of the form that ends at or before the cursor, then compiles and plays the project as Play does |
+| Evaluate Last Form (F8) | Checks the syntax of the form that ends at or before the cursor, then compiles and plays the project as Play does |
 
 Play compiles the project's `.lisp` files. For each open file, it uses the buffer's unsaved text in place of the file on disk. The editor chooses the entry file in this order:
 
 1. `main.lisp`.
-2. The file being edited.
-3. The only `.lisp` file other than `project.lisp`.
+2. `NAME.lisp`, where `NAME` is the name of the project's folder.
+3. The only `.lisp` file at the project's top level other than `project.lisp`.
+4. The file being edited.
 
 A compile that fails leaves the playing piece unchanged. Its errors appear in the console, which opens, and the message line reads `Errors found — see the console`. A console message that has a place in the project, such as an error, a warning, or a `called from` line, is underlined. Click it to open the file at that line and column.
 
-The header's Fade field sets the crossfade of a swap. Click it to enter a duration, such as `50ms`. A plain number is in milliseconds. The wheel changes the value in steps of 10 ms. The Quantize field delays a swap to the next beat or bar of the server's beat clock. Its values are None, Beat, and Bar. When Rebuild on Save is on, each save plays the project.
+The header's Crossfade field sets the crossfade of a swap. Click it to enter a duration, such as `50ms`. A plain number is in milliseconds. The wheel changes the value in steps of 10 ms. The Quantize field delays a swap to the next beat or bar of the server's beat clock. Its values are None, Beat, and Bar. When Update on Save is on, each save plays the project.
 
 At startup, the client sends `/hello` to the server. While the server does not answer, the client tries again every second in the background. The console reports the first failure and the eventual connection, but not the attempts in between. If the server sends nothing for 1.5 seconds, the client reports it as lost and retries in the same way.
 
@@ -127,7 +128,7 @@ Use the keys of an editor you already know. Set the key scheme in Preferences or
 | F1 | Keyboard Shortcuts |
 | F5, F6 | Play, Stop |
 | F7, F9 | Show File List, Show Console |
-| F8 | Evaluate Form |
+| F8 | Evaluate Last Form |
 | F10, Shift+F10 | Main menu, context menu |
 | F12 | Save As… |
 | Alt+Right, Alt+Left | Next tab, previous tab |
@@ -148,7 +149,7 @@ Use the keys of an editor you already know. Set the key scheme in Preferences or
 | Find…, Find Backward… | C-s, C-r | Ctrl+F, Ctrl+R | `/`, `?` | Ctrl+W, Ctrl+Q |
 | Find Next, Previous | | F3, Shift+F3 | `n`, `N` | Alt+W, Alt+Q |
 | Play, Stop | C-c C-c, C-c C-s | F5, F6 | `:play`, `:stop` | F5, F6 |
-| Evaluate Form | C-x C-e | Ctrl+E | `:eval`, Ctrl+X Ctrl+E | Alt+R |
+| Evaluate Last Form | C-x C-e | Ctrl+E | `:eval`, Ctrl+X Ctrl+E | Alt+R |
 | Show File List, Console | C-c f, C-c o | F7, F9 | `:filelist`, `:console` | F7, F9 |
 | Preferences | C-c , | | `:set` | |
 | Cancel | C-g | Esc | Esc | Ctrl+C |
@@ -166,10 +167,10 @@ Preferences change the theme, the keys, the playback settings, and the layout fr
 | Group | Setting | Settings key |
 |---|---|---|
 | Appearance | Theme | `:theme` |
-| Keyboard | Key Bindings | `:keys` |
-| Playback | Fade: the crossfade, in steps of 10 ms | `:fade` |
-| Playback | Quantize | `:quant` |
-| Playback | Rebuild on Save | `:rebuild-on-save` |
+| Keyboard | Key Scheme | `:keys` |
+| Play | Crossfade, in steps of 10 ms | `:fade` |
+| Play | Quantize | `:quant` |
+| Play | Update on Save | `:rebuild-on-save` |
 | Layout | Show File List | `:file-list` |
 | Layout | Show Console | `:console` |
 

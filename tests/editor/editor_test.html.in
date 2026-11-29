@@ -46,7 +46,7 @@
   window.requests = [];
   // The server the fake link reaches: up or not, and its status.
   window.serverUp = true;
-  window.serverStatus = { connected: true, server: "espresso-server 0.2.0", bpm: 120, beat: 34.5, beatsPerBar: 4,
+  window.serverStatus = { connected: true, server: "espresso-server 0.3.0", bpm: 120, beat: 34.5, beatsPerBar: 4,
     missed: 0, xruns: 0, drops: 0, overflows: 0, load: 0.3, threads: 2, threadLoads: [0.3, 0.45], plan: 2 };
   window.destroyed = false;
   window.closes = 0;   // the window's close(), as Quit asks for it
@@ -1898,7 +1898,7 @@
   // The editor's server (editor-refactor.md §4h.2): started before the client, with the project's root;
   // its lines in the console; its end in the banner, and Retry starts it again; another server is used as it is.
   async function ownServer() {
-    emitEvent("server-line", { error: false, text: "espresso-server 0.2.0 listening on 127.0.0.1:57290 (48000 Hz)" });
+    emitEvent("server-line", { error: false, text: "espresso-server 0.3.0 listening on 127.0.0.1:57290 (48000 Hz)" });
     check(text(".log").includes("listening on 127.0.0.1:57290"), "the server's lines go to the console");
 
     // It ends: the banner says why; Retry starts it again and reaches it.
@@ -2313,13 +2313,15 @@
     row("loops.lisp").click();
     await until(() => tab("loops.lisp")?.classList.contains("current"), "loops.lisp");
     const doc = () => app.view.state.doc;
+    // The site's pictures ("hero", "complete"): the editor as a piece plays, with nothing staged in it.
+    const staged = state !== "hero" && state !== "complete";
     const line = doc().line(Math.min(84, doc().lines));
-    app.view.dispatch({ changes: { from: line.from, insert: " " } });
+    if (staged) app.view.dispatch({ changes: { from: line.from, insert: " " } });
     app.view.dispatch({ selection: { anchor: doc().line(84).to }, scrollIntoView: true });
-    app.addLog({ kind: "info", text: "server: connected to espresso-server 0.2.0 at 127.0.0.1:57290 (48000 Hz, 256-sample blocks)" });
+    app.addLog({ kind: "info", text: "server: connected to espresso-server 0.3.0 at 127.0.0.1:57290 (48000 Hz, 256-sample blocks)" });
     app.addLog({ kind: "info", text: "compiled main.lisp: 214 nodes, 96 pipes" });
     const location = { path: "loops.lisp", line: 82, column: 44 };
-    app.addLog({ kind: "error", text: "loops.lisp:82:44: mapper expects a pipe, got the number 50", location });
+    if (staged) app.addLog({ kind: "error", text: "loops.lisp:82:44: mapper expects a pipe, got the number 50", location });
     if (state === "eval") {
       const { formAt } = await import("@EDITOR_WEB@/lisp.js");
       const { markEvaluated } = await import("@EDITOR_WEB@/codeEditor.js");

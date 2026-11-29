@@ -160,7 +160,7 @@ This stage adds a plucked note for each edit to any Wikimedia wiki. An edit to a
 A stream delivers data as it happens, instead of on a schedule. `web-stream` keeps a server-sent event stream open and reads each message as a JSON document. Wikimedia's recent changes stream sends a message for each edit to any Wikimedia wiki. Add a plucked note for each edit:
 
 ```lisp
-;; The weather in Chicago as a tone and a wind, and Wikipedia's edits as
+;; The weather in Chicago as a tone and a wind, and Wikimedia's edits as
 ;; plucked notes over them.
 
 (module main)

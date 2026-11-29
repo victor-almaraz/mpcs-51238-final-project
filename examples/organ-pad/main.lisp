@@ -19,7 +19,7 @@
 ;; the attack, the release, and the volume; the output's level; and a
 ;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its Fast switch and mix, the tape loop its
 ;; repeats, which add to wheel B as the registration adds to wheel A, its
-;; damping, and its mix, and the reverb its damping and mix; each pedal's
+;; damping, and its mix, and the reverb its size, damping, and mix; each pedal's
 ;; footswitch bypasses it. The pedals are the chain's, drawn from the
 ;; effects' :control slots. ui/script.js names the registration's and the
 ;; repeats' units, and ui/style.css colors the drawbars. Without the page,

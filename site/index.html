@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>espresso: build the instrument, write how it plays</title>
+<title>espresso: a music workstation you program in Lisp</title>
 <meta name="description" content="espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains, then write how they play.">
 <link rel="icon" href="images/favicon.png">
 <link rel="stylesheet" href="site.css">
@@ -21,16 +21,20 @@
 
 <main>
   <div class="hero">
-    <h1>Build the instrument.<br><em>Write how it plays.</em></h1>
-    <p>espresso is a Linux-first music workstation you program in Lisp. Build synthesizers and effect chains from oscillators, filters, and delays. Play them from a MIDI keyboard, sound files, live web data, chance, or a sequencer. Change the code while it plays, and hear the change without stopping the sound.</p>
+    <h1>A music workstation<br><em>you program in Lisp</em></h1>
+    <p>espresso runs on Linux first, and on macOS. Build synthesizers and effect chains from oscillators, filters, and delays. Play them from a MIDI keyboard, sound files, live web data, chance, or a sequencer. Change the code while it plays, and hear the change without stopping the sound.</p>
     <div class="actions">
       <a class="button primary" href="docs/guide/first-piece.html">Write your first piece</a>
       <a class="button" href="docs/index.html">Read the manual</a>
       <a class="button" href="https://github.com/victor-almaraz/mpcs-51238-final-project">Get the source</a>
     </div>
     <figure class="shot">
-      <img src="images/editor.png" width="1920" height="1200" alt="The espresso editor: a project's files, a Lisp file with an error underlined at its place, the console, and a status bar with the server's load, tempo, and beat.">
-      <figcaption>A mistake is underlined where it happens. The piece already playing keeps playing.</figcaption>
+      <picture>
+        <!-- A narrow window shows the window's top left, at a size its code can be read at. -->
+        <source media="(max-width: 560px)" srcset="images/editor-narrow.png" width="720" height="540">
+        <img src="images/editor.png" width="1920" height="1200" alt="The espresso editor while a piece plays, with the Update and Stop buttons, a project's files, and a Lisp file.">
+      </picture>
+      <figcaption>The editor while a piece plays. Update swaps in a change without stopping the sound.</figcaption>
     </figure>
   </div>
 
@@ -38,7 +42,7 @@
     <h2>Build instruments and effects</h2>
     <p>An instrument or an effect is a class that connects primitives. Give a slot a control, and it appears on the piece's page as a knob, a slider, or a toggle. Instruments draw as synthesizer panels, and effect chains as pedalboards.</p>
     <ul class="specs">
-      <li><strong>Primitives</strong> 79, from oscillators, filters, and envelopes to sample buffers and FFT processors</li>
+      <li><strong>Primitives</strong> 80, from oscillators, filters, and envelopes to sample buffers and FFT processors</li>
       <li><strong>Instruments</strong> Subtractive, FM, plucked string, sampler, and drum kit</li>
       <li><strong>Effects</strong> Echo, chorus, reverb, overdrive, granular delay, spectral delay, and freeze</li>
       <li><strong>Modulators</strong> LFO, random, envelope, envelope follower, and step</li>
@@ -115,14 +119,14 @@
         </ul>
       </div>
       <figure class="shot">
-        <img src="images/completion.png" width="1120" height="700" loading="lazy" alt="Completion in the espresso editor, listing the parameters and ports of a primitive after a colon.">
+        <img src="images/completion.png" width="1120" height="700" loading="lazy" alt="Completion in the espresso editor after a colon: sine-osc's frequency, with its default and unit, and its output.">
         <figcaption>Type <code>:</code> in a call to list its parameters and ports.</figcaption>
       </figure>
     </div>
   </section>
 
   <section>
-    <h2>Built for real time</h2>
+    <h2>Engine</h2>
     <div class="cards">
       <div class="card">
         <h3>Native engine</h3>
@@ -145,7 +149,7 @@
       <a href="docs/guide/installing.html"><strong>Install</strong><span>Build from source on Linux or macOS</span></a>
       <a href="docs/guide/first-piece.html"><strong>Your first piece</strong><span>Play a tone, add a knob, change it while it plays</span></a>
       <a href="docs/tutorials/instrument.html"><strong>Tutorials</strong><span>Pedals, web data, samples, and clip loops</span></a>
-      <a href="docs/language.html"><strong>Language reference</strong><span>Forms and controls, and the primitive reference</span></a>
+      <a href="docs/language.html"><strong>Language reference</strong><span>Forms, pipes, units, and page controls, with a link to the primitive reference</span></a>
     </div>
   </section>
 </main>

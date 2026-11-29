@@ -51,7 +51,7 @@ The entry file is the file that Play plays. The editor chooses it in this order:
 2. `NAME.lisp`, where `NAME` is the name of the project's folder.
 3. The only `.lisp` file at the project's top level other than `project.lisp`.
 
-When the project has no entry file, Play plays the file being edited.
+When none of these applies, Play plays the file being edited. The terminal editor chooses by the same rule.
 
 ## Work with files
 
@@ -245,7 +245,7 @@ The editor's executable also runs the server, a piece, or the terminal editor wi
 
 | Command | Runs |
 |---|---|
-| `espresso-editor` | The editor, on the project that was open last |
+| `espresso-editor` | The editor, with no folder open |
 | `espresso-editor PROJECT` | The editor, on the folder `PROJECT` |
 | `espresso-editor --headless [server options]` | The server alone, with `espresso-server`'s options ([Playing](playing.md#the-server)) |
 | `espresso-editor --headless --play PIECE [options]` | A piece live, without the editor, until Ctrl+C |

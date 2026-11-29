@@ -483,6 +483,7 @@ private:
             if (p.problem()) return *p.problem();
             if (!root_) return noProject();
             request.sources = projectSources(*root_, std::move(overlay));
+            request.project = root_->filename().string();
         }
         if (p.problem()) return *p.problem();
         {
@@ -503,7 +504,7 @@ private:
         if (p.problem()) return *p.problem();
         if (!root_) return noProject();
         const auto sources = projectSources(*root_, std::move(overlay));
-        const auto entry = interpreter::entryFile(sources, file);
+        const auto entry = interpreter::entryFile(sources, file, root_->filename().string());
         if (entry.empty())
             return failure{.code = errorCode::noPage, .message = "the project has no file to play"};
         const auto project = sources.find(interpreter::projectFile);

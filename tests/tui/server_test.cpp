@@ -101,7 +101,7 @@ TEST_CASE("play submits IR and reports the swap (protocol.md 4 and 6)", "[tui][s
     CHECK(support::waitUntil([&] { return statusShows(a, "Plan 1 · Load 62% · Threads 4"); }));
     CHECK_FALSE(stopDimmed(a));
     CHECK(consoleHas(a, "server: plan 1 accepted"));
-    CHECK(consoleHas(a, "play: compiled main.lisp: 0 node(s), 0 pipe(s)"));
+    CHECK(consoleHas(a, "play: compiled main.lisp: 0 nodes, 0 pipes"));
     CHECK(ir::read(server.ir(1)).ok());
     CHECK(a.status().activePlan == 1);
 
@@ -295,7 +295,7 @@ TEST_CASE("play compiles imports from the project and locates their errors", "[t
     options.link.server.timeoutMs = 10;
     app a(options);
     a.runCommand("play");
-    REQUIRE(waitFor(a, "play: compiled main.lisp: 1 node(s), 1 pipe(s)"));
+    REQUIRE(waitFor(a, "play: compiled main.lisp: 1 node, 1 pipe"));
     p.write("voices.lisp", "(define (tone out)\n  (sine-osc :freq 1s :out out))\n");
     a.runCommand("play");
     REQUIRE(waitFor(a, "voices.lisp:2:19: parameter :freq expects a frequency"));

@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -18,11 +19,13 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <espresso/metadata/graph.h>
 #include <espresso/protocol/client.h>
 #include <espresso/protocol/jthread.h>
+#include <espresso/protocol/osc.h>
 #include <espresso/workspace/consoleLog.h>
 #include <espresso/workspace/settings.h>
 
@@ -116,6 +119,9 @@ struct runRequest {
     std::string form;
     /// For evalForm: the form's file. For play: the file being edited.
     std::filesystem::path file;
+    /// For play and evalForm: the name of the project's folder, whose
+    /// NAME.lisp is an entry file (interpreter::entryFile).
+    std::string project;
     /// For evalForm: the line the form starts on, from 1.
     std::size_t line = 1;
     /// For evalForm: the column the form starts at, from 1.

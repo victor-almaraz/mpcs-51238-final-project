@@ -17,12 +17,12 @@ The window holds the files, the code, the console, and the server's state.
 | Top bar | Play and its ▾ Play Options menu. Play reads Update while a piece plays. Stop. Page, while the piece serves a page. The command center: the project's name; opens Go to File. Side Bar and Panel buttons |
 | Banner | Under the top bar, only while the server or the client has stopped. The reason, and Retry or Restart |
 | Side bar | The project's files as one list. Folders dimmed, current file highlighted, entry file tagged `entry` |
-| Tabs | One tab per document, plus the page's tab. A dot replaces the close button while a file has unsaved changes. A middle click closes a tab |
+| Tab bar | One tab per document, plus the page's tab. A dot replaces the close button while a file has unsaved changes. A middle click closes a tab |
 | Code | The file, with line numbers, a margin for marks and problems, and fold chevrons |
 | Panel | Console, Problems (with a count), and Search. Drag its top edge to resize it. Maximize Panel fills the window with it |
 | Status bar | The server, tempo and beat, plan, problems, cursor line and column, and key scheme |
 
-In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the panel. The top bar's buttons and the View menu do the same. In a window 1000 pixels wide or less, the side bar opens over the code and closes when a file opens. At 640 pixels or less, the editor hides the command center, the button labels, and some status items. The window keeps its layout between sessions.
+In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the panel. The top bar's buttons do the same. View → Appearance shows or hides each part: Top Bar, Side Bar, Tab Bar, Panel, and Status Bar, and holds Fullscreen. With the top bar hidden, Play, Stop, and Go to File stay in the menus and on their keys. With the tab bar hidden, Go → Go to File, Next Editor, and Previous Editor switch between the files and the page. In a window 1000 pixels wide or less, the side bar opens over the code and closes when a file opens. At 640 pixels or less, the editor hides the command center, the button labels, and some status items. The window keeps its layout between sessions.
 
 The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux it is a bar inside the window. On macOS it is the system's menu bar, which adds the espresso and Window menus. A menu item shows its key in the current scheme when that key is a single chord.
 
@@ -100,7 +100,7 @@ See and use the piece's page in a tab beside the code, or in its own window. Whe
 
 The first time a plan with a page plays, the page opens in a tab named `Page · NAME`. If you close that tab, Play opens it again in front of the code, and Update opens it behind the code. The Page button in the top bar and View → Show Page bring the tab to the front.
 
-The page's tab has a Reload button, the page's address, Open in Window, and Open in Browser. Drag the tab out of the tab strip to open the page in a separate window, for example on a second screen. A page that opens, reloads, or moves to a window shows the values the piece's controls were last given, and every page open at once shows the changes made on the others. That window closes when the editor closes. Save Page as ui/index.html, in Show All Commands, writes the drawn page into the project as the project's own page. If the project already has one, the command asks first.
+The page's tab has a Reload button, the page's address, Open in Window, and Open in Browser. Drag the tab out of the tab bar to open the page in a separate window, for example on a second screen. A page that opens, reloads, or moves to a window shows the values the piece's controls were last given, and every page open at once shows the changes made on the others. That window closes when the editor closes. Save Page as ui/index.html, in Show All Commands, writes the drawn page into the project as the project's own page. If the project already has one, the command asks first.
 
 ## The status bar
 

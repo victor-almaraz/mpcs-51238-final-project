@@ -81,7 +81,7 @@ class App {
   /** The errors with a place since the last Play: {path, line, column, message}. */
   problems = [];
   #problemsVersion = 0;
-  layout = { side: true, panel: true };
+  layout = { side: true, panel: true, top: true, tabs: true, status: true };
   run = { fade: 0.05, quantize: "none", updateOnSave: false };
   preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1 };
   fullscreen = false;
@@ -170,7 +170,7 @@ class App {
     this.pageButton = h("button", { class: "btn flat", hidden: true, "aria-label": "Show Page",
       onclick: () => (this.page.windowUrl ? this.openPageWindow() : this.showPage()) },
       icon("globe"), h("span", { class: "label" }, "Page"));
-    const top = h("header", { class: "top" },
+    const top = this.top = h("header", { class: "top" },
       h("div", { class: "start" },
         h("div", { class: "split", role: "group", "aria-label": "Play" }, this.playButton, this.optionsButton),
         this.stopButton, this.pageButton),
@@ -2141,8 +2141,9 @@ class App {
     if (!this.sideShown) this.toggle("side");
   }
 
+  /** Shows or hides a part of the window: "side", "panel", "top", "tabs", or "status". */
   toggle(region) {
-    const part = region === "side" ? this.side : this.panel;
+    const part = { side: this.side, panel: this.panel, top: this.top, tabs: this.tabs, status: this.statusBar }[region];
     const overlay = region === "side" && this.narrow.matches;
     this.#focusOutOf(part, () => {
       if (overlay) {
@@ -2307,6 +2308,9 @@ class App {
     evalLastForm: () => this.evaluate("last"),
     toggleFileList: () => this.toggle("side"),
     toggleConsole: () => this.toggle("panel"),
+    toggleTopBar: () => this.toggle("top"),
+    toggleTabBar: () => this.toggle("tabs"),
+    toggleStatusBar: () => this.toggle("status"),
     clearConsole: () => this.clearLog(),
     showProblems: () => this.showPanelView("problems"),
     nextProblem: (doc) => doc && nextDiagnostic(this.view),
@@ -2426,7 +2430,8 @@ class App {
 
   /** The menu bar for the window's state (menubar.js, menuModel). */
   menuModel(mac = isMac) {
-    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel,
+    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel, toggleTopBar: this.layout.top,
+      toggleTabBar: this.layout.tabs, toggleStatusBar: this.layout.status,
       toggleUpdateOnSave: this.run.updateOnSave, toggleWordWrap: this.preferences.wrap,
       toggleFullscreen: this.fullscreen };
     // Linux: GTK takes a menu's key before the webview sees it. Cut, Copy, and Paste keep the webview's; so does a key
@@ -2609,11 +2614,11 @@ class App {
     const parts = [
       this.sideShown && !this.side.hidden
         ? this.#treeRow() : null,
-      this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab"),
+      this.layout.tabs ? this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab") : null,
       this.page.current ? this.pageFrame : this.workspace.current?.reference ? this.workspace.current.referenceView.scroller
         : this.workspace.current ? this.view.contentDOM : this.empty.querySelector("button"),
       this.layout.panel ? this.panelTabs.find((t) => t.tabIndex === 0) : null,
-      this.statusBar.querySelector("button"),
+      this.layout.status ? this.statusBar.querySelector("button") : null,
     ].filter(Boolean);
     if (parts.length === 0) return;
     const here = parts.findIndex((p) => p === document.activeElement || p.closest?.(".tree, .tabs, .editor, .panel, .status")
@@ -2903,6 +2908,12 @@ class App {
     this.content.classList.toggle("no-panel", !this.layout.panel);
     this.content.classList.toggle("max-panel", this.layout.panel && this.maximized);
     this.panel.hidden = !this.layout.panel;
+    this.top.hidden = !this.layout.top;
+    this.tabs.hidden = !this.layout.tabs;
+    this.statusBar.hidden = !this.layout.status;
+    this.window.classList.toggle("no-top", !this.layout.top);
+    this.window.classList.toggle("no-status", !this.layout.status);
+    this.content.classList.toggle("no-tabs", !this.layout.tabs);
     this.sideToggle.setAttribute("aria-pressed", String(this.sideShown));
     this.panelToggle.setAttribute("aria-pressed", String(this.layout.panel));
     this.sideToggle.title = this.#titled("Side Bar", "toggleFileList");

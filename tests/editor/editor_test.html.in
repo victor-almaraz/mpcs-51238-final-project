@@ -439,6 +439,29 @@
     chord("Mod-F9");
     check(!document.querySelector(".side").hidden && !document.querySelector(".panel").hidden, "both come back");
 
+    // View → Appearance hides and shows the top bar, the tab bar, and the status bar too, each remembered; a hidden
+    // part gives its row to the code.
+    const code = () => document.querySelector(".editor").getBoundingClientRect();
+    for (const [command, selector, key] of [["toggleTopBar", ".top", "top"], ["toggleTabBar", ".tabs", "tabs"],
+      ["toggleStatusBar", ".status", "status"]]) {
+      const before = code();
+      app.runCommand(command);
+      const after = code();
+      check(document.querySelector(selector).hidden, `${command} hides ${selector}`);
+      check(JSON.parse(localStorage.getItem("espresso.layout"))[key] === false, `${command}: the layout is remembered`);
+      check(after.height > before.height + 20, `${command}: the code takes the row (${before.height} → ${after.height})`);
+      check(app.menuModel(false).find((m) => m.label.replace("&", "") === "View").items[0].items
+        .find((i) => i.name === command).checked === false, `${command}: its check follows`);
+      app.runCommand(command);
+      check(!document.querySelector(selector).hidden && code().height === before.height, `${command} shows it again`);
+    }
+    // With the top bar hidden, the menus and keys still play, and a picker opens at the window's top.
+    app.runCommand("toggleTopBar");
+    app.openPicker("");
+    check(document.querySelector(".picker").getBoundingClientRect().top < 20, "the picker moves up with the top bar");
+    key("Escape");
+    app.runCommand("toggleTopBar");
+
     await running();
     await pages();
     await folding();
@@ -2277,6 +2300,7 @@
     if (state === "preferences") app.runCommand("preferences");
     if (state === "alert") app.ask({ heading: "Save Changes?", body: "Unsaved changes to “loops.lisp” will be lost." });
     if (state === "sideopen") app.runCommand("toggleFileList");
+    if (state === "bare") for (const c of ["toggleTopBar", "toggleTabBar", "toggleStatusBar"]) app.runCommand(c);
     if (state === "newproject") {
       app.runCommand("newProject");
       await until(() => document.querySelector(".project"), "New Project's dialog");

@@ -65,8 +65,8 @@
     if (state === "sideopen") {
       const side = doc.querySelector(".side").getBoundingClientRect();
       check(side.width > 0 && side.right <= width + 0.5, `sideopen: the side bar lies over the code (${side.left}–${side.right})`);
-      check(frame.contentWindow.espressoEditor.menuModel(false).some((m) => m.items.some((i) => i.name === "toggleFileList"
-        && i.checked === true)), "sideopen: Side Bar is checked while it shows");
+      check(frame.contentWindow.espressoEditor.menuModel(false).some((m) => m.items.flatMap((i) => i.items ?? [i])
+        .some((i) => i.name === "toggleFileList" && i.checked === true)), "sideopen: Side Bar is checked while it shows");
     }
   }
   // Dialogs in a phone's smallest window (the HIG: 360 × 294): inside it, their foot within reach.

@@ -75,6 +75,9 @@ export const commandTable = [
 
   { name: "toggleFileList", label: "Toggle Side Bar", menu: "View", menuLabel: "Side Bar" },
   { name: "toggleConsole", label: "Toggle Panel", menu: "View", menuLabel: "Panel" },
+  { name: "toggleTopBar", label: "Toggle Top Bar", menu: "View", menuLabel: "Top Bar" },
+  { name: "toggleTabBar", label: "Toggle Tab Bar", menu: "View", menuLabel: "Tab Bar" },
+  { name: "toggleStatusBar", label: "Toggle Status Bar", menu: "View", menuLabel: "Status Bar" },
   { name: "showConsole", label: "Show Console", menu: "View" },
   { name: "showProblems", label: "Show Problems", menu: "View" },
   { name: "showSearch", label: "Show Search", menu: "View" },

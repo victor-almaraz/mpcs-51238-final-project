@@ -1,4 +1,4 @@
-// The M5 examples play as described (samples.md §16): each IR file runs on
+// The M5 examples play as described (samples.md §16): each piece runs on
 // an engine whose sample loader reads the example's own samples/ folder.
 
 #include <catch2/catch_approx.hpp>
@@ -25,7 +25,7 @@ namespace {
 constexpr int rate = 48000;
 constexpr std::size_t second = rate;
 
-// Plays examples/NAME/NAME.ir.json with its samples.
+// Plays examples/NAME/NAME.lisp with its samples.
 using piece = support::examplePiece;
 
 // The fraction of the energy of @p n samples from @p from that lies above
@@ -58,7 +58,10 @@ TEST_CASE("spectral-audioscape renders the same for one seed and keeps sounding 
     CHECK(support::bitDifference(again.out(0), first.out(0)) == "");
     CHECK(first.out(0) == first.out(1));  // panned to the centre
     CHECK(std::ranges::all_of(first.out(0), [](float v) { return std::isfinite(v); }));
-    for (std::size_t s = 1; s < 12; s += 2) {
+    // The piece plays only its spectral delay, whose bands' delays run from
+    // 1.87 s to 4.75 s: the first echo arrives at 1.87 s and the level
+    // builds through the next second, so it is checked from 3 s on.
+    for (std::size_t s = 3; s < 12; s += 2) {
         INFO(s << " s");
         CHECK(rms(first.out(0), s * second, (s + 1) * second) > 0.005);
     }
@@ -91,6 +94,28 @@ TEST_CASE("freeze-pedal keeps playing what it heard while the pedal is down") {
     CHECK(heard(true) > 0.02);
 }
 
+TEST_CASE("freeze-pedal's footswitch, on its page, freezes it as the sustain pedal does (io.md 12.3)") {
+    const auto heard = [](bool stomp) {
+        piece p("freeze-pedal");
+        const auto in = support::sine(440.0, 0.5, 0.3);
+        p.run(2 * second / 5, in);
+        if (stomp) p.page({.address = "/freeze/hold", .args = {1.0f}});
+        p.run(2 * second - (2 * second / 5), in);
+        return rms(p.out(0), 3 * second / 2, 2 * second);
+    };
+    CHECK(heard(false) < 1e-3);
+    CHECK(heard(true) > 0.02);
+}
+
+TEST_CASE("wavetable's Pitch knob, on its page, moves its chord an octave (io.md 12.3)") {
+    piece p("wavetable");
+    p.run(second);
+    const double before = pitch(p.out(0), second / 2, second);
+    p.page({.address = "/oscillators/pitch", .args = {220.0f}});  // from 110 Hz
+    p.run(second);
+    CHECK(pitch(p.out(0), 3 * second / 2, 2 * second) == Approx(2 * before).epsilon(0.05));
+}
+
 TEST_CASE("grain-cloud sounds across the stereo field") {
     piece p("grain-cloud");
     p.run(4 * second);
@@ -109,4 +134,30 @@ TEST_CASE("wavetable moves from the sine table to the square and back") {
     CHECK(rms(p.out(0), second / 10, second / 2) > 0.02);
     CHECK(energyAbove(p.out(0), second / 10, 4096, 1000.0) < 0.01);
     CHECK(energyAbove(p.out(0), 5 * second - 2048, 4096, 1000.0) > 0.03);
+}
+
+TEST_CASE(
+    "autoband plays its starter clips, and a clip chosen starts on the next four-bar line (canvas.md 8)") {
+    // At 112 BPM, four bars of four are 60 / 112 × 16 = 8.57 s.
+    constexpr std::size_t line = second * 60 * 16 / 112;
+    piece first("autoband");
+    piece chosen("autoband");
+    first.run(second);
+    chosen.run(second);
+    // The lead's first clip, chosen a second in.
+    chosen.page({.address = "/lead", .args = {0.0f}});
+    // To half a second past the line, all the checks below read.
+    first.run(line - second / 2);
+    chosen.run(line - second / 2);
+    CHECK(std::ranges::all_of(first.out(0), [](float v) { return std::isfinite(v); }));
+    for (std::size_t s = 0; s < 8; s += 2) {
+        INFO(s << " s");
+        CHECK(rms(first.out(0), s * second, (s + 1) * second) > 0.02);
+    }
+    // The bass, the pad, and the drums play the same until the line; the
+    // lead joins there.
+    CHECK(support::bitDifference(
+              std::vector<float>(chosen.out(0).begin(), chosen.out(0).begin() + line - 512),
+              std::vector<float>(first.out(0).begin(), first.out(0).begin() + line - 512)) == "");
+    CHECK(rms(chosen.out(0), line, line + second / 2) != rms(first.out(0), line, line + second / 2));
 }

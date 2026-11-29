@@ -22,8 +22,9 @@ namespace server {
 void oscBridge::receivePages(primitives::ioHub& io, double now, std::optional<std::uint16_t> pagePort) {
     if (!pages_) return;
     auto& pages = pages_->get();
-    // The listener follows the active plan (io.md §12.2).
-    pages.listen(pagePort);
+    // The listener follows the active plan (io.md §12.2), on the port
+    // --page-port names when there is one.
+    pages.listen(pagePort && listenPort_ ? listenPort_ : pagePort);
     for (const auto& bytes : pages.takeMessages()) {
         const auto p = primitives::oscPacket::of(bytes, now);
         if (!pagePort || !p || io.deliverOsc(*pagePort, *p) == 0) io.countDrop();

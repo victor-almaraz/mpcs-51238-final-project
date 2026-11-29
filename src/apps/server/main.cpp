@@ -4,16 +4,14 @@
 // engine's ports. The audio device thread runs the engine. The options
 // and their usage are in options.cpp.
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <functional>
-#include <iomanip>
 #include <iostream>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -25,10 +23,7 @@
 
 #include <espresso/metadata/version.h>
 #include <espresso/primitives/engine.h>
-#include <espresso/primitives/frame.h>
 #include <espresso/primitives/io.h>
-#include <espresso/primitives/plan.h>
-#include <espresso/protocol/jthread.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
 #include <espresso/protocol/serverSession.h>
@@ -36,25 +31,30 @@
 
 #include "../arguments.h"
 #include "../signals.h"
+#include "clips.h"
 #include "cores.h"
 #include "curlTransport.h"
 #include "devices.h"
 #include "engineHost.h"
-#include "images.h"
 #include "offline.h"
 #include "options.h"
 #include "oscBridge.h"
 #include "pageBridge.h"
 #include "pageHelper.h"
 #include "pagePairing.h"
+#include "renderEvents.h"
 #include "samples.h"
 #include "serialBridge.h"
-#include "splash.h"
-#include "window.h"
 
 namespace {
 
 using clock_type = std::chrono::steady_clock;
+
+// The fade of the playing piece when the server exits, in seconds: the
+// editors' default crossfade. The loop serves a little longer, so the
+// audio thread finishes the fade before the devices close.
+constexpr double exitFadeSeconds = 0.05;
+constexpr double exitFadeMargin = 0.02;
 
 // The engine for @p o at @p sampleRate and @p blockSize, or null, with a
 // message, when the system refuses its worker threads.
@@ -71,18 +71,32 @@ std::unique_ptr<primitives::engine> makeEngine(const server::options& o, double 
 // --- Offline render (primitives.md §11.2) ----------------------------------
 
 // Reads, validates, and builds the IR in @p path ("-" for standard
-// input). Prints errors and returns null when it cannot.
-std::shared_ptr<primitives::plan> loadPlan(primitives::engine& engine, const std::string& path,
-                                           std::int32_t id) {
+// input). Prints errors and returns no plan when it cannot.
+server::builtPlan loadPlan(primitives::engine& engine, const std::string& path, std::int32_t id) {
     const auto text = server::readText(path);
     if (!text) {
         std::cerr << "espresso-server: cannot read " << path << "\n";
-        return nullptr;
+        return {};
     }
     protocol::planError error;
-    auto plan = server::buildFromIr(engine, *text, id, error).plan;  // offline: no page (io.md §12.12)
-    if (!plan) std::cerr << path << ": invalid IR\n" << error.message << "\n";
-    return plan;
+    auto built = server::buildFromIr(engine, *text, id, error);  // offline: no page served (io.md §12.12)
+    if (!built.plan) std::cerr << path << ": invalid IR\n" << error.message << "\n";
+    return built;
+}
+
+// The timed messages of --events, or none for an empty path; prints an
+// error and returns nothing when the file cannot be read or parsed.
+std::optional<std::vector<server::timedMessage>> loadEvents(const std::string& path) {
+    if (path.empty()) return std::vector<server::timedMessage>{};
+    const auto text = server::readText(path);
+    if (!text) {
+        std::cerr << "espresso-server: cannot read " << path << "\n";
+        return std::nullopt;
+    }
+    std::string error;
+    auto events = server::readEvents(*text, error);
+    if (!events) std::cerr << path << ": " << error << "\n";
+    return events;
 }
 
 int render(const server::options& o) {
@@ -100,19 +114,33 @@ int render(const server::options& o) {
     const auto owned = makeEngine(o, o.sampleRate, o.blockSize);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
-    auto plan = loadPlan(engine, o.render, 1);
+    const auto events = loadEvents(o.events);
+    if (!events) return 1;
+    // --input: the file's channels as the device's inputs, at the render's
+    // rate, silent after the file ends.
+    std::vector<std::vector<float>> inputs;
+    if (!o.input.empty()) {
+        std::string error;
+        auto audio = server::decodeAudioFile(o.input, error);
+        if (!audio) {
+            std::cerr << "espresso-server: cannot read " << o.input << ": " << error << "\n";
+            return 1;
+        }
+        server::resample(audio->channels, audio->sampleRate, o.sampleRate);
+        for (auto& c : audio->channels) c.resize(frames, 0.0f);
+        inputs = std::move(audio->channels);
+    }
+    auto built = loadPlan(engine, o.render, 1);
+    auto plan = built.plan;
+    if (plan) {
+        for (const auto& e : server::clipFiles(o.root).sync(engine.clips()))
+            std::cerr << "espresso-server: clip " << e << "\n";
+    }
     if (!plan) return 1;
-    std::size_t unwritten = 0;
-    const server::frameSink writeFrame = [&](std::size_t index, const primitives::frame& f) {
-        std::ostringstream name;
-        name << "frame-" << std::setw(5) << std::setfill('0') << index << ".png";
-        if (!server::writePng(std::filesystem::path(o.frames) / name.str(), f)) ++unwritten;
-    };
-    if (!o.frames.empty()) {
-        std::error_code ec;
-        std::filesystem::create_directories(o.frames, ec);
-        if (ec) {
-            std::cerr << "espresso-server: cannot create " << o.frames << ": " << ec.message() << "\n";
+    for (const auto& e : *events) {
+        if (!e.port && !built.pagePort) {
+            std::cerr << "espresso-server: " << o.events << ": " << e.address
+                      << " names no port, and the piece has no page port\n";
             return 1;
         }
     }
@@ -126,20 +154,43 @@ int render(const server::options& o) {
             ++unsaved;
         }
     };
+    // Each timed message reaches the piece before the first block that
+    // starts at or after its time, as a page's message arrives between
+    // blocks; the plan's inputs open with its first block, so none arrives
+    // before the second. A message that no node reads is reported, so a script that
+    // names a wrong address fails loudly.
+    std::size_t next = 0;
+    std::size_t rendered = 0;
+    std::size_t unread = 0;
+    const auto afterBlock = [&] {
+        writeSaves();
+        rendered = std::min(rendered + static_cast<std::size_t>(o.blockSize), frames);
+        const double now = static_cast<double>(rendered) / o.sampleRate;
+        for (; next < events->size() && (*events)[next].seconds < now + 1e-9; ++next) {
+            const auto& e = (*events)[next];
+            const auto packet = primitives::oscPacket::of(e.osc, now);
+            if (!packet ||
+                engine.io().deliverOsc(e.port.value_or(built.pagePort.value_or(0)), *packet) == 0) {
+                std::cerr << "espresso-server: " << o.events << ": " << e.address << " at " << e.seconds
+                          << " s reaches no node\n";
+                ++unread;
+            }
+        }
+    };
     const auto played = plan;  // read for the profile once the render ends
     const auto samples =
-        server::renderOffline(engine, std::move(plan), frames, o.outputs, o.fps,
-                              o.frames.empty() ? server::frameSink{} : writeFrame, writeSaves);
+        server::renderOffline(engine, std::move(plan), frames, o.outputs, afterBlock, inputs);
     if (o.profile) std::cerr << server::profileReport(*played, static_cast<double>(frames) / o.sampleRate);
+    for (; next < events->size(); ++next) {
+        std::cerr << "espresso-server: " << o.events << ": " << (*events)[next].address << " at "
+                  << (*events)[next].seconds << " s is after the render's end\n";
+        ++unread;
+    }
     if (!server::writeWav(o.out, samples, o.sampleRate)) {
         std::cerr << "espresso-server: cannot write " << o.out << "\n";
         return 1;
     }
-    if (unwritten > 0) {
-        std::cerr << "espresso-server: cannot write " << unwritten << " frames to " << o.frames << "\n";
-        return 1;
-    }
-    return unsaved > 0 ? 1 : 0;
+    return unsaved > 0 || unread > 0 ? 1 : 0;
 }
 
 // --- Server -------------------------------------------------------------------
@@ -247,6 +298,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     server::pageBridge page(
         {.root = o.root,
          .helper = std::string(server::pageHelper()),
+         .controls = std::string(server::pageControls()),
          .report = [](std::string_view m) { std::cerr << "espresso-server: " << m << '\n'; },
          .lan = o.pageLan,
          .token = o.pageLan ? server::pairingToken() : std::string(),
@@ -259,6 +311,22 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     // OSC over UDP and over pages, on one path (io.md §12.3); after the
     // page bridge, which it holds.
     server::oscBridge osc(page);
+    // --page-port: a port in place of each plan's, a free one for 0, held
+    // a moment to learn its number. Printed, so a test or a script finds it.
+    if (o.pagePort) {
+        std::uint16_t port = *o.pagePort;
+        if (port == 0) {
+            page.listen(0);
+            port = page.port();
+            page.listen(std::nullopt);
+        }
+        if (port == 0) {
+            std::cerr << "espresso-server: no free port for pages\n";
+            return 1;
+        }
+        osc.listenOn(port);
+        std::cout << "espresso-server: pages on port " << port << '\n' << std::flush;
+    }
     const server::webService web(engine.io(), host.io(), {.clock = server::hostSeconds});
 
     protocol::trafficLog log;
@@ -284,7 +352,8 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     }
 
     // Device work: MIDI output, MIDI rescans, and the device's xruns. JUCE
-    // allows its MIDI and device calls only on the message thread.
+    // allows its MIDI and device calls only on the message thread, which is
+    // this one.
     auto nextScan = clock_type::now() + std::chrono::seconds(2);
     const auto deviceWork = [&] {
         engine.io().drainMidiOut([&](std::string_view device, const primitives::midiPacket& p) {
@@ -297,44 +366,41 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
             nextScan = now + std::chrono::seconds(2);
         }
     };
-    // The control loop: protocol, notifications, OSC, and counters, plus
-    // the device work when it runs on the message thread.
-    const auto control = [&](const espresso::stop_token& stop, bool onMessageThread) {
-        while (!stop.stop_requested() && !signals.requested() && !host.quitRequested()) {
-            link.serveOnce(2);
-            for (const auto& m : host.poll()) {
-                if (m.address == protocol::address::ioError) {
-                    std::cerr << "espresso-server: " << m.string(0).value_or("") << ": "
-                              << m.string(1).value_or("") << " (" << m.int32(2).value_or(0) << ")\n";
-                }
-                link.broadcast(m);
+    // The control loop, on the main thread: protocol, notifications, OSC,
+    // counters, and the device work.
+    while (!signals.requested() && !host.quitRequested()) {
+        link.serveOnce(2);
+        for (const auto& m : host.poll()) {
+            if (m.address == protocol::address::ioError) {
+                std::cerr << "espresso-server: " << m.string(0).value_or("") << ": "
+                          << m.string(1).value_or("") << " (" << m.int32(2).value_or(0) << ")\n";
             }
-            // The page listener follows the active plan, whose page port
-            // takes pages' messages and sends to pages, not UDP (io.md §12.2,
-            // §12.3).
-            osc.pump(engine.io(), server::hostSeconds(), std::cerr,
-                     o.verbose ? std::optional(std::ref(std::cout)) : std::nullopt, host.pagePort());
-            if (onMessageThread) deviceWork();
-            link.sendCountersIfDue(clock_type::now());
+            link.broadcast(m);
         }
-    };
-    if (o.noVideo) {
-        control(espresso::stop_token{}, true);
-        return 0;
+        // The page listener follows the active plan, whose page port
+        // takes pages' messages and sends to pages, not UDP (io.md §12.2,
+        // §12.3).
+        page.serve(host.page());
+        page.follow(host.pageNames());
+        if (page.takeClipsChanged()) host.clipsChanged();
+        osc.pump(engine.io(), server::hostSeconds(), std::cerr,
+                 o.verbose ? std::optional(std::ref(std::cout)) : std::nullopt, host.pagePort());
+        deviceWork();
+        link.sendCountersIfDue(clock_type::now());
     }
-    // With a window the main thread runs the message loop: the control loop
-    // moves to its own thread and a timer does the device work.
-    auto& messages = *juce::MessageManager::getInstance();
-    const server::videoWindow window(engine, server::splashTextFor(ESPRESSO_VERSION, o.port),
-                                     [&messages] { messages.stopDispatchLoop(); });
-    juce::TimedCallback devicesTimer(deviceWork);
-    devicesTimer.startTimer(2);
-    const espresso::jthread controlThread([&](const espresso::stop_token& stop) {
-        control(stop, false);
-        messages.stopDispatchLoop();  // a quit or a signal closes the window too
-    });
-    messages.runDispatchLoop();
-    return 0;  // controlThread stops and joins, then the timer, then the window
+    // A stop signal or a quit fades the playing piece out before the
+    // devices close, so quitting does not cut the sound mid-wave: the
+    // editor's quit, Ctrl+C, and kill alike. The loop goes on serving
+    // while the audio thread fades.
+    host.stop(static_cast<float>(exitFadeSeconds));
+    const auto faded =
+        clock_type::now() + std::chrono::duration_cast<clock_type::duration>(
+                                std::chrono::duration<double>(exitFadeSeconds + exitFadeMargin));
+    while (clock_type::now() < faded) {
+        link.serveOnce(2);
+        deviceWork();
+    }
+    return 0;
 }
 
 }  // namespace

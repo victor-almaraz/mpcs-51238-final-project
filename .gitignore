@@ -69,9 +69,14 @@ Testing/
 
 # Project
 third_party/
+# IR is build output: espresso-client --compile writes it from the .lisp files
+*.ir.json
 local-docs/
 agent-handoff.zip
 .claude/
 
 # LLVM coverage profiles written by instrumented binaries run outside ctest
 *.profraw
+
+# Python bytecode the harness scripts leave beside them
+__pycache__/

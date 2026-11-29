@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -104,12 +103,12 @@ projectOptionsResult projectOptions(compileOptions options, std::optional<std::s
     options.entry = std::move(read.project->entry);
     options.seed = read.project->seed;
     options.pagePort = read.project->pagePort;
+    options.project = read.project->name;
     return {.options = std::move(options), .errors = {}};
 }
 
 projectCompileResult compileProject(std::string_view source, std::string_view file, compileOptions options,
-                                    std::optional<std::string_view> projectText,
-                                    std::function<loadedFile(const std::string& path)> load,
+                                    std::optional<std::string_view> projectText, fileLoader load,
                                     const projectOverrides& overrides) {
     auto project = projectOptions(std::move(options), projectText);
     if (!project.options) return {.projectErrors = std::move(project.errors), .piece = {}};

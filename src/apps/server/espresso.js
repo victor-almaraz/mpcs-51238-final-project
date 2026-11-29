@@ -4,6 +4,7 @@
 //
 //   espresso.send("/cutoff", 0.4);
 //   espresso.on("/level", (level) => { meter.value = level; });
+//   espresso.onOpen(() => espresso.send("/cutoff", knob.value));
 //
 // While the socket is closed, sent messages are dropped and counted in
 // espresso.dropped, as a gesture is not worth replaying late. The socket
@@ -14,6 +15,8 @@
   const firstDelay = 1000;
   const longestDelay = 30000;
   const handlers = new Map();
+  const openers = [];
+  const closers = [];
   let socket = null;
   let delay = firstDelay;
 
@@ -38,6 +41,20 @@
       if (!handlers.has(address)) handlers.set(address, []);
       handlers.get(address).push(fn);
     },
+
+    // Calls fn() each time the socket opens, and at once when it is open
+    // already, so a page sends its controls' values on every connect and
+    // the piece takes the page's state.
+    onOpen(fn) {
+      openers.push(fn);
+      if (socket !== null && socket.readyState === WebSocket.OPEN) fn();
+    },
+
+    // Calls fn() each time an open socket closes, as when the server
+    // stops; the socket then tries again.
+    onClose(fn) {
+      closers.push(fn);
+    },
   };
 
   function receive(event) {
@@ -57,12 +74,16 @@
   function connect() {
     const scheme = location.protocol === "https:" ? "wss://" : "ws://";
     const ws = new WebSocket(scheme + location.host + "/osc");
+    let opened = false;
     ws.onopen = () => {
+      opened = true;
       delay = firstDelay;
+      for (const fn of openers) fn();
     };
     ws.onmessage = receive;
     ws.onclose = () => {
       if (socket === ws) socket = null;
+      if (opened) for (const fn of closers) fn();
       setTimeout(connect, delay);
       delay = Math.min(delay * 2, longestDelay);
     };

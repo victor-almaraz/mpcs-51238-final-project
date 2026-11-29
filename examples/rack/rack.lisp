@@ -1,5 +1,5 @@
 ;; A fixed modular synthesizer, patched from a web page (ui/index.html)
-;; and played from a MIDI keyboard.
+;; and played from the page's keys or a MIDI keyboard.
 ;;
 ;; Thirteen modules stand in the rack in this order: the keyboard, an LFO,
 ;; noise, two envelopes, sample and hold, two VCOs, a mixer, a VCF, a VCA,
@@ -18,6 +18,9 @@
 ;;
 ;; The page sends each knob as [/MODULE/KNOB, value] in the knob's unit:
 ;; seconds, hertz, octaves, semitones, the VCF's Q, or a level from 0 to 1.
+;; Its keys send ["/note", note, velocity], and join the MIDI keyboard's.
+;; The keyboard's MOD knob, /kbd/mod, adds to the MIDI keyboard's
+;; modulation wheel, the sum kept within 0 to 1.
 ;; The output's level, before its volume, returns as ["/level", x].
 
 (module rack)
@@ -128,6 +131,8 @@
         (freq       (pipe :control))
         (bend       (pipe :control))
         (wheel      (pipe :control))
+        (midi-wheel (pipe :control))
+        (page-keys  (pipe :event))
         (lfo-tri    (pipe :control))
         (lfo-sqr    (pipe :control))
         (clock      (pipe :event))
@@ -151,12 +156,16 @@
         (delayed    (pipe :audio))
         (stereo     (pipe :audio :channels 2))
         (level      (pipe :control)))
-    ;; 0. The keyboard: pitch in octaves above middle C with the pitch
-    ;; wheel's two semitones; the modulation wheel; and the notes as a gate.
+    ;; 0. The keyboard: the page's keys and the MIDI keyboard's; pitch in
+    ;; octaves above middle C with the pitch wheel's two semitones; the
+    ;; modulation wheel plus the MOD knob; and the notes as a gate.
     (midi-in :device "" :out notes)
+    (osc-in :port :page :out page-keys)
+    (osc-notes :in page-keys :out notes)
     (note-to-freq :in notes :out freq)
     (pitch-bend :in notes :range 2st :out bend)
-    (control-change :in notes :cc 1 :out wheel)
+    (control-change :in notes :cc 1 :out midi-wheel)
+    (clip :in (mapper midi-wheel (fn (w) (+ w (knob "kbd" "mod")))) :low 0 :high 1 :out wheel)
 
     ;; 1. The LFO: a triangle and a square, both from -1 to 1, and a clock
     ;; on the square's rising edges.

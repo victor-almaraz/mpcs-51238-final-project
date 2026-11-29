@@ -17,7 +17,7 @@
 #include <string_view>
 #include <vector>
 
-#include <espresso/tui/settings.h>
+#include <espresso/workspace/settings.h>
 
 namespace tui {
 
@@ -37,7 +37,9 @@ struct exCommand {
     std::string_view command;
 };
 
-/// Editor modes. Only the vim scheme leaves `insert`.
+/// Editor modes. Only the vim scheme leaves `insert`. In `insert`,
+/// printable keys insert text; `normal` takes vim commands; `visual`
+/// extends a selection.
 enum class editMode : std::uint8_t { insert, normal, visual };
 
 /// Name of @p mode, such as "insert".
@@ -50,12 +52,13 @@ std::span<const std::string_view> commandNames() noexcept;
 /// selection going.
 bool isMovementCommand(std::string_view command) noexcept;
 
-/// Bindings shared by every scheme: arrows, Home, End, Page Up, Page
-/// Down, Shift-selection, and Delete (`tui.md` §8.3).
+/// Bindings shared by every scheme, such as the arrow, Home, End, Page,
+/// Delete, and function keys, with their Shift-selection forms
+/// (`tui.md` §8.3).
 std::span<const keyBinding> commonBindings() noexcept;
 
 /// Bindings of @p scheme in @p mode, excluding commonBindings().
-std::span<const keyBinding> schemeBindings(keyScheme scheme, editMode mode) noexcept;
+std::span<const keyBinding> schemeBindings(workspace::keyScheme scheme, editMode mode) noexcept;
 
 /// The vim scheme's `:` commands.
 std::span<const exCommand> exCommands() noexcept;
@@ -94,10 +97,10 @@ public:
     };
 
     /// Creates a sequencer for @p scheme, in its initial mode.
-    explicit keySequencer(keyScheme scheme = keyScheme::emacs);
+    explicit keySequencer(workspace::keyScheme scheme = workspace::keyScheme::emacs);
 
     /// The key scheme.
-    keyScheme scheme() const noexcept { return scheme_; }
+    workspace::keyScheme scheme() const noexcept { return scheme_; }
     /// The current mode.
     editMode mode() const noexcept { return mode_; }
     /// Changes the mode; schemes other than vim stay in insert mode.
@@ -116,7 +119,7 @@ public:
     void reset() noexcept { pending_.clear(); }
 
 private:
-    keyScheme scheme_ = keyScheme::emacs;
+    workspace::keyScheme scheme_ = workspace::keyScheme::emacs;
     editMode mode_ = editMode::insert;
     std::vector<std::string> pending_;
 };

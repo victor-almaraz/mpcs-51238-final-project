@@ -39,6 +39,7 @@ inline void deliverPage(primitives::ioHub& hub, std::uint16_t port, const protoc
 inline std::vector<pageValue> miniClonePanel() {
     return {{"/power", 1},
             {"/main", 1},
+            {"/wheel/mod", 0},
             {"/volume", 0.7f},
             {"/tune", 0},
             {"/glide", 0},
@@ -67,7 +68,7 @@ inline std::vector<pageValue> miniClonePanel() {
             {"/filter/mod", 0},
             {"/filter/kb1", 1},
             {"/filter/kb2", 0},
-            {"/filter/cutoff", 0.5f},
+            {"/filter/cutoff", 0},
             {"/filter/emphasis", 0.3f},
             {"/filter/amount", 2.5f},
             {"/filter/attack", 0.01f},
@@ -92,7 +93,7 @@ inline std::vector<pageValue> rackKnobs() {
         {"/vco2/fm", 0},         {"/vco2/width", 0.5f},    {"/vco2/pwm", 0},      {"/mix/1", 0.7f},
         {"/mix/2", 0.5f},        {"/mix/3", 0.5f},         {"/vcf/cutoff", 800},  {"/vcf/q", 1.5f},
         {"/vcf/cv", 3},          {"/vca/level", 0},        {"/delay/time", 0.3f}, {"/delay/feedback", 0.35f},
-        {"/delay/mix", 0.25f},   {"/out/volume", 0.6f}};
+        {"/delay/mix", 0.25f},   {"/out/volume", 0.6f},    {"/kbd/mod", 0}};
 }
 
 /// The address that plugs (1) or pulls (0) the rack's cable from output

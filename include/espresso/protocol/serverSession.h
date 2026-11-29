@@ -71,7 +71,9 @@ struct serverCounters {
 /// What the session drives. The server's engine host implements it.
 class engine {
 public:
+    /// An engine with no state of its own.
     engine() = default;
+    /// Destroys the implementation through the interface.
     virtual ~engine() = default;
     // An interface: implementations are used by reference, never copied.
     engine(const engine&) = delete;
@@ -130,8 +132,8 @@ public:
     /// @p m addressed to every client that sent `/notify 1`.
     std::vector<outgoing> broadcast(const message& m) const;
 
-    /// The periodic `/counters` message for subscribed clients: missed
-    /// deadlines, xruns, drops, overflows, load, tempo, beat, and meter.
+    /// The periodic `/counters` message for subscribed clients, with the
+    /// arguments of `protocol.md` §5 taken from counters().
     std::vector<outgoing> countersMessages() const;
 
     /// Counts @p n datagrams that did not decode or could not be sent
@@ -200,12 +202,16 @@ message failure(std::int32_t requestId, errorCode code, std::string text);
 /// arguments when it has one (`protocol.md` §5).
 message failure(std::int32_t requestId, errorCode code, const planError& error);
 
+/// Called with a message's direction (`<-` or `->`), its peer, and the message.
+// A named alias: Doxygen misreads a member whose std::function type ends in `&)`.
+using trafficObserver = std::function<void(std::string_view direction, endpoint peer, const message& m)>;
+
 /// What a server's network loop reports: each message received (`<-`) and
 /// sent (`->`), and each datagram dropped because it did not decode.
 /// Either function may be empty.
 struct trafficLog {
-    /// Called with the direction, the peer, and the message.
-    std::function<void(std::string_view direction, endpoint peer, const message& m)> onMessage;
+    /// Called with each message received and sent.
+    trafficObserver onMessage;
     /// Called with the sender of an undecodable datagram.
     std::function<void(endpoint peer)> onMalformed;
 };

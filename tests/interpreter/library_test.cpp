@@ -137,7 +137,8 @@ TEST_CASE("each instrument builds one voice per voice count") {
 }
 
 TEST_CASE("an effect's :around method mixes its wet signal with the dry input") {
-    const auto g = ok(withLibrary("(play (make pluck) notes dry) (process (make echo :mix 0.25) dry wet)"));
+    const auto g = ok(
+        withLibrary("(play (make pluck) notes dry) (process (make echo :time 0.5beat :mix 0.25) dry wet)"));
     const auto& mix = find(g, "crossfade");
     CHECK(std::get<double>(mix.params.at("position")) == 0.25);
     // a is the dry pipe, which the pluck plays into; b is the echo's comb, after the pluck's 8.

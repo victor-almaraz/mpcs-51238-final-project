@@ -11,13 +11,13 @@ The core is the `primitives` module. Every primitive is a node in the IR graph:
 | Primitive | Role | Examples |
 |---|---|---|
 | Source | Produces data | MIDI, OSC, web data, serial devices, scripts that generate triggers or synthetic data |
-| Sink | Receives data | Audio, visuals, MIDI, OSC, web data, serial devices |
-| Generator | Takes parameters and produces a signal or an image | Oscillators, filters, envelopes, mappers |
-| Pipe | Connects primitives | `aPipe`, `cPipe`, `ePipe`, `vPipe` |
+| Sink | Receives data | Audio, MIDI, OSC, web data, serial devices |
+| Generator | Takes parameters and produces a signal | Oscillators, filters, envelopes, mappers |
+| Pipe | Connects primitives | `aPipe`, `cPipe`, `ePipe` |
 
 The engine treats every source and every sink the same way. Any source can drive any sink.
 
-A companion web directory lists live data APIs. Signed-in users save entries, and the native app retrieves saved entries with a personal token.
+A companion web site holds the documentation, the tutorials, and a directory of live data APIs, a page of the documentation. It has no accounts and no database.
 
 ## Scope
 
@@ -25,15 +25,16 @@ v1 (November 17) establishes the core and validates its behavior. v2 (December 1
 
 | Version | Contents |
 |---|---|
-| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, one visual layer, TUI editor |
-| v2 | Multithreaded engine, web data and serial sources and sinks, MIDI and OSC sinks, data directory, remaining visual layers, AppImage release |
+| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, TUI editor |
+| v2 | Multithreaded engine, web data and serial sources and sinks, MIDI and OSC sinks, data directory, AppImage release |
 
 Out of scope:
 
 - Hosting third-party plugins
 - Windows and macOS
+- Visual output: images, video, and drawing. Front ends are web pages the server serves (`io.md` §12)
 - Visual editing
-- Accounts in the native app
+- Accounts, in the native app or on the web site
 - Cloud sync of projects
 
 ## Milestones
@@ -44,13 +45,13 @@ Complete the milestones in order.
 |---|---|
 | M1 | Mouse-first TUI editor: syntax highlighting, files and buffers, project file list, search, undo and redo, console, run controls, and selectable key schemes (Emacs, CUA, Vim, nano) |
 | M2 | Audio primitives that support audio, OSC, and MIDI input and output |
-| M3 | Image primitives: a Sketching subset (`primitives.md` §7.7) |
+| M3 | Image primitives: a Sketching subset (`primitives.md` §7.7). Removed on the `refocus` branch: visual output is out of scope |
 | M4 | Composition of primitives, tested by implementing basic audio synthesis and effects from primitives |
 | M5 | Sample playback, buffers, and FFT: playback of audio files (`samplePlayer`, `primitives.md` §7.6), buffers that primitives write and read, and FFT primitives (`samples.md`) |
 | M6 | Serial and web endpoint I/O: sources and sinks for serial devices, HTTP polling, server-sent event and WebSocket streams, HTTP requests on demand, and HTML and JavaScript front-ends for instruments that speak OSC over HTTP and WebSocket (`io.md`) |
 | M7 | Multithreading: the multithreaded engine |
-| M8 | Human-readable documentation: the user guide and language reference in `docs/` |
-| M9 | The web site: the data directory of live data sources, documentation, examples, and tutorials |
+| M8 | Human-readable documentation and the web site: the user guide, the language reference, the tutorials, and the directory of live data APIs in `docs/`, published as the web site |
+| M9 | Folded into M8 |
 | M10 | Quality-of-life improvements and polish |
 
 ## Stack
@@ -58,20 +59,21 @@ Complete the milestones in order.
 | Component | Use |
 |---|---|
 | C++20 | Engine, interpreter, and application |
-| JUCE (AGPLv3) | Audio devices, MIDI, and the OpenGL window. Server app only |
+| JUCE (AGPLv3) | Audio devices and MIDI. Server app only |
 | FTXUI (MIT) | TUI editor. Syntax highlighting is a custom component that renders tokens from the Lisp reader |
+| Tauri 2 (MIT or Apache-2.0) | GUI editor: a window over the system's webview, which starts the client as its sidecar (`src/apps/editor/`) |
+| CodeMirror 6 (MIT) | The GUI editor's text editor, loaded as ES modules through an import map, with Replit's Vim and Emacs keymaps (MIT) |
+| marked (MIT) | The GUI editor's references: `docs/language.md` and `docs/library.md` drawn as HTML |
 | CMake | Build system. Dependencies through `FetchContent` |
 | nlohmann/json, json-schema-validator | IR reading, writing, and schema validation |
-| Blend2D (zlib) | Frame rasterization in `primitives`, on the CPU without its JIT, so frames are deterministic. The server uploads finished frames to OpenGL |
 | PFFFT (BSD) | The FFT behind `fft`, `ifft`, and the spectral primitives in `primitives` |
-| stb_image, stb_image_write (public domain) | Image files for `imagePlayer` and PNG frames from offline renders. Server app only |
 | dr_wav, dr_flac, dr_mp3 (public domain or MIT-0), stb_vorbis (public domain) | Audio files for buffers: WAV, AIFF, FLAC, MP3, and Ogg Vorbis. Server app only |
 | libcurl (curl license) | HTTP, HTTPS, and WebSocket transfers for web sources and sinks, with TLS from the system's OpenSSL. Server app only |
 | Catch2 with CTest | Unit and integration tests |
 | Valgrind | Memcheck on the test suite and offline renders |
 | PipeWire | Target audio server; the app connects as a JACK client |
 | Doxygen, Sphinx, Breathe | API reference, user guide, and language reference |
-| Vercel, Supabase, Clerk | Data directory hosting, database, and sign-in |
+| Vercel | Web site hosting |
 
 The project is licensed under AGPLv3 to match JUCE.
 
@@ -84,21 +86,26 @@ The project is licensed under AGPLv3 to match JUCE.
 ├── include/espresso/
 │   ├── primitives/
 │   ├── interpreter/
+│   ├── workspace/
 │   ├── tui/
 │   ├── ir/
 │   ├── metadata/
+│   ├── page/
 │   └── protocol/
 ├── src/
-│   ├── primitives/  interpreter/  tui/  ir/  metadata/  protocol/
+│   ├── primitives/  interpreter/  workspace/  tui/  ir/  metadata/  page/  protocol/
 │   └── apps/
 │       ├── server/          main.cpp (control loop) and devices.* (JUCE); engineHost.*,
 │       │                    offline.*, options.*, oscBridge.*, samples.* (no JUCE, tested)
-│       └── client/          main.cpp (the editor's loop) and commandLine.* (tested)
+│       ├── client/          main.cpp (the editor's loop); commandLine.* and serve.*
+│       │                    (the sidecar, `--serve`) (tested)
+│       └── editor/          the GUI editor: web/ (ES modules) and src-tauri/ (Tauri's Rust)
 ├── schema/ir.schema.json
-├── examples/                 one folder per piece: its .lisp files and, unless it enters at main.lisp, its .ir.json
+├── examples/                 one folder per piece: its .lisp files, samples, and page
 ├── lib/std/                  standard library (.lisp), embedded in the interpreter
 ├── tests/                    one folder per module, plus server/, client/, and network/
 ├── docs/                     human documentation
+├── site/                     the web site's landing page; the `site` target adds the manual
 ├── local-docs/               agent specs and research (untracked)
 ├── third_party/              downloaded dependencies (untracked)
 └── AGENTS.md
@@ -112,9 +119,11 @@ The project is licensed under AGPLv3 to match JUCE.
 |---|---|
 | `primitives` | Sources, sinks, generators, pipes, `pipeTable`, per-block execution |
 | `interpreter` | Reader, evaluator, object system, units, graph building, IR emission |
-| `tui` | Editor |
+| `workspace` | The editor's core without a screen: files, settings, highlighting, the console's log, and the link to the interpreter and server |
+| `tui` | The terminal editor |
 | `ir` | IR JSON reading and writing, schema and semantic validation, data-flow sorting, hazard analysis |
 | `metadata` | Primitive parameter tables and graph description types, shared by client and server |
+| `page` | A page's layout, from the IR, drawn as the HTML the server serves when a project has no `ui/index.html`, and the client's `--page` writes |
 | `protocol` | OSC encoding and decoding, the message set, IR chunking, retries |
 
 ### Dependency rules
@@ -125,19 +134,23 @@ Each module links only what its row lists:
 |---|---|
 | `metadata` | Nothing |
 | `ir` | `metadata`, nlohmann/json, json-schema-validator |
+| `page` | `metadata` |
 | `protocol` | POSIX sockets only |
-| `primitives` | `metadata`, Blend2D, PFFFT |
+| `primitives` | `metadata`, PFFFT |
 | `interpreter` | `ir`, `metadata`, `protocol` |
-| `tui` | `interpreter`, FTXUI |
-| Server app | `primitives`, `ir`, `protocol`, JUCE, stb, dr_libs, libcurl |
-| Client app | `tui`, `interpreter`, `protocol` |
+| `workspace` | `interpreter`, `protocol` |
+| `tui` | `workspace`, FTXUI |
+| Server app | `primitives`, `ir`, `page`, `protocol`, JUCE, stb, dr_libs, libcurl |
+| Client app | `tui`, `workspace`, `interpreter`, `page`, `protocol`, nlohmann/json |
+| Editor app | Tauri and `tauri-plugin-shell` (Cargo); CodeMirror 6 and the packages it imports, and marked (ES modules). It runs the client as its sidecar and links none of the C++ |
 
 - `primitives` does not depend on JUCE. It can be tested and rendered offline without devices.
 - The client does not link JUCE. `protocol` implements OSC itself.
 
 ### Dependencies
 
-- Every third-party library comes through CMake `FetchContent`, pinned to a release tag or commit.
+- Every third-party library comes through CMake `FetchContent`, pinned to a release tag or commit. The GUI editor's web packages are npm tarballs fetched this way, pinned by version and SHA-512 (`cmake/EditorWeb.cmake`); there is no npm.
+- The one exception: the GUI editor's Rust crates come through Cargo, pinned by the committed `src/apps/editor/src-tauri/Cargo.lock`.
 - `FETCHCONTENT_BASE_DIR` points to `third_party/`, which is untracked.
 - Dependencies build as CMake targets and link statically.
 
@@ -147,14 +160,22 @@ Each module links only what its row lists:
 cmake -B build -S .
 cmake --build build
 ctest --test-dir build --output-on-failure
+scripts/check.sh
 scripts/badges.sh
+scripts/appimage.sh
+scripts/macos-app.sh
+scripts/audit-controls.py
+scripts/audit-pages.py
+scripts/audit-package.sh
 valgrind --leak-check=full --error-exitcode=1 build/tests/<module>_tests
 cmake --build build --target docs
+cmake --build build --target manual
+cmake --build build --target primitive-reference
+cmake --build build --target site
 build/bin/espresso-client --compile examples/wavetable/wavetable.lisp > wavetable.ir.json
-ESPRESSO_UPDATE_EXAMPLES=1 build/tests/interpreter_tests "examples compile to their IR files"
 ```
 
-The last command rewrites `examples/*/*.ir.json` after an intended compiler change; review the diff before committing it.
+IR is build output: compile it from the `.lisp` files and never commit it. To see a compiler change's effect on the examples, compile them on both revisions and compare the IR.
 
 ### Clang tooling
 
@@ -178,11 +199,11 @@ cmake -B build-rtsan -S . -DFETCHCONTENT_BASE_DIR="$PWD/build-rtsan/_deps" -DCMA
 
 Configure `build` with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON` so clang-tidy sees the real compile flags. Sanitizer trees share dependency sources through `-DFETCHCONTENT_SOURCE_DIR_<NAME>=third_party/<name>-src`, but each builds its dependencies under its own `FETCHCONTENT_BASE_DIR`; a tree without one builds into the shared `third_party/*-build`. Run each `build-*/tests/*_tests` executable directly. On macOS, LLVM's tools need the SDK: add `-isysroot $(xcrun --show-sdk-path)` to the RTSan flags and `--extra-arg=-isysroot$(xcrun --show-sdk-path)` to clang-tidy. `-fsanitize=realtime` checks at run time; `-Wfunction-effects` reports, at compile time, calls from nonblocking functions that cannot be shown not to block.
 
-The build produces two executables: the server and the client. `espresso-server --no-audio --no-video` answers the protocol with the engine on a timer and no window, for testing the client without devices.
+The build produces two executables: the server and the client. `espresso-server --no-audio` answers the protocol with the engine on a timer, for testing the client without devices.
 
 ## Architecture
 
-The system follows SuperCollider's client-server model. The client process runs the TUI editor and the interpreter. The server process runs the audio core, devices, and a separate OpenGL window for visual output. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
+The system follows SuperCollider's client-server model. The client process runs the TUI editor and the interpreter. The server process runs the audio core and devices. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
 
 1. The interpreter reads a project, evaluates it, and compiles it to the IR.
 2. The IR is validated against `ir.schema.json` and a set of semantic checks.
@@ -199,7 +220,6 @@ The interpreter never runs on the audio thread. The engine reads only the IR.
 - User-defined instruments and effects are classes whose methods build subgraphs of primitives. The compiler flattens these subgraphs into the IR.
 - Mappers are expressions wrapped around a pipe. They compile to generator nodes.
 - Polyphony is explicit. Voice assignment is the `voiceSplit` primitive. Standard-library voice constructs in the DSL wrap it.
-- Drawing generators chain through `vPipe`s: each reads an input frame and draws over it.
 - User code never runs per sample. The engine does not distinguish built-in types from user-defined types.
 - The shipped instruments and effects are written in the Lisp dialect from the same primitives available to users.
 
@@ -212,19 +232,13 @@ The interpreter never runs on the audio thread. The engine reads only the IR.
 
 ### Pipes and feedback
 
-- `pipe` is an abstract base class. `aPipe` (audio), `cPipe` (control), `ePipe` (events), and `vPipe` (video) implement it.
-- Multiple writers to an `aPipe` sum. Writers to a `cPipe` or `vPipe` replace. Writers to an `ePipe` merge, sorted by timestamp.
+- `pipe` is an abstract base class. `aPipe` (audio), `cPipe` (control), and `ePipe` (events) implement it.
+- Multiple writers to an `aPipe` sum. Writers to a `cPipe` replace. Writers to an `ePipe` merge, sorted by timestamp.
 - A `pipeTable` in the engine owns all pipes, as the SuperCollider server owns buses. It persists across graph swaps. The interpreter allocates pipe indices.
 - Connecting mismatched pipe types without a conversion generator is a validation error.
 - Generators access a pipe's buffer once per block, not once per sample.
 - The IR stores nodes and edges. The compiler sorts the graph topologically, and the engine runs nodes from a flat array in that order. A cycle is valid only through a feedback pipe, which delays its signal by one block.
 - Feedback loops shorter than one block (comb filters, allpass diffusers, plucked strings) live inside a single primitive.
-
-### Clock domains
-
-- The audio clock is the master clock. Audio never runs on the frame clock.
-- Audio to video: a ring buffer written by the audio thread and read by the render thread, either every sample since the last read or the latest window. On overflow, the read is skipped and a counter increments.
-- Video to audio: a triple buffer. The audio side samples the latest complete frame once per block, with hold or linear interpolation.
 
 ### Graph swap
 
@@ -286,7 +300,7 @@ Implementation specs live in `local-docs/`:
 | `lessons.md` | Mistakes made in this repository and the rule that prevents each. Read before build, UI, or terminal work |
 
 - Rules are numbered (for example, §4.3.2) and use MUST and SHOULD for requirements. Cite rule numbers in code review and commit messages.
-- Worked examples live in `examples/`, one folder per piece. A piece whose entry file is `NAME/NAME.lisp` has the `NAME.ir.json` it compiles to beside it; the Catch2 suite compiles each such piece and compares the output to its IR file. A project of several files, entered at `main.lisp` (`hectodrone`, `organ-pad`, `phasing`), has no IR file; the suite compiles it and checks that its IR is valid.
+- Worked examples live in `examples/`, one folder per piece, entered at `NAME/NAME.lisp` or, for a project of several files (`hectodrone`, `organ-pad`, `phasing`), at `main.lisp`. The Catch2 suite compiles each and checks that its IR is valid and the same every time; the server suite plays each piece of one file and checks its behavior.
 - `schema/ir.schema.json` defines the IR structure. The specs define its meaning.
 
 ## Testing
@@ -300,6 +314,15 @@ v1 passes when:
 
 v2 passes when a piece of 8 instruments with 2 effects each and 8 voices per instrument (64 voices) runs for 30 minutes at 256 samples and 48 kHz with no missed deadlines and no xruns in `pw-top`.
 
+## Definition of done
+
+The user found problems by using the app after tests and reviews had passed. Each was a class of problem no check covered: a control that changed nothing, a page that reset when it opened in a window, crowded rows, a launch that reopened the last project, false claims in the docs, and reports of work that had not been checked (`local-docs/harness.md` §1). A change is done when:
+
+- `scripts/check.sh` passes without `--quick`: the build, the suite (with the editor flows), clang-format and clang-tidy on changed C++, the manual, and the control and page audits. `--package` adds the package audit, for a change to packaging.
+- Every change a user can see or hear has been seen in a screenshot or measured in a render: the page audit's screenshots, `--render --events` with a measurement, or the package audit's launch.
+- Every change to prose has passed a fact-check against the code (the fact-check skill, with `local-docs/harness/fact-check.md`).
+- Every claim in a report to the user cites its evidence: the command, the test, the measurement, or the code path. Anything not checked is named as unverified, with the reason. An unchecked claim is never reported as done.
+
 ## Documentation
 
 | Folder | Contents | Committed |
@@ -311,4 +334,5 @@ v2 passes when a piece of 8 instruments with 2 effects each and 8 voices per ins
 - When a design decision in `local-docs/` becomes final, document the result in `docs/` and leave the research in `local-docs/`.
 - Write `docs/` in a formal reference-manual style: no first person, no hedging, no history or change narration, one term per concept.
 - Document public C++ APIs with Doxygen comments.
-- `docs/api/` is the Doxygen HTML of `include/espresso/`, with `docs/api.md` as its main page. Regenerate it with `cmake --build build --target docs` and commit it with any change to a public header.
+- `cmake --build build --target docs` writes the Doxygen HTML of `include/espresso/` into `build/docs/api/`, uncommitted, with `docs/api.md` as its main page; the manual's C++ API page (`docs/reference/cpp.md`) is the published reference.
+- The manual is `docs/` and the C++ API built by Sphinx (MyST-Parser, Breathe) into `build/docs/html/`, uncommitted: `cmake --build build --target manual`, with the tool versions of `docs/requirements.txt` (README, Documentation). It fails on any warning; keep it warning-free. `docs/reference/primitives.md` is written from the primitive tables: rewrite it with the `primitive-reference` target after changing them, and commit it with the change. The web site is `site/`'s landing page with the manual under `docs/`, assembled by the `site` target in `build/site/`; the user publishes it.

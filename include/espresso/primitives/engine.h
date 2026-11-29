@@ -17,7 +17,6 @@
 #include <vector>
 
 #include <espresso/metadata/graph.h>
-#include <espresso/primitives/frame.h>
 #include <espresso/primitives/io.h>
 #include <espresso/primitives/pipeTable.h>
 #include <espresso/primitives/plan.h>
@@ -57,16 +56,13 @@ struct engineOptions {
     prepareInfo audio;
     /// Pipe table capacity.
     pipeTable::capacity pipes;
-    /// Decodes image files for `imagePlayer` on the builder thread
-    /// (`primitives` does no file I/O, §1.2). Empty: images cannot load.
-    imageLoader loadImage = nullptr;
     /// Decodes audio files for buffers on the builder thread. Empty:
     /// buffers cannot load files.
     sampleLoader loadSample = nullptr;
     /// Bound on the memory of live buffers, in bytes (`samples.md` §5.6).
     std::size_t bufferMemory = bufferPool::defaultLimit;
     /// Times each node of the active plan into `plan::seconds`: two clock
-    /// reads a node a block, for offline profiles (`threads.md` §11).
+    /// reads a node a block, for offline profiles.
     bool profile = false;
     /// The threads that run a block, the audio thread included
     /// (`threads.md` §7): 1 runs every node on the audio thread in plan
@@ -95,11 +91,13 @@ struct engineOptions {
 struct engineCounters {
     /// Blocks whose processing exceeded their period.
     std::uint64_t missedDeadlines = 0;
-    /// Packets and control values dropped by full queues.
+    /// Messages dropped: control values refused by the full control
+    /// queue (setControl()), and the drops ioHub::drops() counts.
     std::uint64_t drops = 0;
     /// Event pipe overflows.
     std::uint64_t overflows = 0;
-    /// Audio thread load, from 0 to 1, smoothed.
+    /// Audio thread load, smoothed: the share of each callback's period
+    /// spent processing, above 1 when callbacks overrun their periods.
     float load = 0.0f;
     /// The active plan, or 0.
     std::int32_t activePlan = 0;
@@ -141,9 +139,9 @@ class workerPool;
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding): cache-line separation
 class engine {
 public:
-    /// Allocates the pipe table and queues. Throws std::invalid_argument
-    /// when the block size is not positive or the sample rate is not a
-    /// positive finite number.
+    /// Allocates the pipe table and queues, and starts the workers. Throws
+    /// std::invalid_argument when an option is out of range: the block
+    /// size, sample rate, thread count, worker spin, or a schedule minimum.
     explicit engine(engineOptions options = {});
     /// Frees every plan. The audio thread must have stopped.
     ~engine();
@@ -176,13 +174,17 @@ public:
     /// Any thread: the counters.
     engineCounters counters() const;
 
-    /// Control thread: frees retired plans and returns what changed since
-    /// the last call, in order: a plan is activated before it retires,
-    /// and plans activate in the order they were played.
+    /// Control thread: frees retired plans and the clips that the clip
+    /// banks gave back, and returns what changed since the last call, in
+    /// order: a plan is activated before it retires, and plans activate in
+    /// the order they were played.
     std::vector<notice> collect();
 
     /// The I/O ports of sources and sinks.
     ioHub& io() noexcept { return io_; }
+
+    /// Control thread: the clip banks, kept across plans (`canvas.md` §5.1).
+    clipBanks& clips() noexcept { return clips_; }
 
     /// Sample rate and block size.
     const prepareInfo& info() const noexcept { return options_.audio; }
@@ -206,13 +208,6 @@ public:
     /// frame, in seconds.
     void process(const deviceBuffers& device, int numSamples, double hostTime) noexcept ESPRESSO_NONBLOCKING;
 
-    /// Render thread: takes the latest active plan's video part, runs its
-    /// video nodes once (§3), and returns the frame its visual layer
-    /// shows, if it has one. @p time is the frame's time, in seconds.
-    /// Plans reach the render thread only when the engine has video pipes
-    /// (`pipeTable::capacity::video`).
-    metadata::optionalRef<frame> renderFrame(double time) noexcept ESPRESSO_NONBLOCKING;
-
 private:
     struct controlWrite {
         std::int32_t index = 0;
@@ -225,11 +220,6 @@ private:
         std::uint64_t seq = 0;
         std::shared_ptr<plan> incoming;  // null for stop()
     };
-
-    // Most plans the control thread has sent to the render thread and not
-    // yet had back, counting the one the render thread shows; both video
-    // queues hold this many, so the render thread's push cannot fail.
-    static constexpr std::size_t maxVideoOutstanding = 8;
 
     // Most transitions outside the control thread at once: in submitted_,
     // pending, fading, or in retired_. Every queue from which the audio
@@ -245,7 +235,6 @@ private:
     void handBack(std::unique_ptr<transition>&& t) noexcept ESPRESSO_NONBLOCKING;
     void absorb();
     void activate(std::uint64_t seq);
-    void sendVideo();
     void settle(std::unique_ptr<transition> t);
     void withdraw(const transition& t);
     void submit(std::unique_ptr<transition> t);
@@ -260,6 +249,7 @@ private:
     pipeTable pipes_;
     ioHub io_;
     bufferPool buffers_;
+    clipBanks clips_;
     // Null with one thread. Destroyed before the members above, which the
     // nodes it runs use.
     std::unique_ptr<workerPool> workers_;
@@ -272,11 +262,6 @@ private:
     spscQueue<std::unique_ptr<transition>> retired_;      // audio to control
     spscQueue<std::uint64_t> activated_{maxOutstanding};  // audio to control: seq of each swap taken
     spscQueue<controlWrite> controls_{4096};              // control to audio
-    // Video handoff: the control thread sends each plan the audio thread
-    // activates (null after a stop) to the render thread, which swaps it in
-    // at its next frame and hands the previous one back to be freed.
-    spscQueue<std::shared_ptr<plan>> videoSubmitted_{maxVideoOutstanding};  // control to render
-    spscQueue<std::shared_ptr<plan>> videoRetired_{maxVideoOutstanding};    // render to control
 
     // Control thread only.
     std::shared_ptr<plan> confirmed_;     // the active plan, as the audio thread last reported
@@ -285,9 +270,6 @@ private:
     std::vector<notice> reported_;        // notices for the next collect()
     std::uint64_t latestSeq_ = 0;         // the last play()
     std::size_t outstanding_ = 0;         // transitions sent and not yet back
-    std::optional<std::shared_ptr<plan>>
-        videoUnsent_;                   // the newest plan for the render thread, waiting for room
-    std::size_t videoOutstanding_ = 1;  // the render thread's current plan, then each one sent
 
     // Audio thread only. Smart pointers here are only moved; the control
     // thread holds another reference to every plan, so none is freed here.
@@ -296,10 +278,6 @@ private:
     std::unique_ptr<transition> fading_;
     std::int64_t sampleClock_ = 0;
     double beatPosition_ = 0.0;
-
-    // Render thread only. Moved, never released: its old value goes back
-    // to the control thread.
-    std::shared_ptr<plan> videoActive_;
 
     // Shared counters.
     static_assert(realtimeAtomic<double> && realtimeAtomic<int> && realtimeAtomic<std::int32_t> &&

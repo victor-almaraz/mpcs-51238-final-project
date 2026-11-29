@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>espresso: build the instrument, write how it plays</title>
+<meta name="description" content="espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains, then write how they play.">
+<link rel="icon" href="images/favicon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="top">
+  <a class="name" href="./"><img src="images/mark.png" alt="">espresso</a>
+  <nav>
+    <a class="wide" href="docs/guide/installing.html">Install</a>
+    <a class="wide" href="docs/tutorials/instrument.html">Tutorials</a>
+    <a href="docs/index.html">Documentation</a>
+    <a href="https://github.com/victor-almaraz/mpcs-51238-final-project">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <div class="hero">
+    <h1>Build the instrument.<br><em>Write how it plays.</em></h1>
+    <p>espresso is a Linux-first music workstation you program in Lisp. Build synthesizers and effect chains from oscillators, filters, and delays. Play them from a MIDI keyboard, sound files, live web data, chance, or a sequencer. Change the code while it plays, and hear the change without stopping the sound.</p>
+    <div class="actions">
+      <a class="button primary" href="docs/guide/first-piece.html">Write your first piece</a>
+      <a class="button" href="docs/index.html">Read the manual</a>
+      <a class="button" href="https://github.com/victor-almaraz/mpcs-51238-final-project">Get the source</a>
+    </div>
+    <figure class="shot">
+      <img src="images/editor.png" width="1920" height="1200" alt="The espresso editor: a project's files, a Lisp file with an error underlined at its place, the console, and a status bar with the server's load, tempo, and beat.">
+      <figcaption>A mistake is underlined where it happens. The piece already playing keeps playing.</figcaption>
+    </figure>
+  </div>
+
+  <section>
+    <h2>Build instruments and effects</h2>
+    <p>An instrument or an effect is a class that connects primitives. Give a slot a control, and it appears on the piece's page as a knob, a slider, or a toggle. Instruments draw as synthesizer panels, and effect chains as pedalboards.</p>
+    <ul class="specs">
+      <li><strong>Primitives</strong> 79, from oscillators, filters, and envelopes to sample buffers and FFT processors</li>
+      <li><strong>Instruments</strong> Subtractive, FM, plucked string, sampler, and drum kit</li>
+      <li><strong>Effects</strong> Echo, chorus, reverb, overdrive, granular delay, spectral delay, and freeze</li>
+      <li><strong>Modulators</strong> LFO, random, envelope, envelope follower, and step</li>
+      <li><strong>Written in espresso</strong> Every library instrument and effect, in <code>lib/std/</code></li>
+    </ul>
+    <div class="split">
+      <figure class="shot">
+        <img src="images/page.png" width="1120" height="927" loading="lazy" alt="A page drawn from a piece: a synthesizer panel with knobs and a keyboard, over a pedalboard of chorus, echo, and reverb pedals.">
+        <figcaption>The <code>page-keys</code> example. The page is drawn from the piece's controls and served while it plays.</figcaption>
+      </figure>
+      <pre class="code"><span class="f">(import</span> <span class="s">"std/instruments"</span><span class="f">)</span>
+<span class="f">(import</span> <span class="s">"std/effects"</span><span class="f">)</span>
+
+<span class="c">;; A tremolo effect. The rate slot</span>
+<span class="c">;; is a knob on the tremolo's pedal.</span>
+<span class="f">(defclass</span> tremolo (effect)
+  ((rate <span class="k">:initarg :rate</span> <span class="k">:initform</span> <span class="n">5hz</span>
+         <span class="k">:accessor</span> rate
+         <span class="k">:control</span> (<span class="p">knob</span> <span class="k">:min</span> <span class="n">0.5hz</span> <span class="k">:max</span> <span class="n">15hz</span>))))
+
+<span class="f">(defmethod</span> <span class="p">process</span> ((tr tremolo) in out)
+  <span class="f">(let</span> ((swing (<span class="p">pipe</span> <span class="k">:control</span>)))
+    (<span class="p">lfo</span> <span class="k">:rate</span> (rate tr) <span class="k">:depth</span> <span class="n">0.5</span> <span class="k">:offset</span> <span class="n">0.5</span> <span class="k">:out</span> swing)
+    (<span class="p">gain</span> <span class="k">:in</span> in <span class="k">:amount</span> swing <span class="k">:out</span> out)))
+
+<span class="f">(defpiece</span> main ()
+  <span class="f">(let</span> ((synth (<span class="p">make</span> subtractive <span class="k">:cutoff</span> <span class="n">1200hz</span>))
+        (notes (<span class="p">keys</span> <span class="s">"Keys"</span>))
+        (dry   (<span class="p">pipe</span> <span class="k">:audio</span>))
+        (out   (<span class="p">pipe</span> <span class="k">:audio</span>)))
+    (<span class="f">define</span> panel (<span class="p">synth-panel</span> synth (<span class="p">section</span> <span class="s">"Keys"</span> notes)))
+    (<span class="p">play</span> synth notes dry)
+    (<span class="f">define</span> board
+      (<span class="p">chain</span> dry out (<span class="p">make</span> tremolo)
+             (<span class="p">make</span> echo <span class="k">:time</span> <span class="n">0.75beat</span>)
+             (<span class="p">make</span> reverb)))
+    (<span class="p">audio-out</span> <span class="k">:in</span> out <span class="k">:channel</span> <span class="n">0</span>)
+    (<span class="p">audio-out</span> <span class="k">:in</span> out <span class="k">:channel</span> <span class="n">1</span>)
+    (<span class="p">page</span> panel board)))</pre>
+    </div>
+  </section>
+
+  <section>
+    <h2>Decide how it plays</h2>
+    <p>Mix three kinds of music in one piece.</p>
+    <div class="cards">
+      <div class="card">
+        <h3>Acousmatic</h3>
+        <p>Load recordings, then play, granulate, delay, or freeze them. Play live or render to a file.</p>
+      </div>
+      <div class="card">
+        <h3>Aleatory</h3>
+        <p>Leave choices to seeded chance, random sequences, or live data: the weather, Wikimedia edits, Bluesky posts.</p>
+      </div>
+      <div class="card">
+        <h3>Automatic</h3>
+        <p>Run sequencers, metronomes, and MIDI clip loops on a beat clock at the piece's tempo, and let modulators turn the knobs.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Edit while it plays</h2>
+    <div class="split">
+      <div>
+        <p>Press Play to start a piece. Change the code and press Update. Parts you didn't touch keep their state, and changed parts crossfade in. Errors and warnings show at the line that caused them.</p>
+        <ul class="specs">
+          <li><strong>Completion</strong> Forms, primitives, and the keywords of each call</li>
+          <li><strong>Key schemes</strong> CUA, Emacs, Vim, and nano</li>
+          <li><strong>References</strong> The language and standard library, inside the editor</li>
+          <li><strong>Pages</strong> A piece's page in an editor tab or its own window</li>
+          <li><strong>Terminal editor</strong> The same projects, in a terminal</li>
+          <li><strong>Command line</strong> Play without an editor, or render to a file</li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <img src="images/completion.png" width="1120" height="700" loading="lazy" alt="Completion in the espresso editor, listing the parameters and ports of a primitive after a colon.">
+        <figcaption>Type <code>:</code> in a call to list its parameters and ports.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Built for real time</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Native engine</h3>
+        <p>C++, on PipeWire through JACK on Linux and Core Audio on macOS. The audio thread never allocates memory or takes a lock. New plans reach it through lock-free queues.</p>
+      </div>
+      <div class="card">
+        <h3>Multicore</h3>
+        <p>Independent parts of a piece run on worker threads. The output is bit-identical at any thread count.</p>
+      </div>
+      <div class="card">
+        <h3>Repeatable</h3>
+        <p>The same piece and seed render the same file every time. Change the seed for a different performance.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Get started</h2>
+    <div class="start">
+      <a href="docs/guide/installing.html"><strong>Install</strong><span>Build from source on Linux or macOS</span></a>
+      <a href="docs/guide/first-piece.html"><strong>Your first piece</strong><span>Play a tone, add a knob, change it while it plays</span></a>
+      <a href="docs/tutorials/instrument.html"><strong>Tutorials</strong><span>Pedals, web data, samples, and clip loops</span></a>
+      <a href="docs/language.html"><strong>Language reference</strong><span>Forms and controls, and the primitive reference</span></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="inner">
+    <span>espresso · AGPLv3</span>
+    <a href="docs/index.html">Documentation</a>
+    <a href="docs/resources/data-apis.html">Live data APIs</a>
+    <a href="https://github.com/victor-almaraz/mpcs-51238-final-project">GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

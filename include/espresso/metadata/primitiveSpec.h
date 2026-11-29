@@ -33,13 +33,15 @@ enum class dimension : std::uint8_t {
     choice,     ///< One name from a fixed list
     text,       ///< Free text, such as a device name or an OSC address
     list,       ///< A list of numbers
-    color,      ///< RGBA, each component 0 to 1 (straight alpha); `none` where allowed
     buffer,     ///< A buffer, named by index (`samples.md` §12.1)
     textList,   ///< A list of strings, such as JSON field paths or request headers (`io.md` §9.1)
 };
 
 /// Lowercase name of @p d, for messages.
 std::string_view toString(dimension d) noexcept;
+
+/// True when a value of dimension @p d is a number: not a choice, text, list, buffer, or text list.
+bool isNumeric(dimension d) noexcept;
 
 /// A set of pipe kinds, as bit flags.
 using kindSet = std::uint8_t;
@@ -59,23 +61,6 @@ inline constexpr kindSet controlPipes = bit(pipeKind::control);
 inline constexpr kindSet eventPipes = bit(pipeKind::event);
 /// Audio or control pipes: a signal.
 inline constexpr kindSet signalPipes = audioPipes | controlPipes;
-/// Video pipes.
-inline constexpr kindSet videoPipes = bit(pipeKind::video);
-
-/// An RGBA color, each component 0 to 1, straight alpha.
-using rgba = std::array<double, 4>;
-
-/// Channels of a control pipe that carries a color: R, G, B, A.
-inline constexpr int colorChannels = 4;
-
-/// True when @p x is a color component: 0 to 1. NaN is not.
-constexpr bool isColorComponent(double x) noexcept { return x >= 0.0 && x <= 1.0; }
-
-/// True when @p c is a color: colorChannels components, each 0 to 1.
-constexpr bool isColor(std::span<const double> c) noexcept {
-    return c.size() == colorChannels && std::ranges::all_of(c, isColorComponent);
-}
-
 /// True when @p set contains @p kind.
 constexpr bool contains(kindSet set, pipeKind kind) noexcept { return (set & bit(kind)) != 0; }
 
@@ -104,10 +89,6 @@ struct paramSpec {
     std::span<const std::string_view> choices = noNames;
     /// Default, for choice and text parameters.
     std::string_view defaultText = noText;
-    /// Default, for color parameters.
-    rgba defaultColor = {0.0, 0.0, 0.0, 1.0};
-    /// True when a color parameter accepts `none` (no fill, no stroke).
-    bool noneAllowed = false;
     /// True when a buffer parameter's node writes the buffer; false when it
     /// only reads it (`samples.md` §5.7).
     bool writes = false;
@@ -118,6 +99,14 @@ struct paramSpec {
     /// True when a number parameter also accepts `:page`, the project's
     /// page port, in the language (`io.md` §12.3). The IR holds the number.
     bool pagePort = false;
+    /// True when a number parameter takes a value in any unit, held in the
+    /// canonical one: `osc-in`'s `:initial`, the first value of a pipe
+    /// that carries hertz, seconds, or a level (`io.md` §12.3).
+    bool anyUnit = false;
+    /// True when a text parameter's value is part of what a node is: a node
+    /// whose value differs from the outgoing node's does not take over its
+    /// state (`primitives.md` §9.2.2). `clip-player`'s `bank`.
+    bool identity = false;
 };
 
 /// One input or output port of a primitive type.
@@ -181,7 +170,7 @@ struct constraint {
     std::string_view param = noText;
     /// The ports the rule names.
     std::span<const std::string_view> ports = noNames;
-    /// The channel count, for `rule::channels`.
+    /// The channel count, for `rule::channels`; the most entries, for `rule::atMost`.
     int count = 0;
     /// The accepted values, for `rule::oneOf`.
     std::span<const double> values = noValues;

@@ -36,6 +36,10 @@ public:
     /// outlive it.
     explicit oscBridge(pageEndpoint& pages) : pages_(pages) {}
 
+    /// Serves pages on @p port in place of the playing plan's page port
+    /// (`--page-port`); the piece's messages still go by the plan's port.
+    void listenOn(std::uint16_t port) { listenPort_ = port; }
+
     /// Opens the socket output is sent from, or gives nothing with the
     /// reason in its argument.
     using outputOpener = std::function<std::optional<protocol::udpSocket>(std::string& error)>;
@@ -69,6 +73,7 @@ private:
     void sendPages(primitives::ioHub& io, const primitives::oscPacket& p);
 
     std::optional<std::reference_wrapper<pageEndpoint>> pages_;
+    std::optional<std::uint16_t> listenPort_;  // --page-port, in place of the plan's
     // The UDP ports OSC inputs asked for, at the generation scanned_ saw.
     std::vector<std::uint16_t> wanted_;
     primitives::generationWatch scanned_;

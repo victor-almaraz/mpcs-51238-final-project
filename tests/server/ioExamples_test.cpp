@@ -1,4 +1,4 @@
-// The M6 examples play as described (io.md §15.1): each IR file runs on the
+// The M6 examples play as described (io.md §15.1): each piece runs on the
 // engine, its sources fed through the hub as their bridges would feed them.
 // No device opens and no request is made.
 
@@ -37,7 +37,7 @@ constexpr int rate = 48000;
 constexpr std::size_t second = rate;
 constexpr std::uint16_t pagePort = 8000;
 
-// Plays examples/NAME/NAME.ir.json with silence on the device inputs,
+// Plays examples/NAME/NAME.lisp with silence on the device inputs,
 // one block in, so its plan is active.
 class piece : public support::examplePiece {
 public:
@@ -58,17 +58,14 @@ public:
         return {};
     }
 
-    // An OSC message from a page, as the page bridge delivers it.
-    void page(const protocol::message& m) { support::deliverPage(io(), pagePort, m); }
-
-    // The values of the /level messages sent to the page port since the
-    // last call.
+    // The values of the level messages sent to the page port since the
+    // last call: /level, or a meter's under its section (/output/level).
     std::vector<float> levels() {
         std::vector<float> out;
         io().drainOscOut([&](std::uint16_t port, const primitives::oscPacket& p) {
             if (port != pagePort) return;
             const auto m = protocol::decode(server::bytesOf(p.used()));
-            if (m && m->address == "/level" && m->float32(0)) out.push_back(*m->float32(0));
+            if (m && m->address.ends_with("/level") && m->float32(0)) out.push_back(*m->float32(0));
         });
         return out;
     }
@@ -163,7 +160,7 @@ TEST_CASE("report posts its loudness at the start and every four beats (io.md 15
 TEST_CASE("page-keys plays the page's notes through its cutoff and sends its level (io.md 15.1)") {
     piece p("page-keys");
     REQUIRE(p.graph().pagePort == pagePort);
-    p.page({.address = "/cutoff", .args = {0.8f}});
+    p.page({.address = "/cutoff", .args = {2000.0f}});  // the synth panel's knob, in hertz
     p.page({.address = "/note", .args = {60.0f, 100.0f}});
     p.run(second / 2);
     CHECK(recent(p, second / 4) > 0.005);

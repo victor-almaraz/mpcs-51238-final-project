@@ -1,0 +1,7 @@
+{
+  "rack": {
+    "probes": [
+      {"set": {"/cable/lfo-tri/vco1-fm": 1}, "probe": "document.querySelectorAll('#cables path').length"}
+    ]
+  }
+}

@@ -1,0 +1,243 @@
+{
+  "spectral-audioscape": {
+    "seconds": 24,
+    "with": {
+      "/freeze/on": {
+        "/freeze/chance": 1
+      }
+    }
+  },
+  "organ-pad": {
+    "seconds": 18,
+    "with": {
+      "/tape-loop/damping": {
+        "/tape-loop/repeats": 1
+      }
+    }
+  },
+  "autoband": {
+    "seconds": 10,
+    "with": {
+      "/ratio": {
+        "/lead": 0
+      },
+      "/index": {
+        "/lead": 0
+      },
+      "/level-3": {
+        "/lead": 0
+      },
+      "/attack-2": {
+        "/lead": 0
+      },
+      "/decay-2": {
+        "/lead": 0
+      },
+      "/sustain-2": {
+        "/lead": 0
+      },
+      "/release-2": {
+        "/lead": 0
+      },
+      "/echo/feedback": {
+        "/lead": 0
+      },
+      "/echo/damping": {
+        "/lead": 0
+      },
+      "/echo/mix": {
+        "/lead": 0
+      },
+      "/echo/on": {
+        "/lead": 0
+      },
+      "/snare-level": {
+        "/drums": 1
+      },
+      "/snare-decay": {
+        "/drums": 1
+      }
+    }
+  },
+  "mini-clone": {
+    "keys": true,
+    "start": {
+      "/power": 1.0,
+      "/main": 1.0,
+      "/wheel/mod": 0.0,
+      "/volume": 0.7,
+      "/tune": 0.0,
+      "/glide": 0.0,
+      "/modmix": 0.0,
+      "/osc/mod": 0.0,
+      "/osc3/control": 1.0,
+      "/osc1/range": 3.0,
+      "/osc1/wave": 2.0,
+      "/osc2/range": 3.0,
+      "/osc2/freq": 0.108,
+      "/osc2/wave": 2.0,
+      "/osc3/range": 3.0,
+      "/osc3/freq": -0.108,
+      "/osc3/wave": 3.0,
+      "/mix/osc1": 0.8,
+      "/mix/osc1/on": 1.0,
+      "/mix/ext": 0.0,
+      "/mix/ext/on": 0.0,
+      "/mix/osc2": 0.6,
+      "/mix/osc2/on": 1.0,
+      "/mix/noise": 0.3,
+      "/mix/noise/on": 0.0,
+      "/noise/pink": 0.0,
+      "/mix/osc3": 0.4,
+      "/mix/osc3/on": 1.0,
+      "/filter/mod": 0.0,
+      "/filter/kb1": 1.0,
+      "/filter/kb2": 0.0,
+      "/filter/cutoff": 0.0,
+      "/filter/emphasis": 0.3,
+      "/filter/amount": 2.5,
+      "/filter/attack": 0.01,
+      "/filter/decay": 0.24,
+      "/filter/sustain": 0.3,
+      "/amp/attack": 0.01,
+      "/amp/decay": 0.18,
+      "/amp/sustain": 0.8,
+      "/a440": 0.0,
+      "/glide/on": 1.0,
+      "/decay/on": 1.0
+    },
+    "input": "examples/grain-cloud/samples/glass.wav",
+    "with": {
+      "/wheel/mod": {
+        "/filter/mod": 1
+      },
+      "/modmix": {
+        "/filter/mod": 1,
+        "/wheel/mod": 1
+      },
+      "/osc/mod": {
+        "/wheel/mod": 1
+      },
+      "/filter/mod": {
+        "/wheel/mod": 1
+      },
+      "/noise/pink": {
+        "/mix/noise/on": 1
+      },
+      "/mix/noise": {
+        "/mix/noise/on": 1
+      },
+      "/mix/ext": {
+        "/mix/ext/on": 1
+      },
+      "/mix/ext/on": {
+        "/mix/ext": 1
+      },
+      "/glide/on": {
+        "/glide": 1
+      }
+    }
+  },
+  "rack": {
+    "keys": true,
+    "start": {
+      "/lfo/rate": 2.0,
+      "/env1/attack": 0.005,
+      "/env1/decay": 0.3,
+      "/env1/sustain": 0.6,
+      "/env1/release": 0.4,
+      "/env2/attack": 0.01,
+      "/env2/decay": 0.4,
+      "/env2/sustain": 0.2,
+      "/env2/release": 0.3,
+      "/vco1/octave": 0.0,
+      "/vco1/tune": 0.0,
+      "/vco1/fm": 0.0,
+      "/vco1/width": 0.5,
+      "/vco1/pwm": 0.0,
+      "/vco2/octave": 0.0,
+      "/vco2/tune": 0.07,
+      "/vco2/fm": 0.0,
+      "/vco2/width": 0.5,
+      "/vco2/pwm": 0.0,
+      "/mix/1": 0.7,
+      "/mix/2": 0.5,
+      "/mix/3": 0.5,
+      "/vcf/cutoff": 800.0,
+      "/vcf/q": 1.5,
+      "/vcf/cv": 3.0,
+      "/vca/level": 0.0,
+      "/delay/time": 0.3,
+      "/delay/feedback": 0.35,
+      "/delay/mix": 0.25,
+      "/out/volume": 0.6,
+      "/kbd/mod": 0.0,
+      "/cable/kbd-pitch/vco1-pitch": 1,
+      "/cable/kbd-pitch/vco2-pitch": 1,
+      "/cable/vco1-saw/mix-1": 1,
+      "/cable/vco2-pulse/mix-2": 1,
+      "/cable/mix-out/vcf-in": 1,
+      "/cable/vcf-low/vca-in": 1,
+      "/cable/env1-out/vca-cv": 1,
+      "/cable/env2-out/vcf-cv": 1,
+      "/cable/kbd-gate/env1-gate": 1,
+      "/cable/kbd-gate/env2-gate": 1,
+      "/cable/vca-out/delay-in": 1,
+      "/cable/delay-out/out-l": 1,
+      "/cable/delay-out/out-r": 1
+    },
+    "excused": {
+      "/cable/*": "skip: each cable is one patch point; the page audit checks the patch, and the start patch is the page's"
+    },
+    "with": {
+      "/kbd/mod": {
+        "/cable/kbd-mod/vco1-fm": 1,
+        "/vco1/fm": 1
+      },
+      "/lfo/rate": {
+        "/cable/lfo-tri/vco1-fm": 1,
+        "/vco1/fm": 1
+      },
+      "/vco1/fm": {
+        "/cable/lfo-tri/vco1-fm": 1
+      },
+      "/vco1/width": {
+        "/cable/vco1-pulse/mix-3": 1,
+        "/mix/3": 0.5
+      },
+      "/vco1/pwm": {
+        "/cable/lfo-tri/vco1-pwm": 1,
+        "/cable/vco1-pulse/mix-3": 1,
+        "/mix/3": 0.5
+      },
+      "/vco2/fm": {
+        "/cable/lfo-tri/vco2-fm": 1
+      },
+      "/vco2/pwm": {
+        "/cable/lfo-tri/vco2-pwm": 1
+      },
+      "/mix/3": {
+        "/cable/vco1-tri/mix-3": 1
+      }
+    },
+    "ranges": {
+      "/vcf/cutoff": [
+        20,
+        20000
+      ]
+    }
+  },
+  "edits": {
+    "excused": {
+      "*": "plays only from a live Wikimedia stream, which an offline render does not open"
+    }
+  },
+  "firehose": {
+    "excused": {
+      "*": "plays only from a live Bluesky stream, which an offline render does not open"
+    }
+  },
+  "freeze-pedal": {
+    "input": "examples/grain-cloud/samples/glass.wav"
+  }
+}

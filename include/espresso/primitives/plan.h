@@ -20,7 +20,7 @@
 
 #include <espresso/metadata/graph.h>
 #include <espresso/primitives/buffer.h>
-#include <espresso/primitives/frame.h>
+#include <espresso/primitives/clip.h>
 #include <espresso/primitives/io.h>
 #include <espresso/primitives/pipeTable.h>
 #include <espresso/primitives/primitive.h>
@@ -195,9 +195,8 @@ using dependencyList = perNode<std::uint32_t>;
 /// most of it runs inside the tasks: each audio and event pipe of the
 /// table, and each private pipe, starts (zeroed or emptied for the block)
 /// just before the node that first uses it in the order runs, when that
-/// node writes it, and each audio pipe publishes its last samples just
-/// after the node that last writes it. The audio thread does the rest,
-/// before and after every node. Built on the builder thread with the
+/// node writes it. The audio thread does the rest, before and after every
+/// node. Built on the builder thread with the
 /// order's schedule; the audio thread and the workers only read it.
 ///
 /// A start in a node is race-free: the node is the first in the order to
@@ -209,19 +208,16 @@ struct pipeWork {
     perNode<metadata::pipeRef> starts;
     /// The private pipes each node starts before it runs.
     perNode<std::shared_ptr<aPipe>> privateStarts;
-    /// The table's audio pipes each node publishes after it runs
-    /// (aPipe::publish).
-    perNode<metadata::pipeRef> publishes;
     /// For each node, the work it does on pipes, as bits: one byte the
     /// runner reads for the many nodes that do none. `touchesPipes` when it
-    /// starts or publishes a table pipe or starts a private pipe without a
+    /// starts a table pipe or a private pipe without a
     /// target; `touchesForwarding` when it starts a private pipe with one
     /// (aPipe::hasTarget). A plan whose private pipes forward starts none
     /// of those (`threads.md` §4.2.5), so its runner skips a node with
     /// only the second bit without reading its pipes.
     std::vector<std::uint8_t> touches;
-    /// The bit of `touches` for a table pipe's start or publish, or a
-    /// start of a private pipe without a target.
+    /// The bit of `touches` for a table pipe's start, or a start of a
+    /// private pipe without a target.
     static constexpr std::uint8_t touchesPipes = 1;
     /// The bit of `touches` for a start of a private pipe with a target.
     static constexpr std::uint8_t touchesForwarding = 2;
@@ -235,9 +231,8 @@ struct pipeWork {
     /// writer runs.
     std::vector<std::shared_ptr<aPipe>> serialPrivateStarts;
     /// The pipes the audio thread ends after every node has run
-    /// (pipeTable::endBlock): feedback audio and control pipes, and audio
-    /// pipes no node writes. The end of a control pipe that is not
-    /// feedback does nothing.
+    /// (pipeTable::endBlock): feedback audio and control pipes, which swap
+    /// their buffers.
     std::vector<metadata::pipeRef> serialEnds;
 };
 
@@ -261,16 +256,16 @@ struct nodeSchedule {
 };
 
 /// The least estimated cost of a task by default, in nanoseconds a block
-/// (`threads.md` §5.2, proposed): a task's bookkeeping, about a
+/// (`threads.md` §5.2): a task's bookkeeping, about a
 /// microsecond, then stays a few percent of its work.
 inline constexpr double defaultMinimumTaskCost = 20'000.0;
 
 /// The least estimated saving for which a schedule runs in parallel by
 /// default, in nanoseconds a block (`scheduleOptions::minimumParallelSaving`,
-/// `threads.md` §6.1.1). Calibrated on Release renders of every example on
-/// the development Mac at 2 threads: each example that renders slower in
-/// parallel is estimated to save nothing, and the one estimated to save
-/// least while rendering faster saves 7.5 µs.
+/// `threads.md` §6.1.1). In Release renders of every example at 2 threads
+/// on the reference machine (Intel Core i5-7360U), each example that
+/// renders slower in parallel is estimated to save nothing, and the one
+/// estimated to save least while rendering faster saves 7.5 µs.
 inline constexpr double defaultMinimumParallelSaving = 4'000.0;
 
 /// How the builder makes the schedules of plans and crossfades
@@ -330,21 +325,15 @@ public:
     /// Seconds each node has spent in process(), parallel to `nodes`, when
     /// the engine profiles (`engineOptions::profile`); written by the thread
     /// that runs the node, the audio thread or a worker, and read once the
-    /// plan has stopped (`threads.md` §11).
+    /// plan has stopped.
     std::vector<double> seconds;
-    /// Video-domain primitives, in execution order: the nodes that read or
-    /// write a video pipe. The render thread runs them once per frame; the
-    /// audio thread and the workers never do (§3).
-    std::vector<std::shared_ptr<primitive>> videoNodes;
-    /// The frame the visual layer shows: the input of the first
-    /// `videoOut`, or null.
-    std::shared_ptr<const vPipe> display;
     /// The buffers the plan declares, in declaration order, held for as
     /// long as the plan lives (`samples.md` §3.1).
     std::vector<std::shared_ptr<sampleBuffer>> buffers;
     /// Pipe declarations applied when the plan becomes active.
     std::vector<metadata::pipeDecl> pipes;
-    /// Every pipe the plan touches, sorted and unique.
+    /// Every pipe the plan touches except the tempo pipe, which persists
+    /// and is never cleared or swapped; sorted and unique.
     std::vector<metadata::pipeRef> used;
     /// The plan's feedback pipes, sorted.
     std::vector<metadata::pipeRef> feedback;
@@ -356,10 +345,6 @@ public:
     int meter = 4;
 };
 
-/// Decodes the image file at @p path. Returns no image, with @p error set,
-/// when it cannot.
-using imageLoader = std::function<std::optional<image>(std::string_view path, std::string& error)>;
-
 /// What building needs from the engine.
 struct buildEnv {
     /// The engine's pipes.
@@ -368,12 +353,13 @@ struct buildEnv {
     ioHub& io;
     /// Sample rate and block size.
     prepareInfo info;
-    /// Decodes image files; may be empty.
-    const imageLoader& loadImage;
     /// The engine's live buffers, for adoption and the memory bound.
     bufferPool& buffers;
     /// Decodes audio files; may be empty.
     const sampleLoader& loadSample;
+    /// The engine's clip banks (`canvas.md` §5.1); without them, each node
+    /// that plays clips has a bank of its own.
+    std::optional<std::reference_wrapper<clipBanks>> clips = std::nullopt;
     /// How the plan's schedule is made.
     scheduleOptions schedule = {};
 };

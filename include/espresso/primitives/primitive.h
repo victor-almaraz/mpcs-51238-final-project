@@ -26,14 +26,16 @@ struct prepareInfo {
     double sampleRate = 48000.0;
     /// Largest block, in samples.
     int blockSize = 256;
-    /// Video frame width, in pixels.
-    int frameWidth = 1280;
-    /// Video frame height, in pixels.
-    int frameHeight = 720;
 };
 
 /// Most device channels a callback passes to the engine.
 inline constexpr int maxDeviceChannels = 64;
+
+/// Beats within which two beat positions count as the same. The beat
+/// clock is a sum of per-block increments, so a beat that falls on a block
+/// boundary may be reached a rounding error early or late; it is far below
+/// one sample at any tempo and sample rate the engine runs at.
+inline constexpr double beatTolerance = 1e-9;
 
 /// Device audio buffers for one callback: one span per channel, each as
 /// long as the callback. Empty when the engine runs without a device
@@ -106,8 +108,9 @@ public:
     std::string_view type() const noexcept { return type_; }
 
     /// Sets the fade for the next block: output gain ramps from
-    /// @p gainStart to @p gainEnd. A retiring primitive's control writes
-    /// and its events other than note-offs are discarded (§9.3.4).
+    /// @p gainStart to @p gainEnd. @p retiring marks a primitive fading out
+    /// with its plan, whose control writes and events other than note-offs
+    /// are discarded (§9.3.4).
     /// @p finalBlock marks a retiring primitive's last block. Called by
     /// the engine.
     void setFade(float gainStart, float gainEnd, bool retiring,

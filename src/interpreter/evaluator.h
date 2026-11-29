@@ -1,10 +1,11 @@
 // Internal: the evaluator and graph builder behind compile().
 //
-// Values are small structs; heap objects (vectors, closures, builtins,
-// mapped pipes, environments) are shared_ptrs. Closures and environments
-// refer to each other, so the evaluator also registers every object and,
-// when the compilation ends, clears each one's references, which breaks
-// the cycles before the objects are freed. A compilation is short and
+// Values are small structs; heap objects (the subclasses of object:
+// vectors, closures, builtins, mapped pipes, instances, classes, generic
+// functions, page elements, and environments) are shared_ptrs. Closures
+// and environments refer to each other, so the evaluator also registers
+// every object and, when the compilation ends, clears each one's
+// references, which breaks the cycles before the objects are freed. A compilation is short and
 // builds one graph, so it needs no collector.
 
 #pragma once
@@ -27,6 +28,7 @@
 #include <espresso/interpreter/compiler.h>
 #include <espresso/interpreter/reader.h>
 #include <espresso/metadata/graph.h>
+#include <espresso/metadata/pageSpec.h>
 #include <espresso/metadata/primitiveSpec.h>
 
 namespace interpreter::detail {
@@ -63,6 +65,7 @@ enum class kind : std::uint8_t {
     mapped,
     instance,
     generic,
+    element,  // a display or a group of the page (dsl-ui.md §5)
 };
 
 struct value {
@@ -72,7 +75,7 @@ struct value {
     double number = 0.0;                                     // real; quantity, canonical
     metadata::dimension dim = metadata::dimension::number;   // quantity
     interned text;                                           // symbol, keyword, string; node: its ID
-    std::shared_ptr<object> obj;  // vector, closure, builtin, mapped, instance, generic
+    std::shared_ptr<object> obj;  // vector, closure, builtin, mapped, instance, generic, element
     metadata::pipeRef pipe{};                                // pipe
     metadata::bufferRef buffer{};                            // buffer
     int channels = 1;                                        // pipe, buffer
@@ -81,10 +84,6 @@ struct value {
     // A number without a unit.
     bool isPlainNumber() const noexcept { return k == kind::integer || k == kind::real; }
     bool isNumber() const noexcept { return isPlainNumber() || k == kind::quantity; }
-    // A plain number from 0 to 1: a color component.
-    bool isColorComponent() const noexcept {
-        return isPlainNumber() && metadata::isColorComponent(asDouble());
-    }
     bool isSymbolic() const noexcept { return k == kind::pipe || k == kind::mapped; }
     double asDouble() const noexcept { return k == kind::integer ? static_cast<double>(integer) : number; }
     // The integer a plain number equals: an integer, or a real with an
@@ -115,7 +114,8 @@ inline value makeBoolean(bool b) {
     return v;
 }
 
-// A value of a heap kind: a vector, closure, builtin, instance, or generic.
+// A value of a heap kind: a vector, closure, builtin, instance, generic, or
+// page element.
 inline value makeObject(kind k, std::shared_ptr<object> obj) {
     value v;
     v.k = k;
@@ -143,9 +143,10 @@ inline value makeQuantity(double x, metadata::dimension d) {
     return v;
 }
 
-// "a time", "an interval": for messages.
+// "a time", "an interval", "beats": for messages.
 inline std::string article(metadata::dimension d) {
-    const std::string name(metadata::toString(d));
+    std::string name(metadata::toString(d));
+    if (d == metadata::dimension::beats) return name;
     return (name.front() == 'i' ? "an " : "a ") + name;
 }
 
@@ -208,8 +209,9 @@ struct builtinObject : object {
     std::string name;
     fn math;                                                 // positional form, if any
     metadata::optionalRef<metadata::primitiveSpec> primitive;  // keyword form, if any
-    // What a positional builtin's call may carry: keyword arguments (buffer),
-    // and :key, when the call makes something it names (mapper, buffer).
+    // What a positional builtin's call may carry: keyword arguments (buffer
+    // and the page kinds, such as knob), and :key, when the call makes
+    // something it names (mapper, buffer, and the page kinds).
     struct traits {
         bool keywords = false;
         bool names = false;
@@ -228,6 +230,12 @@ struct slotSpec {
     std::shared_ptr<environment> env;       // where the initform evaluates: its defclass's
     std::size_t file = 0;                   // and in that defclass's file
     std::vector<interned> accessors;        // the class's own accessors for the slot
+    // The page control a pedal or a synth panel draws the slot as (dsl-ui.md
+    // §5.2): a call such as (knob "Gain" :max 1), evaluated where its
+    // defclass is written, with the slot's value as its :initial.
+    metadata::optionalRef<datum> control;
+    std::shared_ptr<environment> controlEnv;
+    std::size_t controlFile = 0;
 };
 
 struct classObject : object {
@@ -244,6 +252,13 @@ struct classObject : object {
 struct instanceObject : object {
     std::shared_ptr<const classObject> cls;
     std::vector<value> slots;  // in the order of cls->slots
+    // Its :control slots are on the page (pedal, synth-panel, section).
+    bool drawn = false;
+    // Its nodes are built (play, process, a modulator's signal): its slots
+    // are read, so drawing or modulating them would change nothing.
+    bool sealed = false;
+    // The group that drew its controls, for route.
+    std::shared_ptr<struct elementObject> drawnIn;
     void clear() noexcept override { slots.clear(); }
 };
 
@@ -289,6 +304,29 @@ struct mappedObject : object {
     }
 };
 
+// An element of the page (dsl-ui.md §5): a control, a display, or a group,
+// as the language made it. Its layout node takes its children and its
+// address when the page is laid out (evaluator::finishPage).
+struct elementObject : object {
+    metadata::pageNode node;                                       // kind, label, address, params
+    std::vector<std::shared_ptr<elementObject>> children;          // a group's
+    std::map<std::string, metadata::dimension, std::less<>> dims;  // the dimensions of quantities given
+    std::vector<std::string> nodeIds;                              // a control's or display's nodes
+    // Nodes that send to addresses under the element's: each node's ID and
+    // the address's tail, as a clips row's /playing and /queued.
+    std::vector<std::pair<std::string, std::string>> reports;
+    std::optional<metadata::pipeRef> pipe;                         // a control's pipe
+    sourceSpan span;                                               // its call
+    bool labelled = false;                                         // a label given
+    bool explicitAddress = false;                                  // :address given
+    bool placed = false;                                           // in a group
+    // The audio pipes the instrument or effect it draws reads and writes
+    // (route), for the routing a page's tabs show.
+    std::vector<metadata::pipeRef> reads;
+    std::vector<metadata::pipeRef> writes;
+    void clear() noexcept override { children.clear(); }
+};
+
 // Thrown to abort a compilation; caught by compile(). The message is
 // what().
 struct failure : std::runtime_error {
@@ -327,6 +365,8 @@ public:
     // Reads @p source, evaluates it, and builds the entry piece. An
     // evaluator compiles once: closures keep spans into its read result.
     static compileResult compile(std::string_view source, const std::string& file, compileOptions options);
+    // The global names that are builtins and not primitives, sorted (builtinNames()).
+    static std::vector<std::string> builtinNames();
 
     ~evaluator();
     evaluator(const evaluator&) = delete;
@@ -356,6 +396,8 @@ private:
     value evalForm(const datum& d, const std::shared_ptr<environment>& env);
     value evalList(const datum& d, const std::shared_ptr<environment>& env);
     value evalCall(const datum& d, const std::shared_ptr<environment>& env);
+    // The arguments of call @p d, evaluated in @p env.
+    callContext callArguments(const datum& d, const std::shared_ptr<environment>& env);
     value formQuote(const datum& d);
     value formIf(const datum& d, const std::shared_ptr<environment>& env);
     value formCond(const datum& d, const std::shared_ptr<environment>& env);
@@ -397,6 +439,16 @@ private:
         raise(span, message);
     }
     [[noreturn]] void raise(const sourceSpan& span, const std::string& message) const;
+    // Fails at page element @p e's call, in the file it was written in,
+    // which a check made once the piece is built is not (page.cpp).
+    template <typename... Parts>
+    [[noreturn]] void failAt(const elementObject& e, const Parts&... parts) {
+        std::string message;
+        ((message += parts), ...);
+        raiseAt(e.node.src, e.span, message);
+    }
+    [[noreturn]] void raiseAt(const std::optional<metadata::sourceSpan>& src, const sourceSpan& span,
+                              const std::string& message);
     [[noreturn]] void failArity(const closureObject& f, const callContext& c) const;
     interned intern(std::string_view s);
     std::string show(const value& v) const;
@@ -433,14 +485,36 @@ private:
     value length(callContext& c);
     value stringAppend(callContext& c);
     value channelCount(callContext& c);
-    value rgb(callContext& c);
-    value hsb(callContext& c);
-    metadata::rgba colorComponents(callContext& c, std::string_view name, std::string_view parts);
-    value colorValue(const metadata::rgba& color);
     value math(const metadata::primitiveSpec& spec, callContext& c);
     void checkOperands(const metadata::primitiveSpec& spec, const callContext& c) const;
     value tempo(callContext& c);
     value mapper(callContext& c);
+
+    // The page (page.cpp).
+    void installPageBuiltins();
+    static std::string pageName(const elementObject& e);
+    value textValue(kind k, std::string_view text);
+    metadata::paramValue pageParam(std::string_view who, const metadata::paramSpec& spec, const value& v,
+                                   const sourceSpan& span);
+    value emitPrimitive(std::string_view type, const callContext& at,
+                        const std::vector<std::pair<std::string_view, value>>& args);
+    std::shared_ptr<elementObject> pageElement(const metadata::pageKindSpec& spec, callContext& c);
+    metadata::dimension pageRange(elementObject& e, const callContext& c);
+    value pageControl(const metadata::pageKindSpec& spec, callContext& c);
+    value pageSpace(const metadata::pageKindSpec& spec, callContext& c);
+    value route(callContext& c);
+    void routeTabs();
+    value controlRange(callContext& c);
+    value showModulation(callContext& c);
+    value pageDisplay(const metadata::pageKindSpec& spec, callContext& c);
+    value pageGroupCall(const metadata::pageKindSpec& spec, callContext& c);
+    void pageItems(const value& v, const sourceSpan& span, std::vector<std::shared_ptr<elementObject>>& out);
+    void slotControls(instanceObject& inst, std::vector<std::shared_ptr<elementObject>>& out,
+                      std::string_view who, const sourceSpan& span);
+    std::shared_ptr<elementObject> pageGroup(std::string_view kind,
+                                             std::vector<std::shared_ptr<elementObject>> items,
+                                             const sourceSpan& span);
+    void finishPage();
 
     // Graph building (graph.cpp).
     value makePipe(const datum& form, const std::shared_ptr<environment>& env);
@@ -495,6 +569,10 @@ private:
     std::map<std::string, int> occurrences_;
     std::set<std::string> keys_;
     std::set<std::string> ids_;
+    // The page under construction (page.cpp).
+    std::map<metadata::pipeRef, std::shared_ptr<elementObject>> controls_;  // by their pipes
+    std::vector<std::shared_ptr<elementObject>> pageElements_;  // controls, displays, and groups, as made
+    std::shared_ptr<elementObject> page_;                                   // the piece's (page ...)
 };
 
 // Restores the instance path, after a step pushed on it, for its lifetime.

@@ -1,83 +1,49 @@
-// Every example's NAME/NAME.lisp, in a folder of its own with its samples
-// and its project.lisp when it has one, compiles to the NAME.ir.json beside
-// it (interpreter.md §14.1), and every project of several files, entered at
-// main.lisp, compiles to valid IR. Set
-// ESPRESSO_UPDATE_EXAMPLES=1 to rewrite the IR files after an intended
-// change, then review the diff.
+// Every example compiles to valid IR the same way every time
+// (interpreter.md §14.1): each piece of one file, NAME/NAME.lisp with its
+// project.lisp when it has one, and each project of several files, entered
+// at main.lisp (§10.3: the same IDs every time). The server's tests play
+// the pieces and check that each behaves as described. The GUI editor's
+// templates, from which New Project starts, compile the same way. Each
+// example's page is drawn from its layout or is its own.
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 #include <espresso/interpreter/compiler.h>
-#include <espresso/interpreter/project.h>
 #include <espresso/ir/ir.h>
+#include <espresso/metadata/graph.h>
 
 #include "support/compile.h"
-#include "support/files.h"
 #include "support/unwrap.h"
 
 namespace fs = std::filesystem;
 
-TEST_CASE("examples compile to their IR files") {
-    const fs::path examples = fs::path(ESPRESSO_SOURCE_DIR) / "examples";
-    // The C library reports an environment value by pointer; only its
-    // presence is read.
-    // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing in the suite modifies the environment
-    const bool update = std::getenv("ESPRESSO_UPDATE_EXAMPLES") != nullptr;
-    std::size_t count = 0;
-    // A folder's piece is the one with an IR file of its name; projects of
-    // several files live in folders without one.
-    std::vector<fs::path> pieces;
-    for (const auto& entry : fs::directory_iterator(examples)) {
-        const fs::path own = entry.path() / (entry.path().filename().string() + ".lisp");
-        if (entry.is_directory() && fs::exists(fs::path(own).replace_extension(".ir.json")))
-            pieces.push_back(own);
-    }
+TEST_CASE("example pieces compile to the same valid IR every time") {
+    const auto pieces = support::examplePieces();
     for (const fs::path& lisp : pieces) {
-        {
-            ++count;
-            const fs::path irFile = fs::path(lisp).replace_extension(".ir.json");
-            DYNAMIC_SECTION(fs::relative(lisp, examples).string()) {
-                const auto source = support::readText(lisp);
-                // A folder's project file gives its page port, as the editor's does.
-                const fs::path projectPath = lisp.parent_path() / interpreter::projectFile;
-                const auto projectText =
-                    fs::exists(projectPath) ? std::optional(support::readText(projectPath)) : std::nullopt;
-                // A piece of one file: no loader, so an import is an error.
-                const auto compileIt = [&] {
-                    return interpreter::compileProject(source, lisp.filename().string(), {}, projectText, {});
-                };
-                const auto compiled = compileIt();
-                INFO(
-                    (compiled.projectErrors.empty() ? std::string() : compiled.projectErrors.front().text()));
-                const auto& result = compiled.piece;
-                INFO(result.text());
-                REQUIRE(result.ok());
-                const auto& graph = support::unwrap(result.graph);
-                CHECK(ir::write(graph) == ir::write(support::unwrap(compileIt().piece.graph)));
-                if (update) {
-                    std::ofstream(irFile, std::ios::binary) << ir::write(graph, 2) << '\n';
-                }
-                REQUIRE(fs::exists(irFile));
-                const auto expected = ir::read(support::readText(irFile));
-                INFO(expected.text());
-                REQUIRE(expected.ok());
-                CHECK(support::unwrap(expected.graph) == graph);
-            }
+        DYNAMIC_SECTION(lisp.parent_path().filename().string()) {
+            const auto& graph = support::pieceGraph(lisp);
+            const auto again = support::compileExample(lisp);
+            REQUIRE(again.piece.ok());
+            const auto text = ir::write(graph);
+            CHECK(text == ir::write(support::unwrap(again.piece.graph)));
+            const auto problems = ir::validate(graph);
+            CHECK(problems.empty());
+            const auto back = ir::read(text);
+            INFO(back.text());
+            REQUIRE(back.ok());
+            CHECK(support::unwrap(back.graph) == graph);
         }
     }
-    CHECK(count >= 3);
+    CHECK(pieces.size() >= 14);
 }
 
-// A project of several files has no IR file to compare with. Its main.lisp,
-// with its project file and imports from its folder, compiles to the same
+// A project of several files: its main.lisp, with its project file and
+// imports from its folder, compiles to the same
 // IR twice, and that IR passes the schema and the semantic checks and
 // reads back as the same graph.
 TEST_CASE("example projects of several files compile to valid IR") {
@@ -94,4 +60,60 @@ TEST_CASE("example projects of several files compile to valid IR") {
         }
     }
     CHECK(projects.size() >= 3);
+}
+
+// Each of the GUI editor's templates (patterns.md §27), a project entered at
+// main.lisp, compiles to valid IR the same way every time.
+TEST_CASE("the editor's templates compile to valid IR") {
+    const auto templates = support::exampleProjects("src/apps/editor/templates");
+    for (const fs::path& root : templates) {
+        DYNAMIC_SECTION(root.filename().string()) {
+            const auto graph = support::projectGraph(root);
+            const auto text = ir::write(graph);
+            CHECK(text == ir::write(support::projectGraph(root)));
+            CHECK(ir::validate(graph).empty());
+        }
+    }
+    CHECK(templates.size() >= 3);
+}
+
+namespace {
+
+// The addresses of a layout's elements, at any depth.
+void addresses(const metadata::pageNode& node, std::set<std::string>& out) {
+    if (!node.address.empty()) out.insert(node.address);
+    for (const auto& child : node.children) addresses(child, out);
+}
+
+}  // namespace
+
+// An example with a page draws it from its layout (dsl-ui.md §7.1) or has
+// its own ui/index.html, never both, since the project's page would hide
+// the drawn one. A drawn page shows every control of the piece: each
+// osc-in on the page port with an :initial is a control of its layout.
+TEST_CASE("each example's page is drawn from its layout or is its own, and shows every control") {
+    int drawn = 0;
+    for (const auto& e : fs::directory_iterator(fs::path(ESPRESSO_SOURCE_DIR) / "examples")) {
+        if (!fs::is_directory(e.path())) continue;
+        const bool project = fs::exists(e.path() / "main.lisp");
+        const auto single = e.path() / (e.path().filename().string() + ".lisp");
+        if (!project && !fs::exists(single)) continue;
+        const auto graph = project ? support::projectGraph(e.path()) : support::pieceGraph(single);
+        if (!graph.pagePort) continue;
+        if (graph.layout) ++drawn;
+        DYNAMIC_SECTION(e.path().filename().string()) {
+            const bool own = fs::exists(e.path() / "ui" / "index.html");
+            CHECK(own != graph.layout.has_value());
+            std::set<std::string> shown;
+            if (graph.layout) addresses(*graph.layout, shown);
+            for (const auto& n : graph.nodes) {
+                if (own || n.type != "oscIn" || !n.params.contains("initial")) continue;
+                if (std::get<double>(n.params.at("port")) != *graph.pagePort) continue;
+                const auto& address = std::get<std::string>(n.params.at("address"));
+                INFO(address << " is read by the piece and no control of its page");
+                CHECK(shown.contains(address));
+            }
+        }
+    }
+    CHECK(drawn >= 13);
 }

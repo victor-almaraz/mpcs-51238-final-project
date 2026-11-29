@@ -57,7 +57,7 @@ build/bin/espresso-server --list-devices
 | `--no-audio` | Off | Runs the engine on a timer instead of a device. The timer's thread requests real-time scheduling, as a device's audio thread does. On Linux, this needs an rtprio limit ([Tune the Linux system](performance.md#tune-the-linux-system)). The server reports when the request is refused |
 | `--verbose` | Off | Logs every protocol message except `/counters`. Also logs the OSC that pieces send and the socket's receive buffer size |
 | `--play IR_FILE` | None | Plays an IR file at startup as plan −1, until a client swaps in another plan. `-` reads standard input |
-| `--root DIR` | `.` | Project root. Buffer file paths resolve against it, and buffer saves are written under it |
+| `--root DIR` | `.` | Project root. A buffer's file that no client sent resolves against it, and buffer saves are written under it. The editors send the sample files a piece reads before they send the piece, so a server that only they use needs no `--root` |
 | `--buffer-memory MB` | `1024` | Limit on the memory used by the buffers that pieces declare, in MiB. The server refuses a plan that needs more |
 | `--threads N` | The number of physical cores the process may run on, up to 16 | Number of threads that run each block, including the audio thread, from 1 to 64. With more than one thread, workers run the plan's independent nodes alongside the audio thread. The output is the same at every thread count. The server warns when N exceeds the number of processors the process may use |
 | `--worker-spin US` | `50` | How long a worker with no node to run spins before it sleeps, in microseconds, from 0 to 1000000. A longer spin wakes the worker sooner for the next block but uses more processor time |

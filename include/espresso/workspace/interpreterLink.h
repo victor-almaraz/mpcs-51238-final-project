@@ -122,6 +122,9 @@ struct runRequest {
     /// For play and evalForm: the name of the project's folder, whose
     /// NAME.lisp is an entry file (interpreter::entryFile).
     std::string project;
+    /// For play and evalForm: the project's folder, whose files a plan
+    /// needs are sent to the server (m10.md §3.2.5); empty to send none.
+    std::filesystem::path root;
     /// For evalForm: the line the form starts on, from 1.
     std::size_t line = 1;
     /// For evalForm: the column the form starts at, from 1.

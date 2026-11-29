@@ -12,9 +12,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 
 #include "../arguments.h"
 #include "cores.h"
@@ -44,10 +46,14 @@ std::function<void()> realtimeWorkers(double sampleRate, int blockSize) {
 
 }  // namespace
 
-primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize) {
+primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize,
+                                           std::shared_ptr<const protocol::resourceStore> resources) {
+    auto cache = std::make_shared<sampleCache>();
     primitives::engineOptions out{.audio = {.sampleRate = sampleRate, .blockSize = blockSize},
                                   .pipes = {},
-                                  .loadSample = sampleLoaderFor(o.root, std::make_shared<sampleCache>()),
+                                  .loadSample = resources
+                                                    ? sampleLoaderFrom(std::move(resources), o.root, cache)
+                                                    : sampleLoaderFor(o.root, cache),
                                   .bufferMemory = static_cast<std::size_t>(o.bufferMemory) * 1024 * 1024,
                                   .profile = o.profile,
                                   .threads = o.threads,

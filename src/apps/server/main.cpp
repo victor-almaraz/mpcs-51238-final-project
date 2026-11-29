@@ -26,6 +26,7 @@
 #include <espresso/primitives/io.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
@@ -58,9 +59,12 @@ constexpr double exitFadeMargin = 0.02;
 
 // The engine for @p o at @p sampleRate and @p blockSize, or null, with a
 // message, when the system refuses its worker threads.
-std::unique_ptr<primitives::engine> makeEngine(const server::options& o, double sampleRate, int blockSize) {
+std::unique_ptr<primitives::engine>
+makeEngine(const server::options& o, double sampleRate, int blockSize,
+           std::shared_ptr<const protocol::resourceStore> resources = nullptr) {
     try {
-        return std::make_unique<primitives::engine>(server::engineOptionsFor(o, sampleRate, blockSize));
+        return std::make_unique<primitives::engine>(
+            server::engineOptionsFor(o, sampleRate, blockSize, std::move(resources)));
     } catch (const std::system_error& e) {
         std::cerr << "espresso-server: cannot start " << o.threads << " threads: " << e.what()
                   << "; try a smaller --threads\n";
@@ -257,7 +261,10 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
                   << period << " us), so workers never sleep\n";
     }
 
-    const auto owned = makeEngine(o, sampleRate, blockSize);
+    // The files clients send (m10.md §3.2.5), shared by the session that stores them and the engine that
+    // reads them.
+    const auto resources = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    const auto owned = makeEngine(o, sampleRate, blockSize, resources);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
     server::engineHost host(engine, o.root);
@@ -280,7 +287,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
                                      .metadataVersion = std::string(metadata::version),
                                      .sampleRate = static_cast<std::int32_t>(sampleRate),
                                      .blockSize = blockSize},
-                                    host);
+                                    host, resources);
 
     // Declared after the engine and the callback, so the device or the
     // timer stops calling into them first on every exit path.

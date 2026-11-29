@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,11 +19,27 @@
 
 namespace protocol {
 
+namespace {
+
+constexpr std::uint64_t fnvBasis = 0xcbf29ce484222325;  // FNV-1a's offset basis
+constexpr std::uint64_t fnvPrime = 0x100000001b3;       // FNV's 64-bit prime
+
+}  // namespace
+
 std::uint64_t contentHash(std::string_view bytes) noexcept {
-    std::uint64_t hash = 0xcbf29ce484222325;  // FNV-1a's offset basis
+    std::uint64_t hash = fnvBasis;
     for (const char c : bytes) {
         hash ^= static_cast<std::uint8_t>(c);
-        hash *= 0x100000001b3;  // FNV's 64-bit prime
+        hash *= fnvPrime;
+    }
+    return hash;
+}
+
+std::uint64_t contentHash(std::span<const std::uint8_t> bytes) noexcept {
+    std::uint64_t hash = fnvBasis;
+    for (const std::uint8_t b : bytes) {
+        hash ^= b;
+        hash *= fnvPrime;
     }
     return hash;
 }

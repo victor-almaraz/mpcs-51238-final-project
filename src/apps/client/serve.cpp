@@ -484,6 +484,7 @@ private:
             if (!root_) return noProject();
             request.sources = projectSources(*root_, std::move(overlay));
             request.project = root_->filename().string();
+            request.root = *root_;
         }
         if (p.problem()) return *p.problem();
         {

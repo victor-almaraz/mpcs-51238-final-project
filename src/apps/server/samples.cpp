@@ -20,6 +20,8 @@
 #include <utility>
 #include <vector>
 
+#include <espresso/protocol/resources.h>
+
 #include "offline.h"
 
 #include <dr_flac.h>
@@ -252,25 +254,28 @@ void resample(std::vector<std::vector<float>>& channels, double from, double to)
 
 std::shared_ptr<const primitives::decodedAudio> sampleCache::load(const std::filesystem::path& path,
                                                                   double sampleRate, std::string& error) {
-    std::error_code ec;
-    const auto resolved = std::filesystem::weakly_canonical(path, ec);
-    const auto modified = std::filesystem::last_write_time(resolved, ec);
-    const auto size = ec ? std::uintmax_t{0} : std::filesystem::file_size(resolved, ec);
-    if (ec) {
-        error = "no such file, or it cannot be read";
-        return nullptr;
-    }
-    const key k{.path = resolved.string(), .modified = modified, .size = size, .sampleRate = sampleRate};
-    {
-        const std::scoped_lock lock(mutex_);
-        const auto it = std::ranges::find_if(recent_, [&](const entry& e) { return e.k == k; });
-        if (it != recent_.end()) {
-            recent_.splice(recent_.begin(), recent_, it);
-            return recent_.front().audio;
-        }
-    }
+    const auto bytes = readFile(path.lexically_normal(), error);
+    if (!bytes) return nullptr;
+    return loadBytes(protocol::contentHash(*bytes), *bytes, sampleRate, error);
+}
+
+std::shared_ptr<const primitives::decodedAudio> sampleCache::cached(std::uint64_t hash, double sampleRate) {
+    const key k{.hash = hash, .sampleRate = sampleRate};
+    const std::scoped_lock lock(mutex_);
+    const auto it = std::ranges::find_if(recent_, [&](const entry& e) { return e.k == k; });
+    if (it == recent_.end()) return nullptr;
+    recent_.splice(recent_.begin(), recent_, it);
+    return recent_.front().audio;
+}
+
+std::shared_ptr<const primitives::decodedAudio> sampleCache::loadBytes(std::uint64_t hash,
+                                                                       std::span<const std::uint8_t> bytes,
+                                                                       double sampleRate,
+                                                                       std::string& error) {
+    const key k{.hash = hash, .sampleRate = sampleRate};
+    if (auto audio = cached(hash, sampleRate)) return audio;
     // Decoded outside the lock: a long file does not hold up other loads.
-    auto decoded = decodeAudioFile(resolved, error);
+    auto decoded = decodeAudio(bytes, error);
     if (!decoded) return nullptr;
     if (sampleRate > 0.0) {
         resample(decoded->channels, decoded->sampleRate, sampleRate);
@@ -294,6 +299,25 @@ primitives::sampleLoader sampleLoaderFor(std::filesystem::path root, std::shared
                                                               std::string& error) {
         // An absolute path replaces the root (std::filesystem::path::operator/).
         return cache->load(root / path, sampleRate, error);
+    };
+}
+
+primitives::sampleLoader sampleLoaderFrom(std::shared_ptr<const protocol::resourceStore> resources,
+                                          std::filesystem::path root, std::shared_ptr<sampleCache> cache) {
+    return [resources = std::move(resources), root = std::move(root),
+            cache = std::move(cache)](std::string_view path, double sampleRate,
+                                      std::string& error) -> std::shared_ptr<const primitives::decodedAudio> {
+        const std::string name = std::filesystem::path(path).lexically_normal().generic_string();
+        if (const auto bytes = resources->read(name)) {
+            const auto hash = protocol::contentHash(*bytes);
+            if (auto audio = cache->cached(hash, sampleRate)) return audio;
+            // Copied as the decoders take bytes, only to decode.
+            const std::vector<std::uint8_t> copy(bytes->begin(), bytes->end());
+            return cache->loadBytes(hash, copy, sampleRate, error);
+        }
+        if (!root.empty()) return cache->load(root / path, sampleRate, error);
+        error = "the editor did not send it";
+        return nullptr;
     };
 }
 

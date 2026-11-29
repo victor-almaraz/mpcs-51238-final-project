@@ -637,6 +637,7 @@ void app::addSources(workspace::runRequest& request) {
     // The project folder's name; a root written with a trailing slash ("pedals/") names it in its parent
     // part.
     request.project = (root_.has_filename() ? root_ : root_.parent_path()).filename().string();
+    request.root = root_;
     for (const auto& f : projectFiles_) {
         if (f.extension() != ".lisp") continue;
         const fs::path full = resolve(f);

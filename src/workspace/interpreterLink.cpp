@@ -4,7 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <ios>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -383,10 +386,39 @@ std::optional<sourceLocation> locateNode(std::string_view id,
     return std::nullopt;
 }
 
+// The project files a plan reads (m10.md §3.2.5): its buffers' sample files, by path from the root.
+std::vector<std::string> filesOf(const metadata::graphSpec& graph) {
+    std::vector<std::string> files;
+    for (const auto& b : graph.buffers) {
+        if (b.file && std::ranges::find(files, *b.file) == files.end()) files.push_back(*b.file);
+    }
+    return files;
+}
+
+// The bytes of @p path, or none when it cannot be read.
+std::optional<std::string> readBytes(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) return std::nullopt;
+    return bytes;
+}
+
 }  // namespace
 
 void interpreterLink::sendPlan(const runRequest& request, const metadata::graphSpec& graph, runReply& reply) {
     if (!ensureConnected(reply)) return;
+    // The files the plan reads go first, each sent only when the server lacks its bytes. A file that cannot
+    // be read is left to the server, which reports it missing as it reports the plan's other errors.
+    if (!request.root.empty()) {
+        for (const auto& file : filesOf(graph)) {
+            const auto bytes = readBytes(request.root / file);
+            if (!bytes) continue;
+            if (auto error = client_->mapResource(
+                    std::filesystem::path(file).lexically_normal().generic_string(), *bytes))
+                add(reply, consoleKind::error, "server: " + *error);
+        }
+    }
     const std::int32_t plan = nextPlan_++;
     const std::string ir = ir::write(graph);
     if (auto error = client_->submitIr(plan, ir)) {

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -13,6 +14,7 @@
 
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 
 #include "cores.h"
 
@@ -66,9 +68,11 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
                          std::ostream& out, std::ostream& errors);
 
 /// The engine's options for @p o at @p sampleRate and @p blockSize:
-/// samples under `--root`, the buffer memory bound, and the threads.
-/// Workers are given real-time priority in a live engine, not in an
-/// offline render.
-primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize);
+/// samples from @p resources, the files the client sent, when given, else
+/// under `--root`; the buffer memory bound; and the threads. Workers are
+/// given real-time priority in a live engine, not in an offline render.
+primitives::engineOptions
+engineOptionsFor(const options& o, double sampleRate, int blockSize,
+                 std::shared_ptr<const protocol::resourceStore> resources = nullptr);
 
 }  // namespace server

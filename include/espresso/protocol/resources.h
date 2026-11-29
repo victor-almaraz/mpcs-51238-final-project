@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +22,9 @@ namespace protocol {
 
 /// The 64-bit FNV-1a hash of @p bytes, which names a resource.
 std::uint64_t contentHash(std::string_view bytes) noexcept;
+
+/// The same hash of @p bytes, as a file's bytes are read.
+std::uint64_t contentHash(std::span<const std::uint8_t> bytes) noexcept;
 
 /// @p hash as 16 lowercase hexadecimal digits, for messages people read.
 std::string hashText(std::uint64_t hash);

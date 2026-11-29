@@ -48,6 +48,15 @@ TEST_CASE("std/ names only the standard library") {
                ContainsSubstring("cannot import std/drums.lisp: the standard library has no such file"));
 }
 
+TEST_CASE("a std module's helpers do not reach a piece; its exports do") {
+    CHECK_THAT(error(piece("1", "(import \"std/effects\")\n(seconds-of 1s)")),
+               ContainsSubstring("unbound symbol seconds-of"));
+    CHECK_THAT(error(piece("1", "(import \"std/modulators\")\n(reach 1 2)")),
+               ContainsSubstring("unbound symbol reach"));
+    CHECK_THAT(error(piece("1", "(import \"std/instruments\")\n(drum-kick 1)")),
+               ContainsSubstring("unbound symbol drum-kick"));
+}
+
 TEST_CASE("nth and length read vectors") {
     CHECK(valueOf("(+ (nth [5 6 7] 2) (length [1 2]) (length nil))") == 9.0);
     CHECK_THAT(error(piece("(nth [1] 1)")), ContainsSubstring("index 1 is outside a vector of 1 items"));

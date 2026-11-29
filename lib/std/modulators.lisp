@@ -11,7 +11,7 @@
 ;; follows the knob's scale, so an amount reads the same on a cutoff in
 ;; hertz and a mix in percent.
 
-(module modulators)
+(module modulators (export signal beat-rate modulate modulated apply-modulations))
 
 ;; --- Vectors ------------------------------------------------------------
 

@@ -3,7 +3,7 @@
 ;; effect mixes it with the dry signal. An effect runs as many channels as
 ;; the pipe it writes: its inner pipes take that pipe's channel count.
 
-(module effects)
+(module effects (export stomp chain))
 
 (import "std/modulators")
 

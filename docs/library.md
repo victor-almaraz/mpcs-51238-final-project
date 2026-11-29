@@ -5,9 +5,11 @@ The standard library gives a piece ready-made polyphony, instruments, effects, a
 | File | Contents |
 |---|---|
 | `std/voices` | `voices`: polyphony over `voice-split` |
-| `std/instruments` | `subtractive`, `fm`, `pluck`, `sampler`, and `drum-kit` instruments, and the `play` and `voice` generic functions |
+| `std/instruments` | `subtractive`, `fm`, `pluck`, `sampler`, and `drum-kit` instruments, the `play` and `voice` generic functions, and the functions `amplitude` and `note-velocity` |
 | `std/effects` | `echo`, `chorus`, `reverb`, `overdrive`, `granular-delay`, `spectral-delay`, and `freeze` effects, the `process` generic function, and `stomp` and `chain` |
-| `std/modulators` | `lfo-mod`, `random-mod`, `step-mod`, `envelope-mod`, and `follower` modulators, and the functions `beat-rate`, `modulate`, and `modulated` |
+| `std/modulators` | `lfo-mod`, `random-mod`, `step-mod`, `envelope-mod`, and `follower` modulators, and the functions `signal`, `beat-rate`, `modulate`, `modulated`, and `apply-modulations` |
+
+Each module exports the names this table lists, and classes and generic functions are global. Its helper functions are not exported, so they do not reach a piece.
 
 ## std/voices
 
@@ -295,7 +297,7 @@ Modulators move knobs over time. The library has a repeating wave, a random valu
     (page panel board)))
 ```
 
-A modulator is an instance of a subclass of `modulator`. It is a source of a control signal from 0 to 1 that moves the knobs of instruments and effects. Its settings are `:control` slots, so a page draws a modulator as it draws an effect. A `section` that receives a modulator draws the modulator's settings inside the section. `(signal modulator)` returns the modulator's control pipe. The pipe is built on the first call, and later calls return the same pipe, so one modulator can move several knobs.
+A modulator is an instance of a subclass of `modulator`. It is a source of a control signal from 0 to 1 that moves the knobs of instruments and effects. Its settings are `:control` slots, so a page draws a modulator as it draws an effect. A `section` that receives a modulator draws the modulator's settings inside the section. `(signal modulator)` returns the modulator's control pipe. The pipe is built on the first call, and later calls return the same pipe, so one modulator can move several knobs. `(apply-modulations instance)` applies the modulations recorded for an instance's knobs and seals the instance. Instruments, effects, and modulators call it before they build; a class of another kind that takes modulations calls it before it builds its nodes.
 
 The modulators move a knob as follows:
 

@@ -2,7 +2,7 @@
 ;; whose voice method builds one voice; play splits the notes among the
 ;; instrument's voices, sums them, and sets the level once.
 
-(module instruments)
+(module instruments (export note-velocity amplitude))
 
 (import "std/voices")
 (import "std/modulators")

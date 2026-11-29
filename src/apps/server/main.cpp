@@ -4,6 +4,7 @@
 // engine's ports. The audio device thread runs the engine. The options
 // and their usage are in options.cpp.
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +24,6 @@
 #include <espresso/metadata/version.h>
 #include <espresso/primitives/engine.h>
 #include <espresso/primitives/io.h>
-#include <espresso/primitives/plan.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
 #include <espresso/protocol/serverSession.h>

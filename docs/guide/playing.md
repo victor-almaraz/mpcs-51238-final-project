@@ -107,7 +107,7 @@ With `--events`, the render plays a piece as if a page or an OSC controller sent
 {"t": 0, "address": "/echo/time", "args": [0.4]}
 ```
 
-A message goes to the piece's page port, or to the OSC port that a `"port"` field names. It reaches the piece before the first block that starts at or after its time. The piece's inputs open with its first block, so no message arrives before the second block, 5.3 ms in at the default block size. A message that no node reads, or one timed after the render's end, is reported, and the render exits with status 1.
+A message goes to the piece's page port, or to the OSC port that a `"port"` field names. It reaches the piece before the first block that starts at or after its time. The piece's inputs open with its first block, so no message arrives before the second block, 5.3 ms in at the default block size. A message that no node reads, or one timed after the render's end, is reported, and the render exits with status 1. So does a file with a message that names no `"port"` when the piece has no page port.
 
 With `--input`, the render plays an audio file into the piece's audio inputs, one channel of the file to each input, as a device would. The file is resampled to the render's rate and is silent after it ends. Without it, the inputs are silent.
 

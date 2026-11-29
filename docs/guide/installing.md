@@ -142,7 +142,7 @@ Check a built application with the package audit:
 scripts/audit-package.sh
 ```
 
-It checks the programs' architectures and libraries, the minimum macOS in the Info.plist against what the programs need, the microphone usage description, and the signature. It then launches the application, checks that the server starts with no project, stops the application as `kill` does, and checks that the server exits after its fade. The launch opens the editor's window for a few seconds; `--no-launch` skips it.
+On macOS, it checks the programs' architectures and libraries, the minimum macOS in the Info.plist against what the programs need, the microphone usage description, and the signature. It then launches the application, checks that the server starts with no project, stops the application as `kill` does, and checks that the server exits within the editor's 3 s wait, printing how long it took. The launch opens the editor's window for a few seconds; `--no-launch` skips it.
 
 ## Run the tests
 

@@ -5,8 +5,9 @@
 ;;
 ;; The panel sends each knob, selector, and switch as [address, value] to
 ;; the page port, and the piece's level returns to the panel as
-;; ["/level", x]. The panel sends every control's value when it connects,
-;; so the piece starts where the panel is. The keyboard's keys, pitch
+;; ["/level", x]. When it connects, the panel takes the values the piece
+;; was last given, then sends every control's value, so a first panel
+;; starts the piece where the panel is and a later one shows it as it plays. The keyboard's keys, pitch
 ;; wheel, and modulation wheel (controller 1) arrive over MIDI. The page's
 ;; keys, sent as ["/note", note, velocity], join the MIDI keyboard's, and
 ;; its modulation wheel, ["/wheel/mod", x] from 0 to 1, adds to the MIDI

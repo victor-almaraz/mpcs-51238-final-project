@@ -13,8 +13,12 @@
 ;; button saves a MIDI file into its slot, under clips/, so the next run
 ;; finds it. The bass, the pad, and the drums start on their first clip;
 ;; the lead waits to be started. make-clips.py, in examples/, writes the
-;; starter clips. Without the page, the piece plays the first clips with
-;; the values written here.
+;; starter clips, in E-flat major after Beach House: three progressions,
+;; each in the same two slots of the bass, the pad, and the lead, so a
+;; column plays one progression (slots 1-2 I-vi-ii-iii6, 3-4
+;; IV-iii6-I-vi, 5-6 IV7-I/V-ii7-I), and four drum-machine patterns.
+;; Without the page, the piece plays the first clips with the values
+;; written here.
 
 (import "std/instruments")
 (import "std/effects")

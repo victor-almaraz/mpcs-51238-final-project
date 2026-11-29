@@ -8,7 +8,7 @@ The tutorial builds the band in stages. It starts with a drum machine that plays
 
 This stage creates the project folder and copies in four banks of clips.
 
-A clip is a MIDI file that an instrument loops. A bank is a folder of clips, `clips/<bank>/` under the project root. Each file in a bank is a slot: `1 four on the floor.mid` is slot 1, and `2 backbeat.mid` is slot 2. A bank has up to 64 slots. The title after the number is optional, so `3.mid` is slot 3.
+A clip is a MIDI file that an instrument loops. A bank is a folder of clips, `clips/<bank>/` under the project root. Each file in a bank is a slot: `1 heartbeat.mid` is slot 1, and `2 boomboom.mid` is slot 2. A bank has up to 64 slots. The title after the number is optional, so `3.mid` is slot 3.
 
 Create a project folder `band` that contains a `project.lisp`:
 
@@ -16,13 +16,13 @@ Create a project folder `band` that contains a `project.lisp`:
 (project :name "band" :page-port 8000)
 ```
 
-and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in A minor.
+and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in E-flat major. The bass, pad, and lead clips in slots 1 and 2 play one chord progression, those in slots 3 and 4 another, and those in 5 and 6 a third, so clips of one slot number play together.
 
 A clip can be any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips. When run from `examples/`, it rewrites `autoband/clips/` byte for byte. It writes format 0 files with 96 ticks per quarter note, with the drums on channel 10.
 
 ## Loop a drum machine
 
-This stage plays a drum machine that loops one clip of the `drums` bank. You hear a four-on-the-floor pattern at 112 BPM.
+This stage plays a drum machine that loops one clip of the `drums` bank. You hear a plain beat at 112 BPM: a kick on every beat, a snare and a soft clap on 2 and 4, and soft eighth-note hi-hats.
 
 Save as `main.lisp`:
 
@@ -45,15 +45,15 @@ Save as `main.lisp`:
 
 - `(tempo 112bpm)` sets the beat clock's tempo when the piece starts. Clips play in beats, so every clip follows the tempo.
 - `clip-player` plays the clips of bank `drums`, in `clips/drums/`, as notes on the event pipe `notes`.
-- `:select` chooses the slot that plays, counting from 0. `:select 0` plays the file of slot 1, `1 four on the floor.mid`. `-1` plays nothing, and so does a slot without a file.
+- `:select` chooses the slot that plays, counting from 0. `:select 0` plays the file of slot 1, `1 heartbeat.mid`. `-1` plays nothing, and so does a slot without a file.
 - `:grid` sets the grid on which the slot changes. Here the grid lines fall on multiples of 16 beats on the beat clock, which is every four bars of four beats. A change of `:select` waits for the next grid line. The current clip plays until that line, its held notes end there, and the chosen clip starts on the line.
 - `drum-kit`, from [std/instruments](../library.md#stdinstruments), plays the General MIDI drum notes on any channel: kick (36), snare (38), clap (39), closed hi-hat (42), and open hi-hat (46).
 
 Play the piece. A clip loops from the grid line it started on, and its loop length is its length rounded up to whole bars. When the running plan does not yet contain a `clip-player`, the new player starts its slot immediately. It starts at the point the clip would have reached if it had started on the last grid line. A player added by an update therefore keeps time with the clips already playing.
 
-`:select` takes a constant or a control pipe. Change `0` to `1` and update the piece. You hear the backbeat start on the next grid line. At 112 BPM, the grid lines are about 8.6 s apart.
+`:select` takes a constant or a control pipe. Change `0` to `1` and update the piece. You hear the second pattern, kicks in twos and threes before each snare, start on the next grid line. At 112 BPM, the grid lines are about 8.6 s apart.
 
-A page control can choose the slot while the piece plays. `:select (select "Pattern" :options ["four on the floor" "backbeat" "broken"])` sets the slot to the index of the chosen entry. [Pipes and primitives](../language.md#pipes-and-primitives) describes the other ports of `clip-player`, `:playing` and `:queued`.
+A page control can choose the slot while the piece plays. `:select (select "Pattern" :options ["heartbeat" "boomboom" "shaker" "gallop"])` sets the slot to the index of the chosen entry. [Pipes and primitives](../language.md#pipes-and-primitives) describes the other ports of `clip-player`, `:playing` and `:queued`.
 
 ## Choose clips on a loop matrix
 

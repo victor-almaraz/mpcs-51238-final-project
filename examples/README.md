@@ -210,7 +210,17 @@ Its page has five tabs. The Bass, Pad, Lead, and Drums tabs each contain their i
 | The playing cell, or a row's stop button | Stops the row on the next line |
 | A cell's Load, or an empty cell | Saves a MIDI file into the slot, `clips/<bank>/<slot> <title>.mid`, so the next run finds it |
 
-A clip loops at its length rounded up to whole bars. The bass, the pad, and the drums start on their first clip. The lead waits until it is started. The starter clips are four bars each, in A minor. `make-clips.py` writes them: run from `examples/`, it rewrites `autoband/clips/` byte for byte. The starter clips are dedicated to the public domain (CC0 1.0).
+A clip loops at its length rounded up to whole bars. The bass, the pad, and the drums start on their first clip. The lead waits until it is started.
+
+The starter clips are four bars each, in E-flat major, after Beach House's harmony and drum machines. Three chord progressions take the same two slots in the Bass, Pad, and Lead rows, so each column of the loops plays one progression, a chord a bar:
+
+| Slots | Progression | Chords |
+|---|---|---|
+| 1 and 2 | I–vi–ii–iii6 | E♭, Cm, Fm, Gm/B♭ |
+| 3 and 4 | IV–iii6–I–vi(add9) | A♭, Gm/B♭, E♭, Cm(add9) |
+| 5 and 6 | IV7–I/V–ii7–I | A♭7, E♭/B♭, Fm7, E♭ |
+
+In each pair, the bass holds each bar's note in the first slot, with a soft push on the and of 4, and plays eighths in the second. The pad holds each chord in the first, its root doubled an octave below, and pulses it in eighths in the second, in an open voicing with the middle tone an octave up. The lead plays a line in the first, chord tones on beats 1 and 3, some joined by a passing note of the E♭ major pentatonic scale, and an arpeggio of each chord's three lowest tones in sixteenths in the second. The Drums row has four patterns: a plain beat on every beat (heartbeat), kicks in twos and threes before each snare (boomboom), kick and snare under sixteenth-note hi-hats (shaker), and a bossa nova kick under claps in a 3-2 son clave (gallop). `make-clips.py` writes them: run from `examples/`, it rewrites `autoband/clips/` byte for byte. The starter clips are dedicated to the public domain (CC0 1.0).
 
 ## Samples and spectra
 

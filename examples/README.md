@@ -43,15 +43,7 @@ Compile an example and play it on the default audio device. Buffer files resolve
 build/bin/espresso-client --compile examples/wavetable/wavetable.lisp | build/bin/espresso-server --root examples/wavetable --play -
 ```
 
-Or start a server, then open the example in the editor and press Play:
-
-```bash
-build/bin/espresso-server --root examples/wavetable
-```
-
-```bash
-build/bin/espresso-client examples/wavetable wavetable.lisp
-```
+Or open the example in the editor (File → Open Example…, or its folder with Open Folder…) and press Play. The editor starts its own server.
 
 ## hectodrone
 
@@ -73,10 +65,6 @@ Play `hectodrone` from the command line, or open it in the editor:
 
 ```bash
 build/bin/espresso-client --compile examples/hectodrone/main.lisp | build/bin/espresso-server --root examples/hectodrone --play -
-```
-
-```bash
-build/bin/espresso-client examples/hectodrone main.lisp
 ```
 
 Its page is the synthesizer's panel above a reverb pedal. The panel contains:

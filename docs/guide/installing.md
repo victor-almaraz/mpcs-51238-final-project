@@ -20,7 +20,6 @@ At configure time, CMake downloads the libraries into `third_party/`. Each libra
 
 - In every build: nlohmann/json, json-schema-validator, PFFFT, stb, dr_libs, and libcurl
 - With the server: JUCE
-- With the client or the tests: FTXUI
 - With the tests: Catch2
 
 When the GUI editor is enabled, CMake also downloads the editor's web packages (CodeMirror 6 and marked) and its fonts. Each is pinned by version and checksum. The C and C++ libraries build as part of the project and link statically.

@@ -31,7 +31,6 @@ The build produces `build/bin/espresso-server` and `build/bin/espresso-client`. 
 | [Installing](docs/guide/installing.md) | Requirements for each platform, building, the GUI editor, and the tests |
 | [A first piece](docs/guide/first-piece.md) | Create a project, play a sine tone, change it while it plays, add a control on a page, and render it offline |
 | [The GUI editor](docs/guide/gui-editor.md) | The desktop editor, and the client's sidecar mode that it uses |
-| [The terminal editor](docs/guide/terminal-editor.md) | The terminal editor's settings, themes, and keys |
 | [Playing](docs/guide/playing.md) | Compiling, running the server with and without devices, seeds, and offline rendering |
 | [Inputs and outputs](docs/guide/io.md) | What audio and MIDI devices, OSC, serial devices, web data, and pages need from the machine |
 | [Performance](docs/guide/performance.md) | Threads, the Linux settings that decide whether blocks meet their deadlines, load, and the load test |

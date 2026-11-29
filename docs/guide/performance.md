@@ -36,7 +36,7 @@ After that, `ulimit -r` prints the limit. The server reports any thread whose re
 
 Watch the load to see how close each block comes to its deadline.
 
-The server's counters, which `/counters` carries to the editors, contain the thread count, the number of blocks in which the audio thread waited for a worker, and each thread's load. A thread's load is its share of the block period spent running nodes. The terminal editor's status bar shows the busiest thread's load. When there is more than one thread, it also shows the thread count. The GUI editor's status bar shows the busiest thread's load, and its server popover shows the thread count.
+The server's counters, which `/counters` carries to the editor, contain the thread count, the number of blocks in which the audio thread waited for a worker, and each thread's load. A thread's load is its share of the block period spent running nodes. The editor's status bar shows the busiest thread's load, and its server popover shows the thread count.
 
 `pw-top` shows the server's JACK client, `espresso-server`, with its load and xruns as PipeWire measures them.
 

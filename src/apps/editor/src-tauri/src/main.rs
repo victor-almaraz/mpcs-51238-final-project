@@ -1,5 +1,5 @@
 // The bundle's entry point (editor-refactor.md §4h.3, headless.rs): the GUI
-// editor (tauri-editor.md §3), or headless mode, or the terminal editor. The
+// editor (tauri-editor.md §3), or headless mode. The
 // editor is Tauri, with the shell plugin through which the web interface
 // starts the client as its sidecar (§4), the dialog plugin that chooses a
 // project folder, the opener that shows a file in the file manager, the
@@ -135,9 +135,6 @@ fn main() {
     let project = match headless::parse(&args) {
         Launch::Editor { project } => project,
         Launch::Headless(args) => std::process::exit(headless_mode(&args)),
-        Launch::Tui(args) => {
-            std::process::exit(headless::run(&bundled("espresso-client"), &args, None))
-        }
         Launch::Help => {
             print!("{}", headless::USAGE);
             return;

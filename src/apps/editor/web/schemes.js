@@ -1,6 +1,5 @@
 // The key schemes (tauri-editor.md §5.3, tui.md §8.2): CUA, Emacs, Vim, and
-// nano. Each binds the editor's commands, named as the TUI names them
-// (tui.md §8.1), from the TUI's tables (src/tui/keymap.cpp). Editing keys
+// nano. Each binds the editor's commands by name (commands.js). Editing keys
 // come from CodeMirror's own keymap (CUA), @replit/codemirror-emacs,
 // @replit/codemirror-vim, and the nano table below; the commands that act
 // on the window go to the runner the window sets.
@@ -24,7 +23,7 @@ import { CodeMirror, Vim, getCM, vim } from "@replit/codemirror-vim";
 import { isMac, keyLabel } from "./dom.js";
 
 /**
- * Every scheme's keys: the TUI's F keys (keymap.cpp, common) where GNOME's
+ * Every scheme's keys: F keys where GNOME's
  * standard keys leave them free (patterns.md §25.3), as F1 is Help, F5
  * Refresh, F9 the side pane, and F10 the menu bar's (GTK's and the HIG's
  * key for it); Play and Keyboard Shortcuts, which those F keys held; Help
@@ -42,7 +41,7 @@ export const common = {
 export const schemes = {
   cua: {
     label: "CUA",
-    // The TUI's CUA keys, then the GUI's after VS Code (patterns.md §14.3), with GNOME's standard
+    // CUA's keys after VS Code (patterns.md §14.3), with GNOME's standard
     // keys where the two conflict (§25.2). Alt with a letter is never a key: it is an access key.
     keys: {
       "Mod-n": "newFile", "Mod-o": "openFolder", "Mod-s": "save", "Mod-w": "closeBuffer",

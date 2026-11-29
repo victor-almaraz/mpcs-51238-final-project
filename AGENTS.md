@@ -25,7 +25,7 @@ v1 (November 17) establishes the core and validates its behavior. v2 (December 1
 
 | Version | Contents |
 |---|---|
-| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, TUI editor |
+| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, TUI editor (removed in M10) |
 | v2 | Multithreaded engine, web data and serial sources and sinks, MIDI and OSC sinks, data directory, AppImage release |
 
 Out of scope:
@@ -43,7 +43,7 @@ Complete the milestones in order.
 
 | Milestone | Deliverable |
 |---|---|
-| M1 | Mouse-first TUI editor: syntax highlighting, files and buffers, project file list, search, undo and redo, console, run controls, and selectable key schemes (Emacs, CUA, Vim, nano) |
+| M1 | Mouse-first TUI editor: syntax highlighting, files and buffers, project file list, search, undo and redo, console, run controls, and selectable key schemes (Emacs, CUA, Vim, nano). Removed in M10: the GUI editor is the only editor |
 | M2 | Audio primitives that support audio, OSC, and MIDI input and output |
 | M3 | Image primitives: a Sketching subset (`primitives.md` §7.7). Removed on the `refocus` branch: visual output is out of scope |
 | M4 | Composition of primitives, tested by implementing basic audio synthesis and effects from primitives |
@@ -60,7 +60,6 @@ Complete the milestones in order.
 |---|---|
 | C++20 | Engine, interpreter, and application |
 | JUCE (AGPLv3) | Audio devices and MIDI. Server app only |
-| FTXUI (MIT) | TUI editor. Syntax highlighting is a custom component that renders tokens from the Lisp reader |
 | Tauri 2 (MIT or Apache-2.0) | GUI editor: a window over the system's webview, which starts the client as its sidecar (`src/apps/editor/`) |
 | CodeMirror 6 (MIT) | The GUI editor's text editor, loaded as ES modules through an import map, with Replit's Vim and Emacs keymaps (MIT) |
 | marked (MIT) | The GUI editor's references: `docs/language.md` and `docs/library.md` drawn as HTML |
@@ -87,18 +86,17 @@ The project is licensed under AGPLv3 to match JUCE.
 │   ├── primitives/
 │   ├── interpreter/
 │   ├── workspace/
-│   ├── tui/
 │   ├── ir/
 │   ├── metadata/
 │   ├── page/
 │   └── protocol/
 ├── src/
-│   ├── primitives/  interpreter/  workspace/  tui/  ir/  metadata/  page/  protocol/
+│   ├── primitives/  interpreter/  workspace/  ir/  metadata/  page/  protocol/
 │   └── apps/
 │       ├── server/          main.cpp (control loop) and devices.* (JUCE); engineHost.*,
 │       │                    offline.*, options.*, oscBridge.*, samples.* (no JUCE, tested)
-│       ├── client/          main.cpp (the editor's loop); commandLine.* and serve.*
-│       │                    (the sidecar, `--serve`) (tested)
+│       ├── client/          main.cpp; commandLine.* (--compile, --page) and serve.*
+│       │                    (the GUI editor's sidecar, `--serve`) (tested)
 │       └── editor/          the GUI editor: web/ (ES modules) and src-tauri/ (Tauri's Rust)
 ├── schema/ir.schema.json
 ├── examples/                 one folder per piece: its .lisp files, samples, and page
@@ -120,7 +118,6 @@ The project is licensed under AGPLv3 to match JUCE.
 | `primitives` | Sources, sinks, generators, pipes, `pipeTable`, per-block execution |
 | `interpreter` | Reader, evaluator, object system, units, graph building, IR emission |
 | `workspace` | The editor's core without a screen: files, settings, highlighting, the console's log, and the link to the interpreter and server |
-| `tui` | The terminal editor |
 | `ir` | IR JSON reading and writing, schema and semantic validation, data-flow sorting, hazard analysis |
 | `metadata` | Primitive parameter tables and graph description types, shared by client and server |
 | `page` | A page's layout, from the IR, drawn as the HTML the server serves when a project has no `ui/index.html`, and the client's `--page` writes |
@@ -139,9 +136,8 @@ Each module links only what its row lists:
 | `primitives` | `metadata`, PFFFT |
 | `interpreter` | `ir`, `metadata`, `protocol` |
 | `workspace` | `interpreter`, `protocol` |
-| `tui` | `workspace`, FTXUI |
 | Server app | `primitives`, `ir`, `page`, `protocol`, JUCE, stb, dr_libs, libcurl |
-| Client app | `tui`, `workspace`, `interpreter`, `page`, `protocol`, nlohmann/json |
+| Client app | `workspace`, `interpreter`, `page`, `protocol`, nlohmann/json |
 | Editor app | Tauri and `tauri-plugin-shell` (Cargo); CodeMirror 6 and the packages it imports, and marked (ES modules). It runs the client as its sidecar and links none of the C++ |
 
 - `primitives` does not depend on JUCE. It can be tested and rendered offline without devices.
@@ -204,7 +200,7 @@ The build produces two executables: the server and the client. `espresso-server 
 
 ## Architecture
 
-The system follows SuperCollider's client-server model. The client process runs the TUI editor and the interpreter. The server process runs the audio core and devices. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
+The system follows SuperCollider's client-server model. The client process runs the interpreter, as the GUI editor's sidecar. The server process runs the audio core and devices. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
 
 1. The interpreter reads a project, evaluates it, and compiles it to the IR.
 2. The IR is validated against `ir.schema.json` and a set of semantic checks.
@@ -293,7 +289,6 @@ Implementation specs live in `local-docs/`:
 | `grammar.md` | The Lisp DSL grammar |
 | `interpreter.md` | Reader, evaluator, object system, units, graph building, IR emission, submission |
 | `primitives.md` | Primitives, pipes, `pipeTable`, clock domains, plan swap, execution |
-| `tui.md` | The editor |
 | `protocol.md` | OSC-over-UDP messages between client and server |
 | `samples.md` | Audio files, buffers, sample playback, granulation, and FFT: the primitives of M5 |
 | `io.md` | Serial and web I/O: the sources, sinks, and bridges of M6 |

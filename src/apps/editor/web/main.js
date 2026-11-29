@@ -5,7 +5,7 @@
 // server, over the workspace (workspace.js) and the sidecar (sidecar.js).
 //
 // Keys come from the chosen key scheme (schemes.js), which binds the
-// commands below by their TUI names. Go to File and Show All Commands are
+// commands below by name (commands.js). Go to File and Show All Commands are
 // one picker (picker.js); find is CodeMirror's search under its overlay
 // (find.js).
 

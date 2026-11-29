@@ -1,13 +1,11 @@
 //! The bundle's command line (editor-refactor.md §4h.3): one executable,
-//! which opens the editor, or runs the bundled server in headless mode, or
-//! the terminal editor.
+//! which opens the editor, or runs the bundled server in headless mode.
 //!
 //! ```text
 //! espresso [PROJECT]                                  the editor, with its server
 //! espresso --headless [server options]                the server alone: espresso-server
 //! espresso --headless --play PIECE [options]          a piece live, until stopped
 //! espresso --headless --render PIECE --out FILE.wav   a piece offline
-//! espresso --tui [client options]                     the terminal editor
 //! ```
 //!
 //! PIECE is IR (an `.ir.json` file, or `-` for standard input), a `.lisp`
@@ -27,8 +25,6 @@ pub enum Launch {
     Editor { project: Option<PathBuf> },
     /// The server, with these arguments.
     Headless(Vec<OsString>),
-    /// The terminal editor, with these arguments.
-    Tui(Vec<OsString>),
     /// The usage, on standard output.
     Help,
     /// A refused command line: the message, for standard error.
@@ -40,7 +36,6 @@ usage: espresso [PROJECT]
        espresso --headless [espresso-server options]
        espresso --headless --play PIECE [espresso-server options]
        espresso --headless --render PIECE --out FILE.wav [espresso-server options]
-       espresso --tui [espresso-client options]
 
 Opens the editor, on PROJECT when one is named, with a server of its own.
 --headless runs the server without the editor, with espresso-server's
@@ -48,7 +43,6 @@ options (espresso --headless --help lists them). --play and --render take a
 PIECE: IR (an .ir.json file, or - for standard input), a .lisp entry file,
 or a project directory, whose entry is main.lisp, else NAME.lisp in a
 directory NAME, else its only .lisp file other than project.lisp.
---tui runs the terminal editor, with espresso-client's options.
 ";
 
 /// Reads the command line, without the program's name.
@@ -58,7 +52,6 @@ pub fn parse(args: &[OsString]) -> Launch {
     };
     match first.to_str() {
         Some("--headless") => Launch::Headless(args[1..].to_vec()),
-        Some("--tui") => Launch::Tui(args[1..].to_vec()),
         Some("--help" | "-h") => Launch::Help,
         _ if args.len() == 1 && !first.to_string_lossy().starts_with('-') => {
             let project = PathBuf::from(first);
@@ -262,10 +255,6 @@ mod tests {
         assert_eq!(
             parse(&args(&["--headless", "--no-audio"])),
             Launch::Headless(args(&["--no-audio"]))
-        );
-        assert_eq!(
-            parse(&args(&["--tui", "piece"])),
-            Launch::Tui(args(&["piece"]))
         );
         assert_eq!(parse(&args(&["--help"])), Launch::Help);
         let dir = examples();

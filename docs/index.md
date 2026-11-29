@@ -9,7 +9,6 @@ espresso is a workstation for acousmatic, aleatory, and automatic music. It is a
 guide/installing
 guide/first-piece
 guide/gui-editor
-guide/terminal-editor
 guide/playing
 guide/io
 guide/performance

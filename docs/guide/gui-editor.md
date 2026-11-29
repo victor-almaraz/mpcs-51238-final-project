@@ -51,7 +51,7 @@ The entry file is the file that Play plays. The editor chooses it in this order:
 2. `NAME.lisp`, where `NAME` is the name of the project's folder.
 3. The only `.lisp` file at the project's top level other than `project.lisp`.
 
-When none of these applies, Play plays the file being edited. The terminal editor chooses by the same rule.
+When none of these applies, Play plays the file being edited.
 
 ## Work with files
 
@@ -241,7 +241,7 @@ The Help menu opens the language reference and the standard library inside the e
 
 ## The command line
 
-The editor's executable also runs the server, a piece, or the terminal editor without the window. The executable, `espresso-editor`, chooses what to run from its first argument:
+The editor's executable also runs the server or a piece without the window. The executable, `espresso-editor`, chooses what to run from its first argument:
 
 | Command | Runs |
 |---|---|
@@ -250,7 +250,6 @@ The editor's executable also runs the server, a piece, or the terminal editor wi
 | `espresso-editor --headless [server options]` | The server alone, with `espresso-server`'s options ([Playing](playing.md#the-server)) |
 | `espresso-editor --headless --play PIECE [options]` | A piece live, without the editor, until Ctrl+C |
 | `espresso-editor --headless --render PIECE --out FILE.wav [options]` | A piece offline to a WAV file |
-| `espresso-editor --tui [client options]` | The [terminal editor](terminal-editor.md) |
 | `espresso-editor --help` | The usage |
 
 `PIECE` is one of these:
@@ -259,17 +258,17 @@ The editor's executable also runs the server, a piece, or the terminal editor wi
 - A `.lisp` entry file.
 - A project folder. Its entry file is chosen by the rule in [Open a project](#open-a-project).
 
-The bundled client compiles a `.lisp` piece and sends it to the server. The piece's folder is the `--root` unless the command line specifies one. Ctrl+C and SIGTERM pass to the server or the terminal editor. The command exits with that program's status, or with 128 plus the signal's number. An invalid command line exits with status 2. A piece that does not compile, or an entry file that cannot be found, exits with status 1.
+The bundled client compiles a `.lisp` piece and sends it to the server. The piece's folder is the `--root` unless the command line specifies one. Ctrl+C and SIGTERM pass to the server. The command exits with that program's status, or with 128 plus the signal's number. An invalid command line exits with status 2. A piece that does not compile, or an entry file that cannot be found, exits with status 1.
 
 ## The sidecar
 
-The sidecar mode lets a graphical editor drive the client. Run it with this command:
+The sidecar mode lets the editor drive the client. Run it with this command:
 
 ```bash
 build/bin/espresso-client --serve [--port N]
 ```
 
-This command runs the client without the terminal editor, for a graphical editor that starts the client as a child process. The client reads JSON-RPC 2.0 requests from standard input and writes responses and notifications to standard output, one message per line. It reaches the server on `127.0.0.1:N`, as the terminal editor does.
+The editor starts the client this way, as a child process. The client reads JSON-RPC 2.0 requests from standard input and writes responses and notifications to standard output, one message per line. It reaches the server on `127.0.0.1:N`.
 
 The methods are `hello`, `project.open`, `project.files`, `file.read`, `file.stat`, `file.write`, `file.create`, `file.rename`, `run.play`, `run.eval`, `run.stop`, `server.connect`, `page.render`, `highlight`, `language`, and `shutdown`. `file.create` creates an empty file and any missing folders above it. The notifications are `console` and `status`.
 

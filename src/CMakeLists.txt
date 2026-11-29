@@ -103,8 +103,8 @@ target_include_directories(espresso_interpreter PRIVATE "${CMAKE_CURRENT_SOURCE_
 
 if(ESPRESSO_BUILD_CLIENT OR ESPRESSO_BUILD_TESTS)
     # The editor's core without a screen: files, settings, highlighting,
-    # the console's log, and the link to the interpreter and the server.
-    # Every editor links it; it links no FTXUI.
+    # the console's log, and the link to the interpreter and the server,
+    # for the GUI editor's sidecar.
     espresso_add_module(workspace
         SOURCES
             workspace/utf8.cpp
@@ -114,17 +114,6 @@ if(ESPRESSO_BUILD_CLIENT OR ESPRESSO_BUILD_TESTS)
             workspace/consoleLog.cpp
             workspace/interpreterLink.cpp
         LINKS espresso::interpreter espresso::protocol)
-    espresso_add_module(tui
-        SOURCES
-            tui/buffer.cpp
-            tui/keymap.cpp
-            tui/keyNames.cpp
-            tui/minibuffer.cpp
-            tui/theme.cpp
-            tui/editorView.cpp
-            tui/app.cpp
-            tui/appView.cpp
-        LINKS espresso::workspace ftxui::component ftxui::dom ftxui::screen)
 endif()
 
 add_subdirectory(apps)

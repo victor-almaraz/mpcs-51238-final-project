@@ -88,6 +88,12 @@ inline constexpr std::string_view resEnd = "/res.end";
 /// path, hash. Replied `/done` when the server holds the hash, else
 /// `/res.need`.
 inline constexpr std::string_view resMap = "/res.map";
+/// Forgets a project path's name for its bytes: request ID, path. Replied
+/// `/done`, named or not.
+inline constexpr std::string_view resUnmap = "/res.unmap";
+/// Reads one chunk of a resource the server holds, such as a file it
+/// saved: request ID, hash, chunk index. Replied `/res.part`.
+inline constexpr std::string_view resGet = "/res.get";
 /// Schedules a swap to a plan.
 inline constexpr std::string_view play = "/play";
 /// Fades out the active plan.
@@ -115,6 +121,8 @@ inline constexpr std::string_view irMissing = "/ir.missing";
 inline constexpr std::string_view resMissing = "/res.missing";
 /// Reply to `/res.map` when the server lacks the bytes: request ID, hash.
 inline constexpr std::string_view resNeed = "/res.need";
+/// Reply to `/res.get`: request ID, hash, chunk index, chunk count, bytes.
+inline constexpr std::string_view resPart = "/res.part";
 /// Reply to `/c.get`.
 inline constexpr std::string_view controlValue = "/c.value";
 /// Reply to `/sync`.
@@ -128,6 +136,11 @@ inline constexpr std::string_view planRetired = "/plan.retired";
 inline constexpr std::string_view counters = "/counters";
 /// A `bufferSave` node wrote its buffer to a file.
 inline constexpr std::string_view bufferSaved = "/buffer.saved";
+/// The server saved a project file, which the editor writes under the
+/// project's root: path, hash. Its bytes are read with `/res.get`.
+inline constexpr std::string_view fileSaved = "/file.saved";
+/// The server removed a project file, which the editor removes: path.
+inline constexpr std::string_view fileRemoved = "/file.removed";
 /// A serial or web node's I/O errors since its last report: node,
 /// message, count; at most once a second per node (`io.md` §10.2).
 inline constexpr std::string_view ioError = "/io.error";
@@ -154,7 +167,8 @@ enum class errorCode : std::int32_t {
 constexpr bool isReply(std::string_view addr) noexcept {
     return addr == address::done || addr == address::fail || addr == address::helloOk ||
            addr == address::statusReply || addr == address::irMissing || addr == address::controlValue ||
-           addr == address::synced || addr == address::resMissing || addr == address::resNeed;
+           addr == address::synced || addr == address::resMissing || addr == address::resNeed ||
+           addr == address::resPart;
 }
 
 /// What a `/fail` names in its trailing arguments (`protocol.md` §5).

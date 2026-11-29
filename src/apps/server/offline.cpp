@@ -9,10 +9,12 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <ios>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <span>
 #include <sstream>
 #include <string>
@@ -76,11 +78,12 @@ std::size_t maxWavFrames(int channels) noexcept {
 // WAVE fields are little-endian; std::bit_cast writes the host's order.
 static_assert(std::endian::native == std::endian::little, "writeWav assumes a little-endian host");
 
-bool writeWav(const std::string& path, std::span<const std::span<const float>> channels, double sampleRate) {
+namespace {
+
+// Writes the WAVE file of @p channels to @p f; false when it is too long for one.
+bool putWav(std::ostream& f, std::span<const std::span<const float>> channels, double sampleRate) {
     const std::size_t frameCount = channels.empty() ? 0 : channels[0].size();
     if (frameCount > maxWavFrames(static_cast<int>(channels.size()))) return false;
-    std::ofstream f(path, std::ios::binary);
-    if (!f) return false;
     const auto put = [&f](auto v) {
         const auto bytes = std::bit_cast<std::array<char, sizeof v>>(v);
         f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -126,6 +129,21 @@ bool writeWav(const std::string& path, std::span<const std::span<const float>> c
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): ostream::write takes bytes as char
         f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     }
+    return !f.fail();
+}
+
+std::vector<std::span<const float>> channelsOf(const primitives::sampleBuffer& buffer) {
+    std::vector<std::span<const float>> spans;
+    spans.reserve(static_cast<std::size_t>(buffer.channels()));
+    for (int c = 0; c < buffer.channels(); ++c) spans.push_back(buffer.channel(c));
+    return spans;
+}
+
+}  // namespace
+
+bool writeWav(const std::string& path, std::span<const std::span<const float>> channels, double sampleRate) {
+    std::ofstream f(path, std::ios::binary);
+    if (!f || !putWav(f, channels, sampleRate)) return false;
     f.close();  // flushes; a failed flush or close sets failbit
     return !f.fail();
 }
@@ -136,10 +154,13 @@ bool writeWav(const std::string& path, std::span<const std::vector<float>> chann
 }
 
 bool writeWav(const std::string& path, const primitives::sampleBuffer& buffer, double sampleRate) {
-    std::vector<std::span<const float>> spans;
-    spans.reserve(static_cast<std::size_t>(buffer.channels()));
-    for (int c = 0; c < buffer.channels(); ++c) spans.push_back(buffer.channel(c));
-    return writeWav(path, spans, sampleRate);
+    return writeWav(path, channelsOf(buffer), sampleRate);
+}
+
+std::optional<std::string> wavBytes(const primitives::sampleBuffer& buffer, double sampleRate) {
+    std::ostringstream out(std::ios::binary);
+    if (!putWav(out, channelsOf(buffer), sampleRate)) return std::nullopt;
+    return std::move(out).str();
 }
 
 std::string profileReport(const primitives::plan& plan, double seconds) {

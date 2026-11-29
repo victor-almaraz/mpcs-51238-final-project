@@ -201,6 +201,8 @@ private:
     std::vector<message> onResChunk(const message& m, endpoint from, std::int32_t id);
     std::vector<message> onResEnd(const message& m, endpoint from, std::int32_t id);
     std::vector<message> onResMap(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResUnmap(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResGet(const message& m, endpoint from, std::int32_t id);
 
     serverInfo info_;
     engine& engine_;

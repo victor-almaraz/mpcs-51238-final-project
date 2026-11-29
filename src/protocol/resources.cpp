@@ -89,6 +89,17 @@ bool resourceStore::map(const std::string& path, std::uint64_t hash) {
     return true;
 }
 
+void resourceStore::unmap(std::string_view path) {
+    const std::scoped_lock lock(mutex_);
+    if (const auto p = paths_.find(path); p != paths_.end()) paths_.erase(p);
+}
+
+std::shared_ptr<const std::string> resourceStore::get(std::uint64_t hash) const {
+    const std::scoped_lock lock(mutex_);
+    const auto r = resources_.find(hash);
+    return r == resources_.end() ? nullptr : r->second.bytes;
+}
+
 std::shared_ptr<const std::string> resourceStore::read(std::string_view path) const {
     const std::scoped_lock lock(mutex_);
     const auto p = paths_.find(path);

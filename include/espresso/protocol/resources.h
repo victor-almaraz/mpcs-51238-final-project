@@ -58,6 +58,12 @@ public:
     /// nothing, when the store does not hold the hash.
     bool map(const std::string& path, std::uint64_t hash);
 
+    /// Forgets @p path's name, if it has one.
+    void unmap(std::string_view path);
+
+    /// The bytes of the resource @p hash, or none.
+    std::shared_ptr<const std::string> get(std::uint64_t hash) const;
+
     /// The bytes @p path names, or none when no path names them.
     std::shared_ptr<const std::string> read(std::string_view path) const;
 

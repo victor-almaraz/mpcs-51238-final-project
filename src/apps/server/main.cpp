@@ -43,6 +43,7 @@
 #include "pageBridge.h"
 #include "pageHelper.h"
 #include "pagePairing.h"
+#include "projectFiles.h"
 #include "renderEvents.h"
 #include "samples.h"
 #include "serialBridge.h"
@@ -151,8 +152,9 @@ int render(const server::options& o) {
     // Saves are written after the block that completes them, as a live
     // server's control thread would (samples.md §18.4).
     std::size_t unsaved = 0;
+    server::projectFiles disk(nullptr, o.root);
     const auto writeSaves = [&] {
-        for (const auto& s : server::writeSaves(engine.io(), o.root)) {
+        for (const auto& s : server::writeSaves(engine.io(), disk)) {
             if (s.error.empty()) continue;
             std::cerr << "espresso-server: " << s.message() << "\n";
             ++unsaved;
@@ -267,7 +269,10 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     const auto owned = makeEngine(o, sampleRate, blockSize, resources);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
-    server::engineHost host(engine, o.root);
+    // The project's files: those clients send and, until the live server
+    // has no root, the files under it.
+    const auto files = std::make_shared<server::projectFiles>(resources, o.root);
+    server::engineHost host(engine, files);
     if (!o.play.empty()) {
         // Through the host, as a client's plan is, so it follows the plan's
         // page port (io.md §12.2). Plan -1 cannot collide with the client's
@@ -310,6 +315,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     // (io.md §12.8).
     server::pageBridge page(
         {.root = o.root,
+         .files = files,
          .helper = std::string(server::pageHelper()),
          .controls = std::string(server::pageControls()),
          .report = [](std::string_view m) { std::cerr << "espresso-server: " << m << '\n'; },

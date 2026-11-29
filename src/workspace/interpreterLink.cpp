@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -13,9 +14,11 @@
 #include <mutex>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -386,12 +389,53 @@ std::optional<sourceLocation> locateNode(std::string_view id,
     return std::nullopt;
 }
 
-// The project files a plan reads (m10.md §3.2.5): its buffers' sample files, by path from the root.
-std::vector<std::string> filesOf(const metadata::graphSpec& graph) {
-    std::vector<std::string> files;
-    for (const auto& b : graph.buffers) {
-        if (b.file && std::ranges::find(files, *b.file) == files.end()) files.push_back(*b.file);
+// @p path from a project's root, `/`-separated and normal, or none when it is empty, absolute, or leaves
+// the root.
+std::optional<std::string> projectPath(const std::filesystem::path& path) {
+    const auto p = path.lexically_normal();
+    if (p.empty() || p.is_absolute() || p.has_root_name() || *p.begin() == ".." || *p.begin() == ".")
+        return std::nullopt;
+    return p.generic_string();
+}
+
+// The files under @p folder of @p root, by path from the root: those directly in it, or, when @p deep,
+// those in its folders too.
+void addFolder(const std::filesystem::path& root, const std::string& folder, bool deep,
+               std::set<std::string>& out) {
+    namespace fs = std::filesystem;
+    std::error_code error;
+    const auto add = [&](const fs::directory_entry& e) {
+        std::error_code notFile;
+        if (!e.is_regular_file(notFile)) return;
+        if (auto p = projectPath(fs::path(folder) / e.path().lexically_relative(root / folder)))
+            out.insert(std::move(*p));
+    };
+    if (deep) {
+        for (fs::recursive_directory_iterator it(root / folder, error), end; !error && it != end;
+             it.increment(error))
+            add(*it);
+    } else {
+        for (fs::directory_iterator it(root / folder, error), end; !error && it != end; it.increment(error))
+            add(*it);
     }
+}
+
+// The project files a plan reads (m10.md §3.2.5), by path from the root: its buffers' sample files, the
+// clips of the banks it plays, and its page's files.
+std::set<std::string> filesOf(const std::filesystem::path& root, const metadata::graphSpec& graph) {
+    std::set<std::string> files;
+    for (const auto& b : graph.buffers) {
+        if (!b.file) continue;
+        if (auto p = projectPath(*b.file)) files.insert(std::move(*p));
+    }
+    for (const auto& n : graph.nodes) {
+        if (n.type != "clipPlayer") continue;
+        const auto bank = n.params.find("bank");
+        if (bank == n.params.end()) continue;
+        if (const auto name = metadata::as<std::string>(bank->second))
+            addFolder(root, "clips/" + name->get(), false, files);
+    }
+    addFolder(root, "ui", true, files);
     return files;
 }
 
@@ -406,19 +450,33 @@ std::optional<std::string> readBytes(const std::filesystem::path& path) {
 
 }  // namespace
 
+// Names the files a plan reads for the server, each sent only when the server lacks its bytes, and forgets
+// the names the last plan gave that this one does not. A file that cannot be read is left to the server,
+// which reports it missing as it reports the plan's other errors.
+void interpreterLink::mapFiles(const std::filesystem::path& root, const metadata::graphSpec& graph,
+                               runReply& reply) {
+    root_ = root;
+    auto files = filesOf(root, graph);
+    for (auto it = files.begin(); it != files.end();) {
+        const auto bytes = readBytes(root / *it);
+        if (!bytes) {
+            it = files.erase(it);
+            continue;
+        }
+        if (auto error = client_->mapResource(*it, *bytes))
+            add(reply, consoleKind::error, "server: " + *error);
+        ++it;
+    }
+    for (const auto& gone : mapped_) {
+        if (files.contains(gone)) continue;
+        if (auto error = client_->unmapResource(gone)) add(reply, consoleKind::error, "server: " + *error);
+    }
+    mapped_ = std::move(files);
+}
+
 void interpreterLink::sendPlan(const runRequest& request, const metadata::graphSpec& graph, runReply& reply) {
     if (!ensureConnected(reply)) return;
-    // The files the plan reads go first, each sent only when the server lacks its bytes. A file that cannot
-    // be read is left to the server, which reports it missing as it reports the plan's other errors.
-    if (!request.root.empty()) {
-        for (const auto& file : filesOf(graph)) {
-            const auto bytes = readBytes(request.root / file);
-            if (!bytes) continue;
-            if (auto error = client_->mapResource(
-                    std::filesystem::path(file).lexically_normal().generic_string(), *bytes))
-                add(reply, consoleKind::error, "server: " + *error);
-        }
-    }
+    if (!request.root.empty()) mapFiles(request.root, graph, reply);
     const std::int32_t plan = nextPlan_++;
     const std::string ir = ir::write(graph);
     if (auto error = client_->submitIr(plan, ir)) {
@@ -447,10 +505,61 @@ void interpreterLink::sendPlan(const runRequest& request, const metadata::graphS
             ", quant " + std::string(toString(request.quant)) + ")");
 }
 
+// Writes a file the server saved (a page's clip, a saved buffer) under the project, whole or not at all, or
+// removes one it removed.
+void interpreterLink::saveFile(const runRequest& request, runReply& reply) {
+    namespace fs = std::filesystem;
+    const auto path = projectPath(request.file);
+    if (!path) {
+        add(reply, consoleKind::error,
+            "server: will not write " + request.file.string() + ": not in the project");
+        return;
+    }
+    if (root_.empty()) {
+        add(reply, consoleKind::error, "server: saved " + *path + ", but no project has played");
+        return;
+    }
+    const fs::path file = root_ / *path;
+    std::error_code error;
+    if (request.what == runRequest::kind::removeFile) {
+        if (!fs::remove(file, error) && error)
+            add(reply, consoleKind::error, "cannot remove " + *path + ": " + error.message());
+        return;
+    }
+    if (!ensureConnected(reply)) return;
+    std::string why;
+    const auto bytes = client_->fetchResource(request.hash, why);
+    if (!bytes) {
+        add(reply, consoleKind::error, "server: cannot read " + *path + ": " + why);
+        return;
+    }
+    const fs::path part = file.string() + ".part";
+    fs::create_directories(file.parent_path(), error);
+    {
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        out.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+        if (error || !out.flush()) {
+            fs::remove(part, error);
+            add(reply, consoleKind::error, "cannot write " + *path);
+            return;
+        }
+    }
+    fs::rename(part, file, error);
+    if (error) {
+        add(reply, consoleKind::error, "cannot write " + *path + ": " + error.message());
+        fs::remove(part, error);
+        return;
+    }
+    // The server holds it under this name already.
+    mapped_.insert(*path);
+}
+
 runReply interpreterLink::process(const runRequest& request) {
     runReply reply;
     switch (request.what) {
     case runRequest::kind::connect: ensureConnected(reply); break;
+    case runRequest::kind::saveFile:
+    case runRequest::kind::removeFile: saveFile(request, reply); break;
     case runRequest::kind::play: {
         std::size_t errors = 0;
         std::size_t forms = 0;
@@ -512,6 +621,16 @@ runReply interpreterLink::process(const runRequest& request) {
 }
 
 void interpreterLink::onUnsolicited(const protocol::message& m) {
+    // A file the server saved or removed is written on the worker, which may
+    // ask the server for its bytes; this receiver thread routes the replies.
+    if (m.address == address::fileSaved || m.address == address::fileRemoved) {
+        runRequest r;
+        r.what = m.address == address::fileSaved ? runRequest::kind::saveFile : runRequest::kind::removeFile;
+        r.file = std::string(m.string(0).value_or(""));
+        r.hash = std::bit_cast<std::uint64_t>(m.int64(1).value_or(0));
+        submit(std::move(r));
+        return;
+    }
     runReply reply;
     {
         std::scoped_lock lock(mutex_);

@@ -198,7 +198,7 @@ std::vector<protocol::message> engineHost::poll() {
     for (auto& f : audio_.io().takeFaults()) {
         out.push_back(protocol::failure(0, protocol::errorCode::signalFault, "node " + std::move(f)));
     }
-    for (auto& s : writeSaves(audio_.io(), root_)) {
+    for (auto& s : writeSaves(audio_.io(), *files_)) {
         if (s.error.empty()) {
             out.push_back({.address = std::string(protocol::address::bufferSaved),
                            .args = {std::move(s.bufferId), std::move(s.file)}});
@@ -209,6 +209,7 @@ std::vector<protocol::message> engineHost::poll() {
                                                                 .id = std::move(s.node)}));
         }
     }
+    for (auto& m : files_->takeChanges()) out.push_back(std::move(m));
     for (auto& e : std::exchange(clipErrors_, {})) {
         out.push_back(protocol::failure(0, protocol::errorCode::fileError, "clip " + std::move(e)));
     }

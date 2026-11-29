@@ -9,13 +9,17 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <espresso/primitives/clip.h>
+
+#include "projectFiles.h"
 
 namespace server {
 
@@ -24,32 +28,36 @@ namespace server {
 /// the page); nothing for other names or slots past maxClipSlots.
 std::optional<int> clipSlotOf(std::string_view name);
 
-/// The files of bank @p bank's folder under @p root, by slot from 0: the
-/// first in name order of a slot's names.
-std::map<int, std::filesystem::path> clipFilesOf(const std::filesystem::path& root, std::string_view bank);
+/// The files of bank @p bank's folder in @p files, by slot from 0, as
+/// paths from the project's root: the first in name order of a slot's
+/// names.
+std::map<int, std::filesystem::path> clipFilesOf(const projectFiles& files, std::string_view bank);
 
 /// The name a page shows for the clip file @p file: its name without the
 /// slot and `.mid`.
 std::string clipTitle(const std::filesystem::path& file);
 
 /// Saves the MIDI file @p bytes as slot @p slot, from 0, of bank @p bank
-/// under @p root, as `clips/<bank>/<slot + 1> <title>.mid`, in place of the
+/// in @p files, as `clips/<bank>/<slot + 1> <title>.mid`, in place of the
 /// slot's files before, written whole or not at all. @p title is kept to
 /// letters, digits, spaces, hyphens, and underscores, at most 64 of them.
 /// The error, when the bank's name or the slot is not one, the bytes are
 /// not a MIDI file readMidiFile reads, or the file cannot be written.
-std::optional<std::string> saveClip(const std::filesystem::path& root, std::string_view bank, int slot,
+std::optional<std::string> saveClip(projectFiles& files, std::string_view bank, int slot,
                                     std::string_view title, std::span<const std::uint8_t> bytes);
 
 /// True for a bank name: lowercase letters, digits, and hyphens.
 bool isClipBankName(std::string_view bank);
 
-/// Gives the engine's clip banks the files of their folders under a
-/// project root, reading only those that changed. Control thread.
+/// Gives the engine's clip banks the files of their folders, reading only
+/// those that changed. Control thread.
 class clipFiles {
 public:
+    /// Reads banks' folders in @p files.
+    explicit clipFiles(std::shared_ptr<const projectFiles> files) : files_(std::move(files)) {}
     /// Reads banks' folders under @p root.
-    explicit clipFiles(std::filesystem::path root) : root_(std::move(root)) {}
+    explicit clipFiles(std::filesystem::path root)
+        : files_(std::make_shared<const projectFiles>(nullptr, std::move(root))) {}
 
     /// Gives each bank of @p banks the clips of its folder's files that
     /// changed since the last call, and empties the slots whose file is
@@ -65,8 +73,7 @@ public:
 private:
     struct stamp {
         std::filesystem::path file;
-        std::filesystem::file_time_type time;
-        std::uintmax_t size = 0;
+        std::string version;  // projectFiles::version
         friend bool operator==(const stamp&, const stamp&) = default;
     };
     // A slot's file as last read, and whether it failed to read.
@@ -74,7 +81,7 @@ private:
         std::optional<stamp> file;
         bool failed = false;
     };
-    std::filesystem::path root_;
+    std::shared_ptr<const projectFiles> files_;
     std::map<std::string, std::array<slotState, primitives::maxClipSlots>> known_;
     std::vector<std::string> waiting_;  // banks the last sync could not give all their changes
 };

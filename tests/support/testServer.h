@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@
 #include <espresso/protocol/jthread.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
@@ -95,6 +97,9 @@ public:
         std::scoped_lock lock(mutex_);
         send(session_.broadcast(m));
     }
+
+    // The project files clients sent (m10.md §3.2.5); thread-safe.
+    const std::shared_ptr<protocol::resourceStore>& resources() const { return session_.resources(); }
 
     std::string ir(std::int32_t plan) {
         std::scoped_lock lock(mutex_);

@@ -71,6 +71,8 @@ serverSession::findRoute(std::string_view address) {
         {.address = address::resChunk, .hasRequestId = false, .handle = &serverSession::onResChunk},
         {.address = address::resEnd, .hasRequestId = true, .handle = &serverSession::onResEnd},
         {.address = address::resMap, .hasRequestId = true, .handle = &serverSession::onResMap},
+        {.address = address::resUnmap, .hasRequestId = true, .handle = &serverSession::onResUnmap},
+        {.address = address::resGet, .hasRequestId = true, .handle = &serverSession::onResGet},
         {.address = address::play, .hasRequestId = true, .handle = &serverSession::onPlay},
         {.address = address::stop, .hasRequestId = true, .handle = &serverSession::onStop},
         {.address = address::controlSet, .hasRequestId = false, .handle = &serverSession::onControlSet},
@@ -143,6 +145,31 @@ std::vector<message> serverSession::onResMap(const message& m, endpoint, std::in
     if (!path || !hash || path->empty()) return malformed(m, id);
     if (resources_->map(std::string(*path), std::bit_cast<std::uint64_t>(*hash))) return {done(id)};
     return {reply(address::resNeed, {id, *hash})};
+}
+
+std::vector<message> serverSession::onResUnmap(const message& m, endpoint, std::int32_t id) {
+    const auto path = m.string(1);
+    if (!path) return malformed(m, id);
+    resources_->unmap(*path);
+    return {done(id)};
+}
+
+// A chunk of a resource the server holds, such as a file it saved, for the editor to write.
+std::vector<message> serverSession::onResGet(const message& m, endpoint, std::int32_t id) {
+    const auto hash = m.int64(1);
+    const auto index = m.int32(2);
+    if (!hash || !index) return malformed(m, id);
+    const auto bytes = resources_->get(std::bit_cast<std::uint64_t>(*hash));
+    if (!bytes)
+        return {failure(id, errorCode::resourceInvalid,
+                        "no resource " + hashText(std::bit_cast<std::uint64_t>(*hash)))};
+    const auto count = static_cast<std::int32_t>(
+        std::max<std::size_t>(1, (bytes->size() + maxChunkBytes - 1) / maxChunkBytes));
+    if (*index < 0 || *index >= count)
+        return {failure(id, errorCode::resourceInvalid, "no chunk " + std::to_string(*index))};
+    const auto start = static_cast<std::size_t>(*index) * maxChunkBytes;
+    const std::string_view chunk = std::string_view(*bytes).substr(start, maxChunkBytes);
+    return {reply(address::resPart, {id, *hash, *index, count, blob{{chunk.begin(), chunk.end()}}})};
 }
 
 std::vector<outgoing> serverSession::handleDatagram(std::span<const std::uint8_t> bytes,

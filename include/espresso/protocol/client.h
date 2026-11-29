@@ -102,6 +102,15 @@ public:
     /// none.
     std::optional<std::string> mapResource(const std::string& path, std::string_view payload);
 
+    /// Forgets @p path's name on the server (`/res.unmap`). Returns an
+    /// error, or none.
+    std::optional<std::string> unmapResource(const std::string& path);
+
+    /// Reads the resource @p hash from the server, chunk by chunk
+    /// (`/res.get`), and checks its hash. Sets @p error and returns none on
+    /// failure.
+    std::optional<std::string> fetchResource(std::uint64_t hash, std::string& error);
+
     /// Time of the last datagram from the server.
     std::chrono::steady_clock::time_point lastHeard() const;
 

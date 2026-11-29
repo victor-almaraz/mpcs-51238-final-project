@@ -155,6 +155,39 @@ std::optional<std::string> client::mapResource(const std::string& path, std::str
     return "/res.map " + path + ": the server does not keep the file sent";
 }
 
+std::optional<std::string> client::unmapResource(const std::string& path) {
+    if (const auto r = request(address::resUnmap, {path}); !r.ok())
+        return "/res.unmap " + path + ": " + r.failText();
+    return std::nullopt;
+}
+
+std::optional<std::string> client::fetchResource(std::uint64_t hash, std::string& error) {
+    const auto key = std::bit_cast<std::int64_t>(hash);
+    std::string bytes;
+    std::int32_t count = 1;
+    for (std::int32_t index = 0; index < count; ++index) {
+        const auto r = request(address::resGet, {key, index});
+        if (!r.reply || r.reply->address != address::resPart) {
+            error = "/res.get " + hashText(hash) + ": " + r.failText();
+            return std::nullopt;
+        }
+        const auto got = r.reply->int32(2);
+        const auto total = r.reply->int32(3);
+        const auto data = r.reply->bytes(4);
+        if (got != index || !total || *total < 1 || !data) {
+            error = "/res.get " + hashText(hash) + ": malformed /res.part";
+            return std::nullopt;
+        }
+        count = *total;
+        bytes.append(data->begin(), data->end());
+    }
+    if (contentHash(bytes) != hash) {
+        error = "/res.get " + hashText(hash) + ": the bytes have another hash";
+        return std::nullopt;
+    }
+    return bytes;
+}
+
 std::optional<planError> client::transfer(const chunked& t) {
     const auto chunks = splitChunks(t.payload);
     const auto count = static_cast<std::int32_t>(chunks.size());

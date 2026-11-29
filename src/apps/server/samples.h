@@ -19,6 +19,8 @@
 #include <espresso/primitives/io.h>
 #include <espresso/protocol/resources.h>
 
+#include "projectFiles.h"
+
 namespace server {
 
 /// Decodes the audio file at @p path, at its own sample rate: WAV and AIFF
@@ -111,10 +113,9 @@ struct saveOutcome {
     }
 };
 
-/// Control thread: writes each complete snapshot of @p hub's save ports to
-/// its file under @p root, the project root, as 32-bit float WAV, making
-/// the directories on its path. A file that is absolute or leaves the root
-/// is not written.
-std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, const std::filesystem::path& root);
+/// Control thread: saves each complete snapshot of @p hub's save ports as
+/// its file in @p files, as 32-bit float WAV (projectFiles::write). A file
+/// that is absolute or leaves the project's root is not written.
+std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, projectFiles& files);
 
 }  // namespace server

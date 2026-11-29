@@ -16,13 +16,13 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
 #include <espresso/protocol/resources.h>
 
 #include "offline.h"
+#include "projectFiles.h"
 
 #include <dr_flac.h>
 #include <dr_mp3.h>
@@ -321,24 +321,21 @@ primitives::sampleLoader sampleLoaderFrom(std::shared_ptr<const protocol::resour
     };
 }
 
-std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, const std::filesystem::path& root) {
+std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, projectFiles& files) {
     std::vector<saveOutcome> out;
     hub.drainSaves([&](const primitives::savePort& port, const primitives::sampleBuffer& snapshot) {
         saveOutcome& o = out.emplace_back(
             saveOutcome{.node = port.owner(), .bufferId = port.bufferId(), .file = port.file(), .error = {}});
-        const auto relative = std::filesystem::path(port.file()).lexically_normal();
-        if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
-            *relative.begin() == "..") {
+        const auto path = projectPath(port.file());
+        if (!path) {
             o.error = "the file must be a path under the project root";
             return;
         }
-        const auto path = root / relative;
-        std::error_code ec;
-        std::filesystem::create_directories(path.parent_path(), ec);
-        if (ec) {
-            o.error = "cannot make " + path.parent_path().string() + ": " + ec.message();
-        } else if (!writeWav(path.string(), snapshot, port.sampleRate())) {
-            o.error = "cannot write " + path.string();
+        auto bytes = wavBytes(snapshot, port.sampleRate());
+        if (!bytes) {
+            o.error = "cannot write " + *path + ": too long for a WAVE file";
+        } else if (auto error = files.write(*path, std::move(*bytes))) {
+            o.error = std::move(*error);
         }
     });
     return out;

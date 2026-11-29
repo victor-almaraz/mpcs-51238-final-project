@@ -26,13 +26,18 @@
 #include "pageEndpoint.h"
 #include "pageMessages.h"
 #include "pagePlan.h"
+#include "projectFiles.h"
 
 namespace server {
 
 /// Settings for a page bridge.
 struct pageOptions {
-    /// The project root, `--root`: pages are the files of its `ui/`.
+    /// The project root, `--root`: pages are the files of its `ui/`, when
+    /// files is null.
     std::filesystem::path root;
+    /// The project's files: pages are those of its `ui/`, and clips those of
+    /// its `clips/`.
+    std::shared_ptr<projectFiles> files;
     /// The body of `/espresso.js` (io.md §12.9); empty answers 404.
     std::string helper;
     /// The body of `/espresso-ui.js` (ui.md §4); empty answers 404.

@@ -5,21 +5,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <ios>
 #include <map>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
 #include <espresso/primitives/clip.h>
 
-#include "samples.h"
+#include "projectFiles.h"
 
 namespace server {
 
@@ -58,18 +55,12 @@ std::optional<int> clipSlotOf(std::string_view name) {
     return slot - 1;
 }
 
-std::map<int, fs::path> clipFilesOf(const fs::path& root, std::string_view bank) {
+std::map<int, fs::path> clipFilesOf(const projectFiles& files, std::string_view bank) {
     std::map<int, fs::path> out;
     if (!isClipBankName(bank)) return out;
-    std::error_code error;
-    const fs::path folder = root / clipsFolder / bank;
-    std::vector<fs::path> files;
-    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-        if (it->is_regular_file(error)) files.push_back(it->path());
-    }
-    std::ranges::sort(files);
-    for (const auto& f : files) {
-        if (const auto slot = clipSlotOf(f.filename().string())) out.try_emplace(*slot, f);
+    const fs::path folder = fs::path(clipsFolder) / bank;
+    for (const auto& name : files.list(folder.generic_string())) {
+        if (const auto slot = clipSlotOf(name)) out.try_emplace(*slot, folder / name);
     }
     return out;
 }
@@ -81,7 +72,18 @@ std::string clipTitle(const fs::path& file) {
     return stem.substr(end);
 }
 
-std::optional<std::string> saveClip(const fs::path& root, std::string_view bank, int slot,
+namespace {
+
+// ASCII letters compared without case, as file systems that ignore case compare names.
+bool sameIgnoringCase(std::string_view a, std::string_view b) {
+    return std::ranges::equal(a, b, [](char x, char y) {
+        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+    });
+}
+
+}  // namespace
+
+std::optional<std::string> saveClip(projectFiles& files, std::string_view bank, int slot,
                                     std::string_view title, std::span<const std::uint8_t> bytes) {
     if (!isClipBankName(bank)) return "a clip bank's name is lowercase letters, digits, and hyphens";
     if (slot < 0 || slot >= primitives::maxClipSlots)
@@ -97,50 +99,28 @@ std::optional<std::string> saveClip(const fs::path& root, std::string_view bank,
         if (kept.size() == 64) break;
         if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == ' ' || c == '-' || c == '_') kept += c;
     }
-    // Errors name files from the project's root, not the server's paths.
-    const fs::path shown = fs::path(clipsFolder) / bank;
-    const fs::path folder = root / shown;
-    std::error_code fsError;
-    fs::create_directories(folder, fsError);
-    if (fsError) return "cannot make " + shown.string() + ": " + fsError.message();
+    const fs::path folder = fs::path(clipsFolder) / bank;
     const std::string name =
         std::to_string(slot + 1) + (kept.empty() ? "" : " " + kept) + std::string(extension);
-    const fs::path file = folder / name;
-    const fs::path part = folder / (name + ".part");
-    {
-        std::ofstream out(part, std::ios::binary | std::ios::trunc);
-        for (const auto b : bytes) out.put(static_cast<char>(b));
-        if (!out.flush()) {
-            fs::remove(part, fsError);
-            return "cannot write " + (shown / name).string();
-        }
+    const std::string file = (folder / name).generic_string();
+    std::vector<std::string> before;
+    for (const auto& other : files.list(folder.generic_string())) {
+        if (clipSlotOf(other) == slot && other != name) before.push_back((folder / other).generic_string());
     }
-    // In place at once, over a file of the same name; then the slot's other
-    // files go, so the slot is never without a file.
-    fs::rename(part, file, fsError);
-    if (fsError) {
-        fs::remove(part, fsError);
-        return "cannot write " + (shown / name).string() + ": " + fsError.message();
+    // A name that differs only in case goes first, as a file system that
+    // ignores case would keep its spelling; the others go after the new
+    // file is in place, so the slot is otherwise never without a file.
+    const auto respelled = [&](const std::string& path) {
+        return sameIgnoringCase(fs::path(path).filename().string(), name);
+    };
+    for (const auto& path : before) {
+        if (!respelled(path)) continue;
+        if (auto e = files.remove(path)) return e;
     }
-    // On a file system that ignores case, a rename onto a name that differs
-    // only in case keeps the old spelling: the entry that is the new file is
-    // found by identity, not by name, and takes the new spelling.
-    std::vector<fs::path> before;
-    std::optional<fs::path> respelled;
-    for (fs::directory_iterator it(folder, fsError), end; !fsError && it != end; it.increment(fsError)) {
-        if (clipSlotOf(it->path().filename().string()) != slot) continue;
-        std::error_code same;
-        if (fs::equivalent(it->path(), file, same)) {
-            if (it->path().filename() != file.filename()) respelled = it->path();
-        } else {
-            before.push_back(it->path());
-        }
-    }
-    if (fsError) return "cannot read " + shown.string() + ": " + fsError.message();
-    if (respelled) fs::rename(*respelled, file, fsError);
-    for (const auto& f : before) {
-        if (!fs::remove(f, fsError) && fsError)
-            return "cannot remove " + (shown / f.filename()).string() + ": " + fsError.message();
+    if (auto e = files.write(file, std::string(bytes.begin(), bytes.end()))) return e;
+    for (const auto& path : before) {
+        if (respelled(path)) continue;
+        if (auto e = files.remove(path)) return e;
     }
     return std::nullopt;
 }
@@ -157,29 +137,30 @@ std::vector<std::string> clipFiles::sync(primitives::clipBanks& banks) {
             waiting_.push_back(name);
             continue;
         }
-        const auto files = clipFilesOf(root_, name);
+        const auto files = clipFilesOf(*files_, name);
         for (int slot = 0; slot < primitives::maxClipSlots; ++slot) {
             auto& [was, failed] = known[static_cast<std::size_t>(slot)];
             const auto found = files.find(slot);
             std::optional<stamp> now;
             if (found != files.end()) {
-                std::error_code error;
-                const auto time = fs::last_write_time(found->second, error);
-                const auto size = fs::file_size(found->second, error);
-                if (!error) now = stamp{.file = found->second, .time = time, .size = size};
+                if (auto version = files_->version(found->second.generic_string()))
+                    now = stamp{.file = found->second, .version = std::move(*version)};
             }
             // A file that did not read is read again each time, as a change
             // of its permissions leaves its stamp as it was.
             if (now == was && !failed) continue;
             std::unique_ptr<const primitives::clip> c;
             if (now) {
-                std::string error;
-                const auto bytes = readFile(now->file, error);
-                auto read = bytes ? primitives::readMidiFile(*bytes, error) : std::nullopt;
+                std::string error = "cannot read it";
+                const auto bytes = files_->read(now->file.generic_string());
+                // Copied as the reader takes bytes; clips are small.
+                const std::vector<std::uint8_t> copy =
+                    bytes ? std::vector<std::uint8_t>(bytes->begin(), bytes->end())
+                          : std::vector<std::uint8_t>{};
+                auto read = bytes ? primitives::readMidiFile(copy, error) : std::nullopt;
                 if (!read) {
                     // Reported once, until the file changes.
-                    if (!failed || now != was)
-                        errors.push_back(fs::relative(now->file, root_).string() + ": " + error);
+                    if (!failed || now != was) errors.push_back(now->file.generic_string() + ": " + error);
                     was = now;
                     failed = true;
                     continue;

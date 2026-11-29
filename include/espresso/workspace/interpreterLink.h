@@ -18,6 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -100,10 +101,12 @@ struct linkOptions {
 struct runRequest {
     /// Request kinds.
     enum class kind : std::uint8_t {
-        connect,   ///< Connect to the server
-        play,      ///< Read the project and play it
-        stop,      ///< Stop with a fade
-        evalForm,  ///< Check one form's syntax, then play the project (`interpreter.md` §13.6)
+        connect,     ///< Connect to the server
+        play,        ///< Read the project and play it
+        stop,        ///< Stop with a fade
+        evalForm,    ///< Check one form's syntax, then play the project (`interpreter.md` §13.6)
+        saveFile,    ///< Write a file the server saved under the project (m10.md §3.2.5)
+        removeFile,  ///< Remove a file the server removed from the project
     };
 
     /// What to do.
@@ -117,8 +120,11 @@ struct runRequest {
     std::map<std::filesystem::path, std::string> sources;
     /// For evalForm: the form's text.
     std::string form;
-    /// For evalForm: the form's file. For play: the file being edited.
+    /// For evalForm: the form's file. For play: the file being edited. For
+    /// saveFile and removeFile: the file, from the project's root.
     std::filesystem::path file;
+    /// For saveFile: the hash of the bytes the server holds.
+    std::uint64_t hash = 0;
     /// For play and evalForm: the name of the project's folder, whose
     /// NAME.lisp is an entry file (interpreter::entryFile).
     std::string project;
@@ -181,6 +187,8 @@ private:
                                  runReply& reply);
     std::optional<metadata::graphSpec> compileProject(const runRequest& request, runReply& reply);
     void sendPlan(const runRequest& request, const metadata::graphSpec& graph, runReply& reply);
+    void mapFiles(const std::filesystem::path& root, const metadata::graphSpec& graph, runReply& reply);
+    void saveFile(const runRequest& request, runReply& reply);
     void onUnsolicited(const protocol::message& m);
     void checkSilence();
     void push(runReply reply);
@@ -203,6 +211,10 @@ private:
     // reads their page ports on /plan.active and locates the nodes that
     // /io.error names. Shared by both threads and guarded by mutex_.
     std::map<std::int32_t, metadata::graphSpec> plans_;
+    // The worker's: the root of the last plan sent, under which the files
+    // the server saves are written, and the paths that plan named.
+    std::filesystem::path root_;
+    std::set<std::string> mapped_;
     static constexpr std::size_t maxKeptPlans = 8;
     double serverRate_ = 48000.0;  // for smp literals
     // When to send the next background /hello; empty while connected, and

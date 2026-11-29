@@ -124,7 +124,8 @@
 ;; the ring, and the grains keep playing what it holds. The time knob
 ;; runs from 20 ms to 1.5 s, inside the default ring; a time is kept a
 ;; tenth of a second short of the ring's length, so no grain reads across
-;; the writer's head.
+;; the writer's head. Spread pans each grain at random within it of the
+;; centre, on a chain of two channels.
 (defclass granular-delay (effect)
   ((time         :initarg :time         :initform 250ms :accessor time :control (knob :min 20ms :max 1.5s :scale :exp))
    (length       :initarg :length       :initform 2s    :accessor ring-length)
@@ -133,6 +134,7 @@
    (jitter       :initarg :jitter       :initform 20ms  :accessor jitter :control (knob :min 0ms :max 150ms))
    (pitch        :initarg :pitch        :initform 0st   :accessor pitch :control (knob :min -12st :max 12st))
    (pitch-jitter :initarg :pitch-jitter :initform 0st   :accessor pitch-jitter :control (knob :min 0st :max 12st))
+   (spread       :initarg :spread       :initform 0     :accessor spread :control (knob :unit :percent))
    (record       :initarg :record       :initform 1     :accessor record :control (toggle))))
 
 (defmethod process ((g granular-delay) in out)
@@ -145,7 +147,7 @@
                    (if (pipe? t) (mapper t (fn (x) (min x longest))) (min t longest)))
               :out behind)
     (grains :buffer ring :position behind :density (density g) :duration (duration g)
-            :jitter (jitter g) :pitch (pitch g) :pitch-jitter (pitch-jitter g)
+            :jitter (jitter g) :pitch (pitch g) :pitch-jitter (pitch-jitter g) :spread (spread g)
             :out out)))
 
 ;; A spectral delay (samples.md §11.5): each bin of the input's spectrum

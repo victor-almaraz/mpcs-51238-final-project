@@ -178,7 +178,7 @@ The effects sound as follows:
 
 `spectral-delay` and `freeze` delay their wet signal by the FFT size, and their dry signal is not delayed. Setting `granular-delay`'s `:record` to 0 freezes the ring into a sustained cloud of the last moments recorded. For example, a sustain pedal mapped to a control pipe can set `:record`.
 
-An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. `granular-delay` is the exception. Its grains play at the centre of the stereo field (`grains`' `:spread` is 0), so on two channels it moves what it hears to the centre.
+An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. `granular-delay` is the exception. Its grains read a mono mix of the ring and are panned at random within `:spread` of the centre, so a stereo input loses its two sides. With the default `:spread` of 0, the grains play at the centre. On one channel, `:spread` has no effect.
 
 `(output-channels effect in)` returns the channel count that an effect writes for the audio pipe `in`. `chain` uses it. By default, it returns the channel count of `in`. An effect that changes the count, such as one that widens a mono input to two sides, defines its own method:
 
@@ -216,6 +216,7 @@ Each effect takes these initargs:
 | | `:density`, `:duration` | 20 Hz, 80 ms | Grains per second, and the length of each grain |
 | | `:jitter` | 20 ms | A random delay, up to this amount, subtracted from each grain's time |
 | | `:pitch`, `:pitch-jitter` | 0, 0 | Transposition of the grains in semitones, and a random transposition of up to this amount in either direction |
+| | `:spread` | 0 | How far from the centre each grain is panned at random, from 0 to 1. Needs two or more channels |
 | | `:record` | 1 | 0 freezes the ring, so the grains keep playing its contents. A constant or a control pipe |
 
 ### Pedals and chains
@@ -249,7 +250,7 @@ These effect slots have controls:
 - `overdrive`'s `:drive`, `:tone`, and `:level`
 - `spectral-delay`'s `:time` (10 ms to 4 s), `:spread`, and `:feedback`
 - `freeze`'s `:hold`, as a toggle
-- `granular-delay`'s `:time` (20 ms to 1.5 s), `:density`, `:duration`, `:jitter`, `:pitch`, and `:pitch-jitter`, and its `:record`, as a toggle
+- `granular-delay`'s `:time` (20 ms to 1.5 s), `:density`, `:duration`, `:jitter`, `:pitch`, `:pitch-jitter`, and `:spread`, and its `:record`, as a toggle
 
 A slot given a value outside its knob's range widens the range to include it. A slot given a beat value keeps it and has no control, because a knob's range in seconds cannot follow the tempo: `(make echo :time 0.75beat)` repeats every three quarters of a beat at any tempo, with no Time knob, and `(make echo :time 400ms)` has a Time knob.
 

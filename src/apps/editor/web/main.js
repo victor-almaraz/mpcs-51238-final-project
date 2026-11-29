@@ -645,6 +645,10 @@ class App {
       if (!this.view.contentDOM.contains(document.activeElement)) back();
     };
     action.onclick = go;
+    // Create waits for a name, as GNOME's name popovers do.
+    const empty = () => { action.disabled = !field.value.trim(); };
+    field.addEventListener("input", empty);
+    empty();
     const box = h("div", { class: "popover", role: "dialog", "aria-modal": "true", "aria-label": heading },
       h("h2", {}, heading), field, error, h("div", { class: "actions" }, action));
     box.addEventListener("keydown", (e) => {
@@ -862,14 +866,14 @@ class App {
     return [...this.#rows(["copyPath", "copyRelativePath", "revealInSideBar"], doc.path)
       .map((r) => ({ ...r, enabled: !doc.reference })), "separator",
     ...this.#rows(["closeOthers", "closeSaved", "closeAll", "reopenClosed"], doc.id), "separator",
-    { label: "Close", command: "closeBuffer", action: () => this.close(doc.id) }];
+    { label: "Close Editor", command: "closeBuffer", action: () => this.close(doc.id) }];
   }
 
   #pageTabMenu() {
     return [{ label: "Reload", action: () => this.reloadPage() }, "separator",
       { label: "Open in Window", action: () => this.openPageWindow() },
       { label: "Open in Browser", action: () => this.openPageInBrowser() }, "separator",
-      { label: "Close", action: () => this.closePage() }];
+      { label: "Close Page", action: () => this.closePage() }];
   }
 
   // Copy the selected text, and Select All of `container`: the console's lines, a reference's prose.
@@ -1010,11 +1014,11 @@ class App {
         const q = query.trim();
         const rows = [];
         for (const example of examples) {
-          const match = q ? fuzzy(q, example.name)
+          const match = q ? fuzzy(q, titleOf(example.name))
             ?? (example.description.toLowerCase().includes(q.toLowerCase()) ? { score: -1000, hits: [] } : null)
             : { score: 0, hits: [] };
           if (!match) continue;
-          rows.push({ label: example.name, detail: example.description, score: match.score, hits: match.hits,
+          rows.push({ label: titleOf(example.name), detail: example.description, score: match.score, hits: match.hits,
             run: () => this.#createProject("examples", example) });
         }
         if (q) rows.sort((a, b) => b.score - a.score);
@@ -1099,8 +1103,8 @@ class App {
       const choices = templates && h("div", { class: "group", role: "radiogroup", "aria-label": "Template" },
         templates.map((t, i) => h("label", { class: "pref option" },
           h("input", { type: "radio", name: "template", value: t.name, checked: i === 0 }),
-          h("span", { class: "text" }, h("span", { class: "name" }, t.name), h("span", { class: "dim" }, t.description)))));
-      const heading = example ? `Copy “${example.name}”` : "New Project";
+          h("span", { class: "text" }, h("span", { class: "name" }, titleOf(t.name)), h("span", { class: "dim" }, t.description)))));
+      const heading = example ? `Copy “${titleOf(example.name)}”` : "New Project";
       const dialog = h("div", { class: "dialog wide", role: "dialog", "aria-modal": "true", "aria-labelledby": "project-heading" },
         h("div", { class: "body" }, h("h2", { id: "project-heading" }, heading),
           h("div", { class: "preferences project" },
@@ -1493,7 +1497,6 @@ class App {
         : { action: { console: "Show Console", problems: "Show Problems" }[view], onAction: () => this.showPanelView(view) });
     } else if (result) {
       this.announce(updating ? "Updated" : "Playing");
-      if (!onSave) this.#pageAfterPlay(updating);
     }
   }
 
@@ -1873,8 +1876,8 @@ class App {
     return this.page.port ? `http://127.0.0.1:${this.page.port}/` : "";
   }
 
-  // The active plan's page port changed: the first page of a project opens by itself, as does the page of a
-  // piece Play plays while the page's tab is closed (#pageAfterPlay); one that comes back reloads.
+  // The active plan's page port changed: the first page of a project opens by itself; a page whose tab the user
+  // closed stays closed, through Play and Update, until Show Page or the Page button; one that comes back reloads.
   #pageChanged(port) {
     if (port === this.page.port) return;
     this.page.port = port;
@@ -1902,16 +1905,6 @@ class App {
     // Keys go on somewhere they act: the page's tab, from which Ctrl+Page Up goes back to the code.
     if (typing) this.tabs.querySelector(".page-tab")?.focus();
     this.announce("The piece's page opened");
-  }
-
-  // Play or Update brings back a page whose tab was closed: at once when the piece serves it already, else when its
-  // port arrives. Play shows it; Update opens it behind the code. A page open in its own window, or a tab open
-  // already, stays where it is.
-  #pageAfterPlay(updating) {
-    if (this.page.open || this.page.windowUrl) return;
-    const where = updating ? "behind" : "front";
-    if (this.page.port) this.#openPage(where);
-    else this.page.pending = where;
   }
 
   /** Opens the page's tab and shows it. */
@@ -1955,7 +1948,7 @@ class App {
     else this.#makePageWindow(at);
   }
 
-  // The page's own window, at `at` when given; while it is open, the page counts as open (#pageAfterPlay).
+  // The page's own window, at `at` when given; while it is open, the page counts as open.
   #makePageWindow(at) {
     const webview = window.__TAURI__?.webviewWindow;
     if (!webview) return;
@@ -3145,8 +3138,8 @@ class App {
     }
     const noProject = this.workspace.root === null;
     const shortcuts = (noProject
-      ? [["Open Folder…", "openFolder"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
-      : [["Go to File…", "switchBuffer"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
+      ? [["Open Folder…", "openFolder"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
+      : [["Go to File…", "switchBuffer"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
         ["Toggle Panel", "toggleConsole"]])
       .map(([label, command]) => [label, this.label(command)]).filter(([, keys]) => keys);
     this.empty.replaceChildren(h("div", { class: "center" },
@@ -3210,7 +3203,7 @@ class App {
         this.goTo(entry.location);
       } }, place), entry.text.slice(place.length)]
       : [entry.text];
-    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : "info"), h("span", {}, text));
+    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : entry.kind === "warning" ? "warning" : "info"), h("span", {}, text));
   }
 
   // §7: Problems, each row a link to its place; the tab's badge counts them.
@@ -3251,11 +3244,11 @@ class App {
       this.serverItem = h("button", {
         class: "item", "data-item": "server", title: "Server Status", "aria-haspopup": "dialog",
         onclick: () => this.#toggleMenu(this.serverItem, () => this.#serverMenu()),
-      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · ${Math.round(busiest(s) * 100)}%`);
+      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · CPU ${Math.round(busiest(s) * 100)}%`);
       items.push(this.serverItem);
-      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position (Bar.Beat)" },
+      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position" },
         `${tempoText(s)} · ${beatText(s)}`));
-      items.push(h("div", { class: "item hide-narrow", title: "The Playing Plan" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
+      items.push(h("div", { class: "item hide-narrow", title: "The Plan Playing: Each Play or Update That Compiles Sends a New One" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
     } else if (this.clientDown) {
       items.push(h("div", { class: "item" }, h("span", { class: "warn" }, icon("warning")), "espresso-client stopped"));
     } else if (!this.serverReported) {
@@ -3608,6 +3601,12 @@ export function messageOf(entry) {
 }
 
 /** The server's name without its version: "espresso-server". */
+/** A bundled template's or example's folder name as people read it: "midi-instrument" → "MIDI Instrument". */
+export function titleOf(slug) {
+  const words = { midi: "MIDI", osc: "OSC", fft: "FFT" };
+  return slug.split("-").map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
 function serverName(s) {
   return s.server.split(" ")[0] || "server";
 }
@@ -3623,12 +3622,12 @@ export function tempoText(s) {
   return `${Number(s.bpm.toFixed(1))} BPM`;
 }
 
-/** The beat position as bar.beat, both from 1, or "—" while no plan plays (`interpreterLink.h`, beatText). */
+/** The beat position as "Bar B · Beat N", both from 1, or "—" while no plan plays. */
 export function beatText(s) {
   if (!s.connected || s.plan === 0 || s.beat === null) return "—";
   const perBar = s.beatsPerBar > 0 ? s.beatsPerBar : 4;
   const beats = Math.floor(s.beat);
-  return `${Math.floor(beats / perBar) + 1}.${(beats % perBar) + 1}`;
+  return `Bar ${Math.floor(beats / perBar) + 1} · Beat ${(beats % perBar) + 1}`;
 }
 
 const app = new App(document.getElementById("app"));

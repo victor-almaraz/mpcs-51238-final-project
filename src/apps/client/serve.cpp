@@ -88,6 +88,7 @@ constexpr std::string_view toString(workspace::consoleKind kind) {
     case workspace::consoleKind::info: return "info";
     case workspace::consoleKind::error: return "error";
     case workspace::consoleKind::server: return "server";
+    case workspace::consoleKind::warning: return "warning";
     }
     return "info";
 }

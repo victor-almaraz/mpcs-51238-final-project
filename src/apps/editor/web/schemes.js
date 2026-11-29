@@ -53,7 +53,7 @@ export const schemes = {
       "Mod-k": "switchBuffer", "Mod-Shift-k": "showAllCommands", "Mod-i": "goToLine",
       "Mod-f": "searchForward", "Mod-h": "replace", "Mod-g": "searchNext", "Mod-Shift-g": "searchPrevious",
       "F3": "searchNext", "Shift-F3": "searchPrevious",
-      "Mod-.": "stop", "Mod-Enter": "evalForm", "Shift-Enter": "evalLastForm",
+      "Mod-.": "stop", "Mod-Enter": "evalForm", "Mod-Shift-Enter": "evalLastForm",  // Shift+Enter types a line break, as in VS Code
       "Mod-Shift-m": "showProblems", "Mod-Alt-[": "fold", "Mod-Alt-]": "unfold",
       "Mod-=": "zoomIn", "Mod-Shift-=": "zoomIn", "Mod--": "zoomOut", "Mod-0": "resetZoom", F11: "toggleFullscreen",
       "Alt-ArrowLeft": "back", "Alt-ArrowRight": "forward",
@@ -82,7 +82,8 @@ export const schemes = {
     label: "Emacs",
     altEdits: true,  // its Alt keys edit (M-f, M-g): the menus' titles take no access keys (menubar.js)
     chords: {
-      "C-x C-f": "openFolder", "C-x C-s": "save", "C-x k": "closeBuffer", "C-x C-c": "quit",
+      "C-x C-f": "switchBuffer", "C-x d": "openFolder",  // find-file opens a file; dired, a folder
+      "C-x C-s": "save", "C-x k": "closeBuffer", "C-x C-c": "quit",
       "C-x Right": "nextBuffer", "C-x Left": "previousBuffer", "C-x C-e": "evalLastForm", "C-M-x": "evalForm",
       "C-c C-c": "play", "C-c C-s": "stop", "C-c f": "toggleFileList", "C-c o": "toggleConsole",
       "C-x b": "switchBuffer", "M-x": "showAllCommands", "M-g": "goToLine",
@@ -95,7 +96,7 @@ export const schemes = {
     // [name, abbreviation, command]
     ex: [
       ["write", "w", "save"], ["quit", "q", "quit"], ["wq", "wq", "saveAndQuit"], ["xit", "x", "saveAndQuit"],
-      ["edit", "e", "openFolder"], ["bdelete", "bd", "closeBuffer"], ["bnext", "bn", "nextBuffer"],
+      ["edit", "e", "switchBuffer"], ["cd", "cd", "openFolder"], ["bdelete", "bd", "closeBuffer"], ["bnext", "bn", "nextBuffer"],
       ["bprevious", "bp", "previousBuffer"], ["play", "play", "play"], ["stop", "stop", "stop"],
       ["eval", "eval", "evalLastForm"], ["filelist", "filelist", "toggleFileList"],
       ["console", "console", "toggleConsole"], ["buffer", "b", "switchBuffer"],

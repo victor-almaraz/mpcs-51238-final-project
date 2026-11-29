@@ -167,9 +167,8 @@ public:
     /// Each edit sets the dirty flag (`tui.md` §5.3). When there is nothing
     /// to change, deleteBackward(), deleteForward(), and joinLines() return
     /// false, deleteSelection() and killLine() return empty text, and
-    /// replace() leaves the buffer untouched. insert() of empty text with no
-    /// selection counts as an edit: it sets the dirty flag, advances
-    /// version(), clears the mark, and records an undo step.
+    /// replace() and insert() of empty text with no selection leave the
+    /// buffer untouched.
     /// @{
 
     /// Inserts @p text at the cursor, replacing the selection if any.

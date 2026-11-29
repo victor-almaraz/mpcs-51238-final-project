@@ -100,7 +100,7 @@
     lose() {
       serverUp = false;
       this.status({ connected: false });
-      this.console("server", "server: connection to 127.0.0.1:57290 lost");
+      this.console("warning", "server: connection to 127.0.0.1:57290 lost");
     }
     answer({ id, method, params }) {
       const fail = (code, message) => this.send({ id, error: { code, message } });
@@ -365,8 +365,8 @@
 
   async function test() {
     // No folder: the empty state offers Open Folder; the server's status arrives.
-    await until(() => text(".status").includes("espresso-server · 45%"), "the status bar to show the server");
-    check(text(".status").includes("120 BPM · 9.3"), "tempo and bar.beat: " + text(".status"));
+    await until(() => text(".status").includes("espresso-server · CPU 45%"), "the status bar to show the server");
+    check(text(".status").includes("120 BPM · Bar 9 · Beat 3"), "tempo, bar, and beat: " + text(".status"));
     check(text(".status").includes("Plan 2"), "the plan in the status bar");
     check(text(".empty h1") === "No Folder Open", "the empty state without a folder");
 
@@ -539,7 +539,7 @@
     await until(() => serverStatus.plan === 3 && document.querySelector(".panel .badge").hidden, "the clean play");
     check(!document.querySelector(".cm-lintRange-error"), "no problems, no squiggle");
 
-    // Mod+Enter evaluates the top-level form at the cursor and marks it; Shift+Enter the form before it.
+    // Mod+Enter evaluates the top-level form at the cursor and marks it; Mod+Shift+Enter the form before it; Shift+Enter is a line break.
     const doc = app.view.state.doc.toString();
     app.view.focus();
     app.view.dispatch({ selection: { anchor: doc.indexOf("main () nil") } });
@@ -551,10 +551,14 @@
           "Mod+Enter evaluates the form at the cursor: " + JSON.stringify(form));
     await until(() => !document.querySelector(".cm-evaluated"), "the mark to clear");
     app.view.dispatch({ selection: { anchor: doc.indexOf("(module main)") + "(module main)".length } });
-    key("Enter", { shift: true });
+    key("Enter", { mod: true, shift: true });
     await until(() => sent("run.eval").length === 2, "the second evaluation");
-    check(sent("run.eval")[1].params.text === "(module main)", "Shift+Enter evaluates the form before the cursor");
+    check(sent("run.eval")[1].params.text === "(module main)", "Mod+Shift+Enter evaluates the form before the cursor");
     check(app.view.state.doc.toString() === doc, "the evaluate keys insert nothing");
+    key("Enter", { shift: true });
+    check(app.view.state.doc.toString() !== doc && sent("run.eval").length === 2, "Shift+Enter types a line break, evaluating nothing");
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === doc, "Undo takes the line break back");
 
     // The options: a crossfade and a grid, remembered, sent with the next run.
     document.querySelector('.top [aria-label="Play Options"]').click();
@@ -601,6 +605,8 @@
     check(text(".banner").includes("No reply from espresso-server at 127.0.0.1:57290"), "the banner: " + text(".banner"));
     check(play().disabled && stop().disabled, "no server, no Play or Stop");
     check(statusItem("No reply"), "the status bar shows no reply");
+    check(document.querySelector(".log .msg.warning:last-child")?.textContent.includes("lost"),
+          "the console's lost line is a warning, as the banner is");
     document.querySelector(".banner button").click();
     await until(() => text(".log").includes("not reachable"), "Retry without a server");
     check(!document.querySelector(".banner").hidden, "the banner stays while the server is absent");
@@ -680,32 +686,38 @@
     app.runCommand("showPage");
     check(pageTab()?.classList.contains("current"), "Show Page opens it");
 
-    // The Page button beside Stop while a page is served; Play brings back a closed page, Update on Save does not.
+    // The Page button beside Stop while a page is served; Play and Update leave a closed page closed.
     const pageButton = () => document.querySelector('.top [aria-label="Show Page"]');
     check(pageButton() && !pageButton().hidden, "the Page button shows while a page is served");
     app.closePage();
     pageButton().click();
     check(pageTab()?.classList.contains("current"), "the Page button opens the closed page");
-    // Update (the piece plays): the closed page's tab comes back behind the code, which keeps the front.
+    // Update (the piece plays) leaves a closed page closed and the code in front, with focus where it was.
     tab("main.lisp").click();
     app.closePage();
     check(app.playing, "the piece plays, so Play is Update");
+    app.view.focus();
     await app.play();
-    check(pageTab() && !pageTab().classList.contains("current") && !app.view.dom.hidden,
-          "Update brings back the closed page's tab, behind the code");
+    check(!pageTab() && !app.view.dom.hidden && app.view.hasFocus, "Update leaves a closed page closed, focus in the code");
+    app.showPage();
+    tab("main.lisp").click();
     await app.play();
     check(pageTab() && !pageTab().classList.contains("current"), "Update leaves an open page's tab behind the code");
     app.closePage();
     await app.play({ onSave: true });
     check(!pageTab(), "Update on Save leaves a closed page closed");
-    // Play from stopped, of a piece whose page comes after: its tab opens in front when the port arrives.
+    // Play from stopped, of a piece whose page comes after: a page the user closed stays closed.
     await app.stop();
     sidecar.status({ plan: 0, page: null });
     await until(() => pageButton().hidden, "no Page button without a page");
+    app.view.focus();
     await app.play();
-    check(!pageTab(), "no page's tab before the piece serves its page");
     sidecar.status({ page: 8000 });
-    await until(() => pageTab()?.classList.contains("current"), "the page of the piece Play played, in front");
+    await settle();
+    check(!pageTab() && app.view.hasFocus, "Play leaves a closed page closed, focus in the code");
+    await until(() => !pageButton().hidden, "the Page button, to open it");
+    pageButton().click();
+    check(pageTab()?.classList.contains("current"), "the Page button opens it");
 
     // The page's tab pulled out of the strip opens the page in a window of its own, where it is dropped.
     webviews.length = 0;
@@ -782,6 +794,8 @@
     await until(() => document.querySelector(".cm-tooltip-autocomplete li"), "the completion list");
     check(text(".cm-tooltip-autocomplete li[aria-selected]").startsWith(":freq"), "the primitive's keyword is offered: "
       + text(".cm-tooltip-autocomplete"));
+    check(text(".cm-tooltip-autocomplete li[aria-selected]").includes("frequency · 440 Hz"), "its default with its unit: "
+      + text(".cm-tooltip-autocomplete li[aria-selected]"));
     await new Promise((resolve) => setTimeout(resolve, 120));  // the list takes keys 75 ms after it opens, as a person would
     key("Enter");
     check(app.view.state.doc.toString().endsWith("(sine-osc :freq"), "Enter takes it: " + JSON.stringify(app.view.state.doc.toString().slice(-20)));
@@ -997,7 +1011,7 @@
     app.view.focus();
     contextAt(app.view.contentDOM);
     check(labels().join(",") === "Cut,Copy,Paste,Undo,Redo,Select All,Toggle Comment,Evaluate Form,Evaluate Last Form,"
-          + "Go to Definition,Toggle Mark,Show All Commands…", "the code's context menu: " + labels());
+          + "Go to Definition,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
     key("Escape");
     check(!document.querySelector(".menu"), "Escape closes it");
     app.view.focus();
@@ -1051,7 +1065,7 @@
     // A tab's menu ends with Close; Reveal in Side Bar focuses its row; the paths go to the clipboard's caller.
     contextAt(tab("main.lisp"));
     check(labels().join(",") === "Copy Path,Copy Relative Path,Reveal in Side Bar,Close Other Editors,"
-          + "Close Saved Editors,Close All Editors,Reopen Closed Editor,Close", "a tab's context menu: " + labels());
+          + "Close Saved Editors,Close All Editors,Reopen Closed Editor,Close Editor", "a tab's context menu: " + labels());
     pick("Reveal in Side Bar");
     check(document.activeElement === row("main.lisp"), "Reveal in Side Bar focuses the file's row");
     contextAt(row("main.lisp"));
@@ -1672,6 +1686,7 @@
           "the templates, the first chosen: " + radios.map((r) => r.value));
     check(dialogBox().querySelector('[role="radiogroup"]') && text(".project .option").includes("A piece that builds nothing yet."),
           "each template with its description");
+    check(text(".project .option .name") === "Empty Piece", "a template by its title, not its folder's name: " + text(".project .option .name"));
     check(field().value === "untitled" && document.activeElement === field(), "the name field, focused, says untitled");
     check(text(".project .path") === "/home/test/Projects", "the location is ~/Projects: " + text(".project .path"));
     field().value = " ";
@@ -1715,7 +1730,7 @@
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await until(() => document.querySelectorAll(".picker .row").length === 1, "the search by name");
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await until(() => text("#project-heading") === "Copy “wavetable”", "the example's dialog");
+    await until(() => text("#project-heading") === "Copy “Wavetable”", "the example's dialog");
     check(field().value === "wavetable" && !dialogBox().querySelector('input[name="template"]'),
           "it names the folder after the example and offers no template");
     button("Copy").click();
@@ -2008,7 +2023,7 @@
     check(localStorage.getItem("espresso.keys") === "emacs" && schemeItem().textContent === "Emacs", "the scheme is chosen");
     check(document.querySelector(".top .btn.primary").title.endsWith("(C-c C-c)"), "Play's tooltip names Emacs's keys");
     check(stop().title === "Stop (C-c C-s)", "Stop's tooltip names Emacs's keys: " + stop().title);
-    await table("emacs", { save: () => chords("C-x C-s"), open: () => chords("C-x C-f"), undo: () => chord("C-/"),
+    await table("emacs", { save: () => chords("C-x C-s"), open: () => chords("C-x d"), undo: () => chord("C-/"),
       quit: () => chords("C-x C-c") });
     // §8.5: motion, kill and yank, evaluation, Play and Stop.
     app.view.focus();
@@ -2053,7 +2068,7 @@
     check(schemeItem().textContent === "Vim · INSERT", "i: insert mode");
     chord("Escape");
     check(schemeItem().textContent === "Vim · NORMAL", "Escape: normal mode");
-    await table("vim", { save: () => ex("w"), open: () => ex("e"), undo: () => chord("u"), quit: () => ex("q") });
+    await table("vim", { save: () => ex("w"), open: () => ex("cd"), undo: () => chord("u"), quit: () => ex("q") });
     const vimPlays = sent("run.play").length;
     ex("play");
     await until(() => sent("run.play").length === vimPlays + 1, ":play");

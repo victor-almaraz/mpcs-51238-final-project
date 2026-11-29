@@ -270,6 +270,7 @@ void buffer::insert(std::string_view text) {
         replace(first, last - first, text);
         return;
     }
+    if (text.empty()) return;  // nothing changes: no edit, no undo step
     const bool single = !text.empty() && text != "\n" &&
                         workspace::utf8::sequenceLength(static_cast<unsigned char>(text[0])) == text.size();
     const std::size_t offset = cursorOffset();

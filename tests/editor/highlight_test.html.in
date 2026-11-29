@@ -201,7 +201,7 @@
     const get = (r, label) => r?.options.find((o) => o.label === label);
 
     const keys = at("(sine-osc :f|");
-    check(get(keys, ":freq")?.detail === "frequency · 440" && get(keys, ":out")?.detail === "output",
+    check(get(keys, ":freq")?.detail === "frequency · 440 Hz" && get(keys, ":out")?.detail === "output",
           "a primitive's parameters and ports: " + JSON.stringify(labels(keys)));
     check(!labels(at("(sine-osc :freq 440 :|")).includes(":freq"), "a keyword the call gives is not offered again");
     check(get(at("(let ((tone 1)) (to|))"), "tone")?.detail === "local", "a let's binding where it is bound");

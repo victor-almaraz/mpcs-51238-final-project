@@ -7,7 +7,7 @@
 # §6.1).
 [package]
 name = "espresso-editor"
-version = "0.2.0"
+version = "0.3.0"
 description = "The GUI editor of espresso"
 license = "AGPL-3.0-or-later"
 edition = "2021"

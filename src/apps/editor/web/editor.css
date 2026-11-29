@@ -137,8 +137,8 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 /* Play and its options are one control: no gap, a hairline between, one state. */
 .split { display: inline-flex; }
 .split .btn.primary.arrow { width: var(--control); padding: 0; box-shadow: inset 1px 0 0 #00000059; }
-/* Disabled Play: an outline, not a fill a hover could be taken for; its text at the design guide's contrast. */
-.top .btn.primary[disabled] { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--boxRule); }
+/* Disabled Play: an outline, not a fill a hover could be taken for; its text dimmed as every disabled button's is. */
+.top .btn.primary[disabled] { background: transparent; color: var(--secondary); box-shadow: inset 0 0 0 1px var(--boxRule); }
 .top .split .btn.primary.arrow[disabled] { box-shadow: inset 1px 0 0 var(--window); }
 .command-center { height: var(--control); background: var(--field); display: flex; align-items: center; justify-content: center;
                   gap: var(--gap); color: var(--secondary); margin: 0 var(--inset); overflow: hidden; white-space: nowrap;
@@ -284,6 +284,7 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .log .msg .icon { color: var(--secondary); }
 .log .msg.error { color: var(--error); }
 .log .msg.error .icon { color: var(--error); }
+.log .msg.warning .icon { color: var(--warn); }  /* the banner's severity, where the banner tells of it */
 .log .msg.warning .icon { color: var(--warn); }
 .log a { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .log .problem { height: var(--row); cursor: pointer; }
@@ -397,11 +398,12 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .preferences .choice:hover, .project .where .btn:hover { background: var(--tabActive); }
 .preferences .stepper .btn { width: var(--control); height: var(--control); padding: 0; background: transparent; }
 .preferences .stepper .btn:hover:not([disabled]) { background: var(--tabHover); }
-/* A switch (the HIG's, for a setting that applies at once), flat as Carbon's controls are. */
+/* A switch (the HIG's, for a setting that applies at once), flat as Carbon's controls are. Off, a filled track and a
+   bright knob, as libadwaita's: a switch that is off, not one that is disabled. */
 .preferences .switch { appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0;
-                       background: var(--window); box-shadow: inset 0 0 0 1px var(--secondary); cursor: default; }
+                       background: var(--boxRule); cursor: default; }
 .preferences .switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: var(--icon); height: var(--icon);
-                               background: var(--text); }
+                               background: var(--bright); }
 .preferences .switch:checked { background: var(--accent); }
 .preferences .switch:checked::before { left: 18px; background: var(--onAccent); }
 .preferences .stepper { display: flex; align-items: center; gap: var(--gapTight); }
@@ -472,7 +474,8 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
   .top { grid-template-columns: 1fr auto; }
   .command-center, .btn .label, .status .hide-narrow, .panel .filter { display: none; }
   .top .start .btn:not(.arrow) { width: var(--control); padding: 0; }  /* icon-only now: square */
-  .dialog .actions { flex-direction: column-reverse; align-items: stretch; }  /* the alert's responses stacked, as AdwAlertDialog's */
+  /* The alert's responses stacked, as AdwAlertDialog's; a dialog's one Close stays a button at its end. */
+  .dialog .actions:has(> :nth-child(2)) { flex-direction: column-reverse; align-items: stretch; }
 }
 
 /* Help's references (reference.js): the prose, a measure wide, beside the contents of its sections. */

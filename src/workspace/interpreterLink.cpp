@@ -202,7 +202,7 @@ void interpreterLink::checkSilence() {
         status_.beat.reset();
         reply.status = status_;
     }
-    add(reply, consoleKind::server, "server: connection to " + serverAddress(options_.server) + " lost");
+    add(reply, consoleKind::warning, "server: connection to " + serverAddress(options_.server) + " lost");
     push(std::move(reply));
     retryAt_ = std::chrono::steady_clock::now();  // a restarted server answers at once
 }

@@ -798,7 +798,8 @@ Element app::renderConsole() {
                             std::make_shared<wrapped>(e.text, std::move(decorate)) | flex});
         switch (e.kind) {
         case workspace::consoleKind::error: row = row | color(S.t.error.color); break;
-        case workspace::consoleKind::server: row = row | color(S.t.info.color); break;
+        case workspace::consoleKind::server:
+        case workspace::consoleKind::warning: row = row | color(S.t.info.color); break;
         case workspace::consoleKind::info: break;
         }
         if (e.location) {

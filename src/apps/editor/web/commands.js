@@ -96,7 +96,7 @@ export const commandTable = [
   { name: "back", label: "Back", menu: "Go" },
   { name: "forward", label: "Forward", menu: "Go" },
   { name: "switchBuffer", label: "Go to File…", menu: "Go" },
-  { name: "showAllCommands", label: "Show All Commands…", menu: "Go", general: true },
+  { name: "showAllCommands", label: "Show All Commands", menu: "Go", general: true },
   { name: "goToLine", label: "Go to Line…", menu: "Go" },
   { name: "goToDefinition", label: "Go to Definition", menu: "Go" },
   { name: "goToMatchingBracket", label: "Go to Matching Bracket", menu: "Go", editor: true },

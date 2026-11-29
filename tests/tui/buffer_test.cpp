@@ -49,6 +49,15 @@ TEST_CASE("buffer edits at the cursor and sets dirty", "[tui][buffer]") {
     CHECK_FALSE(b.dirty());
 }
 
+TEST_CASE("inserting nothing is no edit", "[tui][buffer]") {
+    buffer b("abc");
+    const auto version = b.version();
+    b.insert("");
+    CHECK_FALSE(b.dirty());
+    CHECK(b.version() == version);
+    CHECK_FALSE(b.undo());
+}
+
 TEST_CASE("delete removes whole code points", "[tui][buffer]") {
     buffer b("a€b");
     b.setCursor({.line = 0, .column = 2});

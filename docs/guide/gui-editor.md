@@ -31,7 +31,7 @@ Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exis
 - In a file's context menu: Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
 - In a tab's context menu: Reveal in Side Bar, Close Other Editors, and Close Saved Editors.
 
-Show All Commands… (Ctrl+Shift+K) lists every command that is available at that moment, with its key.
+Show All Commands (Ctrl+Shift+K) lists every command that is available at that moment, with its key.
 
 ## Open a project
 
@@ -98,7 +98,7 @@ A compile that fails leaves the playing piece unchanged. Its errors appear in th
 
 See and use the piece's page in a tab beside the code, or in its own window. When a project's `project.lisp` specifies a page port, the project serves its page while a piece plays ([Pages](../language.md#pages)).
 
-The first time a plan with a page plays, the page opens in a tab named `Page · NAME`. If you close that tab, Play opens it again in front of the code, and Update opens it behind the code. The Page button in the top bar and View → Show Page bring the tab to the front.
+The first time a plan with a page plays, the page opens in a tab named `Page · NAME`. If you close that tab, it stays closed while you play and update. View → Show Page opens it again in front, as does the Page button in the top bar while the page is not in a window of its own.
 
 The page's tab has a Reload button, the page's address, Open in Window, and Open in Browser. Drag the tab out of the tab bar to open the page in a separate window, for example on a second screen. A page that opens, reloads, or moves to a window shows the values the piece's controls were last given, and every page open at once shows the changes made on the others. That window closes when the editor closes. Save Page as ui/index.html, in Show All Commands, writes the drawn page into the project as the project's own page. If the project already has one, the command asks first.
 
@@ -106,9 +106,9 @@ The page's tab has a Reload button, the page's address, Open in Window, and Open
 
 The status bar shows whether the server is connected, where the beat clock is, and where the cursor is.
 
-- **The server.** `● espresso-server · NN%` shows the server and the load of its busiest thread. Click it to open a popover with the server's address, thread count, load, missed deadlines, xruns, drops, overflows, and plan. While the server is not connected, the item reads `Connecting…`, `Not connected`, `espresso-server · No reply`, or `espresso-client stopped`.
-- **Tempo and beat.** `120 BPM · 3.2` shows the beat clock's tempo, then the bar and beat, both counted from 1. Each value reads `—` while it is unknown.
-- **Plan.** `Plan N`, or `No Plan`.
+- **The server.** `● espresso-server · CPU NN%` shows the server and the load of its busiest thread. Click it to open a popover with the server's address, thread count, load, missed deadlines, xruns, drops, overflows, and plan. While the server is not connected, the item reads `Connecting…`, `Not connected`, `espresso-server · No reply`, or `espresso-client stopped`.
+- **Tempo and beat.** `120 BPM · Bar 3 · Beat 2` shows the beat clock's tempo, then the bar and beat, both counted from 1. Each value reads `—` while it is unknown.
+- **Plan.** `Plan N`, the number of the plan playing, or `No Plan`. Each Play or Update that compiles sends a new plan.
 - **Problems.** The number of errors and warnings. Click it to show Problems.
 - **Cursor.** `Ln L, Col C`. Click it to open Go to Line.
 - **Key scheme.** CUA, Emacs, Vim with its mode (`Vim · NORMAL`), or nano. Click it to choose another scheme.
@@ -156,7 +156,7 @@ Every scheme has these keys:
 | F9, Ctrl+F9 | Toggle Side Bar, Toggle Panel |
 | F12 | Go to Definition |
 | F1 | Language Reference |
-| Ctrl+Shift+K | Show All Commands… |
+| Ctrl+Shift+K | Show All Commands |
 | Ctrl+, | Preferences |
 | Ctrl+? | Keyboard Shortcuts |
 | Ctrl+F6, Ctrl+Shift+F6 | Focus Next Part, Focus Previous Part |
@@ -168,12 +168,12 @@ The other keys differ by scheme:
 | Command | CUA | Emacs | Vim | nano |
 |---|---|---|---|---|
 | Save | Ctrl+S | C-x C-s | `:w` | ^O |
-| Open Folder… | Ctrl+O | C-x C-f | `:e` | ^R |
+| Open Folder… | Ctrl+O | C-x d | `:cd` | ^R |
 | Close Editor | Ctrl+W | C-x k | `:bd` | M-K |
 | Quit | Ctrl+Q | C-x C-c | `:q` | ^X |
 | Next, previous editor | Ctrl+Tab, Ctrl+Shift+Tab; Ctrl+Page Down, Ctrl+Page Up | C-x Right, C-x Left | `gt`, `gT`; `:bn`, `:bp` | M-., M-, |
-| Go to File… | Ctrl+K | C-x b | `:b` | M-B |
-| Show All Commands… | Ctrl+Shift+K | M-x | Ctrl+Shift+K | Ctrl+Shift+K |
+| Go to File… | Ctrl+K | C-x b, C-x C-f | `:b`, `:e` | M-B |
+| Show All Commands | Ctrl+Shift+K | M-x | Ctrl+Shift+K | Ctrl+Shift+K |
 | Go to Line… | Ctrl+I | M-g | | M-G |
 | Find… | Ctrl+F | C-s | `/` | ^W |
 | Find Next, Previous | Ctrl+G, Ctrl+Shift+G; F3, Shift+F3 | | `n`, `N` | M-W, M-Q |
@@ -181,7 +181,7 @@ The other keys differ by scheme:
 | Stop | Ctrl+. | C-c C-s | `:stop` | F6 |
 | Play or Update | Ctrl+Shift+Space | C-c C-c | `:play` | Ctrl+Shift+Space |
 | Evaluate Form | Ctrl+Enter | C-M-x | | |
-| Evaluate Last Form | Shift+Enter | C-x C-e | `:eval`, Ctrl+X Ctrl+E | M-R |
+| Evaluate Last Form | Ctrl+Shift+Enter | C-x C-e | `:eval`, Ctrl+X Ctrl+E | M-R |
 | Toggle Side Bar | F9 | C-c f | `:filelist` | F9 |
 | Toggle Panel | Ctrl+F9 | C-c o | `:console` | Ctrl+F9 |
 | Toggle Mark, Show Marks… | Ctrl+D, Ctrl+Alt+D | C-x r m, C-x r l | | |

@@ -1013,7 +1013,7 @@
     app.view.focus();
     contextAt(app.view.contentDOM);
     check(labels().join(",") === "Cut,Copy,Paste,Undo,Redo,Select All,Toggle Comment,Evaluate Form,Evaluate Last Form,"
-          + "Go to Definition,Look Up,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
+          + "Go to Definition,Look Up,Rename Symbol…,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
     key("Escape");
     check(!document.querySelector(".menu"), "Escape closes it");
     app.view.focus();
@@ -1546,6 +1546,41 @@
     check([...box.querySelectorAll(".action")].some((b) => b.textContent === "Go to Definition"), "and goes to its definition");
     app.view.dispatch({ effects: [] , changes: { from: 0, insert: " " } });
     await until(() => !document.querySelector(".cm-lookUp"), "an edit closes the box");
+    // Format Document: re-indented by the house rules, trailing space trimmed, undone in one step.
+    const messy = "(define (f x)\n(let ((a 1)\n(b 2))   \n(+ a\nb x)))\n";
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: messy } });
+    app.runCommand("formatDocument");
+    check(app.view.state.doc.toString() === "(define (f x)\n  (let ((a 1)\n        (b 2))\n    (+ a\n       b x)))\n",
+          "Format Document re-indents: " + JSON.stringify(app.view.state.doc.toString()));
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === messy, "Undo restores the text as it was");
+    // Enter indents the new line by the same rules.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(define (g y)" }, selection: { anchor: 13 } });
+    app.view.focus();
+    app.view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    check(app.view.state.doc.toString() === "(define (g y)\n  ", "Enter indents a body by two: " + JSON.stringify(app.view.state.doc.toString()));
+    // Rename Symbol: a name the project defines, its uses renamed, a local of the same name left alone.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length,
+      insert: "(define (tone f) f)\n(tone 1)\n(let ((tone 2)) tone)\n; tone\n" }, selection: { anchor: 10 } });
+    app.view.focus();
+    check(await app.renameSymbol(), "Rename Symbol asks for the new name");
+    await until(() => document.querySelector(".popover .field"), "the name popover");
+    document.querySelector(".popover .field").value = "map";
+    document.querySelector(".popover .field").dispatchEvent(new Event("input"));
+    document.querySelector(".popover .btn.primary").click();
+    await until(() => text(".popover .error").includes("map is a name of the language"), "a language name is refused");
+    document.querySelector(".popover .field").value = "pitch";
+    document.querySelector(".popover .field").dispatchEvent(new Event("input"));
+    document.querySelector(".popover .btn.primary").click();
+    await until(() => !document.querySelector(".popover"), "Rename");
+    check(app.view.state.doc.toString() === "(define (pitch f) f)\n(pitch 1)\n(let ((tone 2)) tone)\n; tone\n",
+          "the uses renamed, the local and the comment kept: " + JSON.stringify(app.view.state.doc.toString()));
+    check(text(".toast").startsWith("Renamed tone to pitch: 2 uses in 1 file"), "and said: " + text(".toast"));
+    toast()?.querySelector('[aria-label="Close"]').click();
+    app.view.dispatch({ selection: { anchor: 2 } });
+    await app.renameSymbol();
+    check(text(".toast").startsWith("define is a form of the language"), "a form is not the project's: " + text(".toast"));
+    toast()?.querySelector('[aria-label="Close"]').click();
     const done = app.closeAll();
     await until(() => text("#alert-heading") === "Save Changes?", "the test's own edits");
     button("Discard").click();
@@ -1630,6 +1665,22 @@
     hits[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     check(document.activeElement === hits[1], "ArrowDown moves to the next match");
     check(hits[0].getAttribute("aria-label").includes(", line "), "a match is named with its file and line");
+    // Replace All, with a regular expression's groups: every match in the project, as unsaved changes.
+    const before = app.view.state.doc.toString();
+    app.view.dispatch({ changes: { from: app.view.state.doc.length, insert: "\n; zzq1 zzq2\n" } });
+    search.querySelector(".field").value = "zzq(\\d)";
+    search.querySelector('[aria-label="Regular Expression"]').click();
+    search.querySelector('[aria-label="Replace"]').value = "found-$1";
+    search.querySelector(".btn").click();
+    await until(() => text(".toast").startsWith("Replaced"), "Replace All");
+    check(text(".toast").startsWith("Replaced 2 matches in 1 file"), "Replace All says what it did: " + text(".toast"));
+    check(app.view.state.doc.toString().endsWith("; found-1 found-2\n"), "with the groups: " + JSON.stringify(app.view.state.doc.toString().slice(-30)));
+    await until(() => search.querySelector(".count").textContent === "No results", "the search runs again");
+    search.querySelector('[aria-label="Regular Expression"]').click();
+    toast()?.querySelector('[aria-label="Close"]').click();
+    app.runCommand("undo");
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === before, "Undo takes the replacement and the test's line back");
     app.showPanelView("console");
 
     // Tabs: Ctrl+Tab and Alt+1; Focus Next Part.

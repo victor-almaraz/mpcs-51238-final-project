@@ -37,7 +37,7 @@ export function menuLayout(mac = isMac) {
     ...(mac ? [] : [separator, "preferences"])] },
     { label: "Selection", items: ["expandSelection", "shrinkSelection", "selectNone", separator, "addCursorAbove",
       "addCursorBelow", "addNextOccurrence", "selectAllOccurrences", separator, "duplicate", "moveLineUp", "moveLineDown",
-      "deleteLine", separator, { submenu: "Transform", items: ["joinLines", "sortLines", "upperCase", "lowerCase", "titleCase"] }] },
+      "deleteLine", separator, { submenu: "Transform", items: ["formatDocument", "joinLines", "sortLines", "upperCase", "lowerCase", "titleCase"] }] },
     // The HIG's Menus: one kind of item to a group, 3 to 12 items a menu and 3 to 6 a submenu: the window's parts,
     // as check items, in a submenu of their own (VS Code's Appearance), top to bottom.
     { label: "View", items: [{ submenu: "Appearance", items: ["toggleTopBar", "toggleFileList", "toggleTabBar",

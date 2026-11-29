@@ -70,6 +70,7 @@ export const commandTable = [
   { name: "joinLines", label: "Join Lines", menu: "Selection", editor: true },
   { name: "sortLines", label: "Sort Lines", menu: "Selection", editor: true },
   { name: "upperCase", label: "Upper Case", menu: "Selection", editor: true },
+  { name: "formatDocument", label: "Format Document", menu: "Selection", editor: true },
   { name: "lowerCase", label: "Lower Case", menu: "Selection", editor: true },
   { name: "titleCase", label: "Title Case", menu: "Selection", editor: true },
 
@@ -100,6 +101,7 @@ export const commandTable = [
   { name: "goToLine", label: "Go to Line…", menu: "Go" },
   { name: "goToDefinition", label: "Go to Definition", menu: "Go" },
   { name: "lookUp", label: "Look Up", menu: "Help" },
+  { name: "renameSymbol", label: "Rename Symbol…", menu: "Edit" },
   { name: "goToMatchingBracket", label: "Go to Matching Bracket", menu: "Go", editor: true },
   { name: "nextProblem", label: "Next Problem", menu: "Go" },
   { name: "previousProblem", label: "Previous Problem", menu: "Go" },
@@ -142,7 +144,7 @@ const kinds = {
   save: "file", saveAs: "file", renameFile: "file", trashFile: "file", copyPath: "file", copyRelativePath: "file",
   openContainingFolder: "file", revealInSideBar: "file", evalForm: "file", evalLastForm: "file",
   replace: "code", fold: "code", unfold: "code", foldAll: "code", unfoldAll: "code", goToLine: "code",
-  goToDefinition: "code", lookUp: "code", goToMatchingBracket: "code", nextMark: "code", previousMark: "code", clearMarks: "code",
+  goToDefinition: "code", lookUp: "code", renameSymbol: "code", goToMatchingBracket: "code", nextMark: "code", previousMark: "code", clearMarks: "code",
   toggleMark: "code",
   copy: "text", searchForward: "text", searchBackward: "text", searchNext: "text", searchPrevious: "text",
 };

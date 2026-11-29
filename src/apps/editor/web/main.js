@@ -27,6 +27,7 @@ import * as editing from "./editing.js";
 import { SearchView } from "./search.js";
 import { ReferenceView, highlighted, references, slug } from "./reference.js";
 import { entriesOf, lookUpBox, primitiveSignature, setLookUp } from "./lookUp.js";
+import { isName, usesOf } from "./rename.js";
 import { markedLines, marksField, nextMark, previousMark, restoredMarks, savedMarks, setMarks, toggleMark } from "./marks.js";
 import { findNext, findPrevious, openFind } from "./find.js";
 import {
@@ -231,7 +232,11 @@ class App {
     this.logView = h("div", { class: "log", role: "log", "aria-label": "Console", id: "panel-console" });
     this.problemsView = h("div", { class: "log", role: "listbox", "aria-label": "Problems", id: "panel-problems" });
     roving(this.problemsView, ".problem", (row) => row.click());
-    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location) });
+    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location),
+      replaceAll: async (edits) => {
+        const { changes, files } = await this.#applyEdits(edits, "input.replace");
+        this.notify(changes === 0 ? "Nothing to replace" : `Replaced ${counted(changes, "match", "matches")} in ${counted(files, "file")}`);
+      } });
     this.problemsBadge = h("span", { class: "badge", hidden: true });
     // The panel's views as tabs (the APG's tabs): one Tab stop, the arrows between them.
     const viewTab = (name, label, ...extra) => h("button", {
@@ -460,6 +465,13 @@ class App {
   // ---- Files (patterns.md §20.7, §23.5): new, rename, move to trash, copy a path, reveal.
 
   // The file a command acts on: the one named, else the tree's focused row while the tree has focus, else the current file.
+  // Whether the command runs from `key`, pressed in the code.
+  #keyFromCode(key) {
+    const e = window.event;
+    return e instanceof KeyboardEvent && e.key === key && this.view.contentDOM.contains(document.activeElement)
+      && Boolean(this.workspace.current?.path.endsWith(".lisp")) && !this.workspace.current?.reference;
+  }
+
   #withFile(path, act) {
     const focused = this.tree.contains(document.activeElement) ? document.activeElement.closest(".row")?.title : null;
     const target = path ?? focused ?? this.workspace.current?.path;
@@ -838,7 +850,7 @@ class App {
 
   #codeMenu() {
     return this.#rows(["cut", "copy", "paste", "|", "undo", "redo", "|", "selectAll", "|", "toggleComment", "|",
-      "evalForm", "evalLastForm", "|", "goToDefinition", "lookUp", "toggleMark", "|", "showAllCommands"]);
+      "evalForm", "evalLastForm", "|", "goToDefinition", "lookUp", "renameSymbol", "toggleMark", "|", "showAllCommands"]);
   }
 
   // The gutter's line: Toggle Mark; Fold where it folds, Unfold where it is folded.
@@ -1896,19 +1908,35 @@ class App {
     const { language, library, examples } = await this.#lookUpEntries();
     const primitive = this.language?.primitives?.find((p) => p.name === name);
     const inLibrary = this.#libraryDefinitions.find((d) => d.name === name);
-    const inProject = definitions(state.doc.toString()).find((d) => d.name === name)
-      ?? this.#otherDefinitions(state).find((d) => d.name === name && !d.path.startsWith("std/"));
+    // The project's definition of the name: in this file, or in another of the project's .lisp files, open or not.
+    let inProject = null;
+    let projectText = state.doc.toString();
+    if (definitions(projectText).some((d) => d.name === name)) {
+      inProject = { ...definitions(projectText).find((d) => d.name === name), path: "" };
+    } else if (!doc.reference) {
+      for (const file of await this.#projectTexts()) {
+        if (!file.path.endsWith(".lisp") || file.path === doc.path) continue;
+        const found = definitions(file.text).find((d) => d.name === name);
+        if (found) {
+          inProject = { ...found, path: file.path };
+          projectText = file.text;
+          break;
+        }
+      }
+    }
+    // The line that defines `name` in `source`.
+    const definingLine = (source) => {
+      const at = tokenize(source).find((t) => t.category === "definitionName" && source.slice(t.from, t.to) === name);
+      return at ? source.slice(source.lastIndexOf("\n", at.from) + 1, source.indexOf("\n", at.from) >>> 0).trim() : null;
+    };
     // The language's own names: the reference's tables also name attributes and the like, which a
     // project's definitions of the same name are not.
     const ownName = formNames().includes(name) || this.language?.builtins?.includes(name) || primitive
       || name in examples;
     let entry = null;
     if (inProject) {  // the project's own definition shadows the language's name
-      // Its signature: the line that defines it, in its file.
-      const source = inProject.path ? this.workspace.documentOf(inProject.path)?.state.doc.toString() : state.doc.toString();
-      const at = source && tokenize(source).find((t) => t.category === "definitionName" && source.slice(t.from, t.to) === name);
-      const line = at ? source.slice(source.lastIndexOf("\n", at.from) + 1, source.indexOf("\n", at.from) >>> 0).trim() : null;
-      entry = { name, kind: `${inProject.kind}${inProject.path ? `, ${inProject.path}` : ""}`, signature: line };
+      entry = { name, kind: `${inProject.kind}${inProject.path ? `, ${inProject.path}` : ""}`,
+        signature: definingLine(projectText) };
     } else if (language.has(name) && ownName) {
       const kind = formNames().includes(name) ? "form" : primitive ? "primitive" : "builtin";
       entry = { ...language.get(name), kind };
@@ -1921,8 +1949,10 @@ class App {
         section: name === "pipe" ? "pipes-and-primitives" : null };
     } else if (library.has(name) && inLibrary) {
       entry = { ...library.get(name), kind: `${inLibrary.kind}, ${inLibrary.path}` };
-    } else if (inLibrary) {
-      entry = { name, kind: `${inLibrary.kind}, ${inLibrary.path}`, reference: "library", section: slug(inLibrary.path) };
+    } else if (inLibrary) {  // a library definition its reference does not describe: the line that defines it
+      const source = this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === inLibrary.path)?.text;
+      entry = { name, kind: `${inLibrary.kind}, ${inLibrary.path}`, signature: source ? definingLine(source) : null,
+        reference: "library", section: slug(inLibrary.path) };
     }
     if (!entry) {
       this.notify(`No reference entry for ${name}`);
@@ -1950,6 +1980,66 @@ class App {
     this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
     this.view.focus();
     return true;
+  }
+
+  // ---- Rename Symbol (rename.js): a name the project defines, renamed in every file of the project.
+
+  /** Asks for a new name for the name at the cursor, and renames its uses in the project's .lisp files. */
+  async renameSymbol() {
+    const doc = this.workspace.current;
+    if (!doc || doc.reference || !doc.path.endsWith(".lisp")) return false;
+    const text = this.view.state.doc.toString();
+    const head = this.view.state.selection.main.head;
+    const at = tokenize(text).find((t) => t.from <= head && head <= t.to);
+    const name = at ? text.slice(at.from, at.to) : "";
+    if (at && ["specialForm", "objectForm"].includes(at.category)) {
+      this.notify(`${name} is a form of the language; only the project's own names can be renamed`);
+      return false;
+    }
+    if (!at || !["symbol", "call", "definitionName"].includes(at.category)) {
+      this.notify("Place the cursor on a name to rename it");
+      return false;
+    }
+    const files = (await this.#projectTexts()).filter((f) => f.path.endsWith(".lisp"));
+    const definedIn = (n) => files.find((f) => definitions(f.text).some((d) => d.name === n));
+    if (!definedIn(name)) {
+      this.notify(`${name} is not defined in the project; only the project's own names can be renamed`);
+      return false;
+    }
+    this.#askName({
+      heading: `Rename “${name}”`, value: name, select: [0, name.length], button: "Rename",
+      submit: async (to) => {
+        if (to === name) return null;
+        if (!isName(to)) return `“${to}” is not a name`;
+        const taken = definedIn(to);
+        if (taken) return `${to} is already defined in ${taken.path}`;
+        const language = formNames().includes(to) || this.language?.builtins?.includes(to)
+          || this.language?.primitives?.some((p) => p.name === to) || this.#libraryDefinitions.some((d) => d.name === to);
+        if (language) return `${to} is a name of the language or its library`;
+        const edits = files.map((f) => ({ ...f, changes: usesOf(f.text, name).map((r) => ({ ...r, insert: to })) }));
+        const { changes, files: changed } = await this.#applyEdits(edits, "input.rename");
+        this.notify(`Renamed ${name} to ${to}: ${counted(changes, "use")} in ${counted(changed, "file")}`);
+        return null;
+      },
+    });
+    return true;
+  }
+
+  // Applies edits [{path, text, changes}] to the project's files: each file's changes, made against `text`, in one
+  // undoable step. A file not open opens without taking the current tab, unsaved after the change, as the editor's
+  // other changes are; a file changed since `text` was read is left as it is. Answers the changes and files changed.
+  async #applyEdits(edits, userEvent) {
+    let changes = 0;
+    let files = 0;
+    for (const { path, text, changes: list } of edits) {
+      if (list.length === 0) continue;
+      const target = this.workspace.documentOf(path) ?? await this.workspace.openFile(path, { select: false });
+      if (target.state.doc.toString() !== text) continue;
+      this.#dispatchTo(target.id, { changes: list, userEvent });
+      changes += list.length;
+      files += 1;
+    }
+    return { changes, files };
   }
 
   // Puts the current file first among the recently opened, remembered for the project.
@@ -2467,6 +2557,8 @@ class App {
       "shrinkSelection", "addCursorAbove", "addCursorBelow", "duplicate", "moveLineUp", "moveLineDown", "deleteLine",
       "indentMore", "indentLess", "joinLines", "sortLines", "upperCase", "lowerCase", "titleCase",
     ].map((name) => [name, (doc) => doc && this.#edit(editing[name])])),
+    // Format Document indents by Lisp's rules, so it acts on Lisp files only.
+    formatDocument: (doc) => doc && doc.path.endsWith(".lisp") && this.#edit(editing.formatDocument),
     addNextOccurrence: (doc) => doc && this.#edit(editing.selectNextOccurrence),
     selectAllOccurrences: (doc) => doc && this.#edit(editing.selectSelectionMatches),
     goToMatchingBracket: (doc) => doc && this.#edit(editing.cursorMatchingBracket),
@@ -2488,7 +2580,10 @@ class App {
     // Files (patterns.md §20.7, §23.5): each acts on the file a context menu names, else the tree's
     // focused row while the tree has focus, else the current file.
     newFile: (doc, dir) => this.newFile(dir),
-    renameFile: (doc, path) => this.#withFile(path, (p) => this.renameFile(p)),
+    // F2 in the code renames the name at the cursor; elsewhere, and from the menus, the file (VS Code's).
+    renameFile: (doc, path) => (!path && this.#keyFromCode("F2") ? this.renameSymbol()
+      : this.#withFile(path, (p) => this.renameFile(p))),
+    renameSymbol: (doc) => doc && this.renameSymbol(),
     trashFile: (doc, path) => this.#withFile(path, (p) => this.trashFile(p)),
     copyPath: (doc, path) => this.#withFile(path, (p) => this.#copyText(`${this.workspace.root}/${p}`)),
     copyRelativePath: (doc, path) => this.#withFile(path, (p) => this.#copyText(p)),
@@ -2543,6 +2638,7 @@ class App {
     const doc = Boolean(this.workspace.current);
     const project = this.workspace.root !== null;
     const documents = this.workspace.documents.length;
+    const lisp = doc && this.workspace.current.path.endsWith(".lisp");
     const needs = {
       save: doc, closeBuffer: doc || this.page.current, searchForward: doc, replace: doc, searchNext: doc, searchPrevious: doc,
       goToLine: doc, goToDefinition: doc, lookUp: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
@@ -2560,6 +2656,8 @@ class App {
       showMarks: project,
       saveAs: doc, saveAll: this.workspace.dirtyDocuments.length > 0, closeFolder: project, findInFiles: project,
       reopenClosed: this.#closed.length > 0, openRecent: this.#recentProjects().length > 0,
+      // Lisp's own: Rename Symbol and Format Document act on a .lisp file.
+      renameSymbol: lisp, formatDocument: lisp,
     };
     // A reference (Help) is prose and no file of the project: what acts on a file or on the code does not act on it.
     const kind = actsOn(name);
@@ -3790,6 +3888,11 @@ export function messageOf(entry) {
 export function titleOf(slug) {
   const words = { midi: "MIDI", osc: "OSC", fft: "FFT" };
   return slug.split("-").map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+// "1 file", "2 files"; `plural` for a word that takes more than an s.
+function counted(n, noun, plural = `${noun}s`) {
+  return `${n} ${n === 1 ? noun : plural}`;
 }
 
 function serverName(s) {

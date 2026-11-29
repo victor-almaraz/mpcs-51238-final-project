@@ -29,6 +29,7 @@ The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux 
 Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
 
 - In a file's context menu: Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
+- In the code's context menu: Rename Symbol….
 - In a tab's context menu: Reveal in Side Bar, Close Other Editors, and Close Saved Editors.
 
 Show All Commands (Ctrl+Shift+K) lists every command that is available at that moment, with its key.
@@ -59,7 +60,7 @@ Create, save, rename, and remove the project's files without leaving the editor.
 
 - **New File…** (in the side bar and the File menu) asks for a path in the project and creates the file.
 - **Save**, **Save As…**, and **Save All** write files. Save As writes to a new path in the project and refuses a path that already exists. The tab then shows the new file.
-- **Rename…** (in a file's context menu, or F2 in the CUA scheme) renames a file. The file's marks and history move with it.
+- **Rename…** (in a file's context menu, or F2 in the CUA scheme anywhere but the code of a `.lisp` file) renames a file. The file's marks and history move with it.
 - **Move to Trash** (in a file's context menu, or Delete in the side bar) closes the file and shows a toast for 5 seconds. Undo in the toast keeps the file. Otherwise, the file moves to the system's trash when the toast closes.
 - **Close Editor**, **Close All Editors**, and **Reopen Closed Editor** close and reopen tabs. Closing a file with unsaved changes asks whether to Cancel, Discard, or Save.
 
@@ -136,10 +137,13 @@ Complete names, fold forms, search, and jump to definitions as you write.
 
 - **Completion.** As you type a word, the editor offers completions. They come from the names bound around the cursor, the definitions in the open files and the standard library, and the language's forms, builtins, and primitives. After a `:`, it offers the keywords that the call accepts. These are a primitive's parameters and ports, the `:initarg`s of the class that a `make` call specifies, or a function's `&key` parameters. After a choice parameter, it offers that parameter's choices. In the CUA and Vim schemes, Ctrl+Space opens the completions.
 - **Folding.** A list, a vector, or a `#| |#` comment that spans several lines can be folded. Use the chevron beside its first line, or View → Folding: Fold, Unfold, Fold All, and Unfold All.
-- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… searches the project in the panel's Search view. It searches open files as they are in the editor, including unsaved changes.
+- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… searches the project in the panel's Search view. It searches open files as they are in the editor, including unsaved changes. Its Replace field and Replace All put the replacement in place of every match in the project. With Regular Expression, `$1` and the like in the replacement stand for the match's groups. A file that is not open opens in a tab, and every changed file stays unsaved until it is saved, so Undo takes a file's replacements back.
 - **Go to File…** (the command center) finds a file by name. In its field, `name:12` opens the file at line 12, `:12` goes to line 12 of the current file, `@` lists the current file's definitions, and `>` lists the commands.
-- **Go to Definition** (F12) goes to the definition of the name at the cursor. It searches the open files first, then the rest of the project. For a name defined by the standard library or the language, a toast reports where it is defined. Back and Forward move through the places visited.
-- **Selection.** Expand Selection and Shrink Selection grow and shrink the selection by the enclosing lists. The Selection menu also adds cursors, selects occurrences, and duplicates, moves, and deletes lines. Its Transform submenu joins and sorts lines and changes case.
+- **Go to Definition** (F12) goes to the definition of the name at the cursor. It searches the open files first, then the rest of the project. A name defined by the standard library opens the library file's source, read-only, at its definition. For a name built into the language, a toast says so. Back and Forward move through the places visited.
+- **Look Up** (Shift+F1, the code's context menu, or Help → Look Up) shows the reference entry of the name at the cursor, or of the selected name, in a box at the name. For a form, a builtin, or a primitive, the box shows its signature and meaning from the language reference, or, for a primitive that the reference does not list, a signature from the primitive's parameters. For a function or class of the standard library, it shows the library reference's entry, or else the line that defines it. For one of the project, it shows the line that defines it. Every form and builtin has an example in the box. The box's buttons open the reference at the entry's section, copy the example, and go to the definition. Escape, an edit, or moving the cursor off the name closes it.
+- **Rename Symbol…** (the code's context menu, or F2 in the code of a `.lisp` file in the CUA scheme) renames a name that the project defines, in every `.lisp` file of the project. Strings, comments, keywords, quoted symbols, module names, and class slot names keep their text. So does a local of the same name, bound by `let`, `fn`, or the parameters of a `define`, `defpiece`, `defmethod`, or `defgeneric`, within the form that binds it. The new name must be a name that neither the project, the language, nor the standard library already defines. A file that is not open opens in a tab, and the changes stay unsaved until the files are saved.
+- **Format Document** (Selection → Transform, or Ctrl+Shift+I in the CUA scheme) re-indents a `.lisp` file and removes trailing spaces. Line breaks and the text within lines stay as written. A defining or binding form (`define`, `defpiece`, `defclass`, `defmethod`, `defgeneric`, `let`, `fn`, `module`) indents its body by two columns, as does a page group (`page`, `panel`, `synth-panel`, `pedalboard`, `tab`) after its label. A page group whose first child follows its name on the same line aligns its later lines under that child. Other calls align their later lines under the first argument when it is on the call's first line, and indent by two columns otherwise. Vectors, and lists that start with a list, such as a `let`'s bindings, align under their first element. Enter indents the new line by the same rules.
+- **Selection.** Expand Selection and Shrink Selection grow and shrink the selection by the enclosing lists. The Selection menu also adds cursors, selects occurrences, and duplicates, moves, and deletes lines. Its Transform submenu formats the document, joins and sorts lines, and changes case.
 - **Comments.** Toggle Comment comments out lines with `;`. Toggle Block Comment wraps the selection in `#| |#`.
 
 ## Change the key scheme
@@ -156,6 +160,7 @@ Every scheme has these keys:
 | F9, Ctrl+F9 | Toggle Side Bar, Toggle Panel |
 | F12 | Go to Definition |
 | F1 | Language Reference |
+| Shift+F1 | Look Up |
 | Ctrl+Shift+K | Show All Commands |
 | Ctrl+, | Preferences |
 | Ctrl+? | Keyboard Shortcuts |
@@ -198,12 +203,13 @@ The CUA scheme also has these keys:
 | Ctrl+Alt+O | Open Recent… |
 | Ctrl+Shift+W | Close All Editors |
 | Ctrl+Shift+T | Reopen Closed Editor |
-| F2 | Rename… |
+| F2 | Rename Symbol… in the code of a `.lisp` file; Rename… elsewhere |
 | Ctrl+H | Find and Replace… |
 | Ctrl+Shift+F | Find in Files… |
 | Ctrl+Shift+M | Show Problems |
 | Ctrl+/ | Toggle Comment |
 | Ctrl+Alt+/ | Toggle Block Comment |
+| Ctrl+Shift+I | Format Document |
 | Ctrl+Alt+[, Ctrl+Alt+] | Fold, Unfold |
 | Ctrl+=, Ctrl+- | Zoom the code in and out |
 | Ctrl+0 | Reset the code's zoom |
@@ -237,7 +243,7 @@ The editor stores its preferences, layout, recent projects, and marks in the web
 
 ## Help
 
-The Help menu opens the language reference and the standard library inside the editor. Help → Language Reference (F1) shows [the language reference](../language.md) in a tab, and Help → Standard Library shows [the standard library](../library.md). Each tab has a contents list, a find bar, and a Copy button on each example. Help → Keyboard Shortcuts lists the current scheme's keys. About espresso shows the client's version, the protocol and IR metadata versions, and the license.
+The Help menu opens the language reference and the standard library inside the editor. Help → Language Reference (F1) shows [the language reference](../language.md) in a tab, and Help → Standard Library shows [the standard library](../library.md). Each tab has a contents list, a find bar, and a Copy button on each example. Help → Look Up (Shift+F1) shows the entry of the name at the cursor, as Edit code describes. Help → Keyboard Shortcuts lists the current scheme's keys. About espresso shows the client's version, the protocol and IR metadata versions, and the license.
 
 ## The command line
 

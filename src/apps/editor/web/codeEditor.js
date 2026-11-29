@@ -16,7 +16,8 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { editingState } from "./editing.js";
 import { marks } from "./marks.js";
 import {
-  bracketMatching, codeFolding, foldEffect, foldService, foldable, foldedRanges, indentUnit, unfoldEffect, HighlightStyle,
+  bracketMatching, codeFolding, foldEffect, foldService, foldable, foldedRanges, indentService, indentUnit, unfoldEffect,
+  HighlightStyle,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
@@ -24,6 +25,7 @@ import { foldRanges, lisp, tokenize } from "./lisp.js";
 import { schemeKeys } from "./schemes.js";
 import { find } from "./find.js";
 import { lookUp } from "./lookUp.js";
+import { indentationAt } from "./format.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 
@@ -160,6 +162,13 @@ export function useScheme(scheme) {
 // Word Wrap (patterns.md §19.8), a preference.
 const wrapCompartment = new Compartment();
 
+// Enter, and Tab on a line's indentation, indent a Lisp line as Format Document does (format.js).
+// Where Enter breaks a line, `pos` is the break, not the start of a line: the text before it is a line of its own.
+const lispIndent = indentService.of((context, pos) => {
+  const before = context.state.sliceDoc(0, pos);
+  return indentationAt(before === "" || before.endsWith("\n") ? before : before + "\n", context.lineAt(pos).text);
+});
+
 /** A transaction that turns word wrap on or off. */
 export function useWrap(on) {
   return { effects: wrapCompartment.reconfigure(on ? EditorView.lineWrapping : []) };
@@ -190,7 +199,7 @@ export function editorState(text, path, scheme, onUpdate, { extras = [], marks: 
       highlightActiveLineGutter(),
       // Without motion, the cursor does not blink (design-guide.md §8.2).
       drawSelection({ cursorBlinkRate: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 }),
-      path.endsWith(".lisp") ? [lisp, syntaxHighlighting(carbonCode), extras, lookUp] : [],
+      path.endsWith(".lisp") ? [lisp, syntaxHighlighting(carbonCode), extras, lookUp, lispIndent] : [],
       bracketMatching(),
       history(),
       indentUnit.of("  "),

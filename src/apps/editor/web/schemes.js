@@ -66,7 +66,7 @@ export const schemes = {
       "Mod-e": "addNextOccurrence", "Mod-Shift-l": "selectAllOccurrences",
       "Mod-u": "duplicate", "Alt-ArrowUp": "moveLineUp", "Alt-ArrowDown": "moveLineDown",
       "Mod-Shift-Delete": "deleteLine", "Mod-]": "indentMore", "Mod-[": "indentLess",
-      "Mod-j": "joinLines", "Mod-Shift-j": "sortLines", "Mod-Shift-\\": "goToMatchingBracket",
+      "Mod-j": "joinLines", "Mod-Shift-j": "sortLines", "Mod-Shift-i": "formatDocument", "Mod-Shift-\\": "goToMatchingBracket",
     },
     // macOS's own where Alt with an arrow moves by word or paragraph there (VS Code's macOS keys).
     macKeys: {

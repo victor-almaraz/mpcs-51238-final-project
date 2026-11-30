@@ -27,7 +27,11 @@ pair of texts whose closeness is by design, as [first, second, reason]
 with * matching any text, and "probes" for state that is not a control
 (the rack's cables): {"set": {"/address": value}, "probe": "JavaScript"},
 whose result must change on the open page and be the same on a second
-page and after a reload. Screenshots go to build/audit/pages/, the full
+page and after a reload. "automated" names, with a reason, each address
+the piece itself also sets (a coin that turns a freeze over, a pedal that
+moves its footswitch): its value may change between the checks, so a reload
+must show what the server holds, not the value set before. Screenshots go
+to build/audit/pages/, the full
 report to build/audit/pages.json. Exits 1 when a check fails.
 """
 import argparse
@@ -279,11 +283,20 @@ def audit(args, browser, folder):
                 if first.evaluate(p["probe"]) != a:
                     fail(f"after a reload, {p['probe']!r} is {first.evaluate(p['probe'])}, not {a}")
             again = first.evaluate(VALUES)
+            kept = client.kept()
+            automated = args.allow.get(name, {}).get("automated", {})
+            for a, why in automated.items():
+                result["notes"].append(f"{a} is set by the piece too: {why}")
+                if not close_to(again.get(a), kept.get(a)):
+                    fail(f"a reload shows {a} = {again.get(a)}, but the server holds {kept.get(a)}")
             for a in wanted:
+                if a in automated:
+                    continue
                 if not close_to(again.get(a), shown.get(a)):
                     fail(f"a reload shows {a} = {again.get(a)}, not {shown.get(a)}")
-            kept = client.kept()
             for a in wanted:
+                if a in automated:
+                    continue
                 if not close_to(kept.get(a), shown.get(a)):
                     fail(f"after the second page and the reload, the server holds {a} = {kept.get(a)}, "
                          f"not {shown.get(a)} as the pages show")

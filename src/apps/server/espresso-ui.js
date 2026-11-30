@@ -1188,7 +1188,6 @@
                                            background: #121110; box-shadow: inset 0 2px 6px #000c; }
     es-synth > es-section[slot="keybed"] > es-keys { display: block; width: 100%; }
     es-pedal > es-lamp[slot="led"]::part(label) { display: none; }
-    es-pedal:has(> es-lamp[slot="led"]) > es-footswitch { --es-footswitch-on: #ffd84a; }
     es-section > :is(${[...new Set(footprints.map(([selector]) => selector.split("[")[0]))].join(", ")}) {
       justify-self: center; align-self: center;
     }
@@ -1317,8 +1316,6 @@
                    box-shadow: 0 0 0 6px #2b2d30, 0 0 0 7px #0008, 0 6px 10px #000a; outline-offset: 8px; }
         .control:focus-visible { outline: 2px solid var(--focus); }
         .control.down { transform: translateY(2px); box-shadow: 0 0 0 6px #2b2d30, 0 0 0 7px #0008, 0 2px 4px #000a; }
-        /* Engaged, on a pedal whose LED is a lamp of something else: a ring of light. */
-        .control.on { box-shadow: 0 0 0 6px #2b2d30, 0 0 0 8px var(--es-footswitch-on, #2b2d30), 0 6px 10px #000a; }
         .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       `;
     }

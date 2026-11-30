@@ -19,7 +19,7 @@ The test suite compiles every example and checks that it compiles to the same va
 | `autoband` | Its page | A bass, a pad, a lead, and a drum machine play loops of MIDI files. A matrix of clips on the page chooses the loops. Each instrument has its own effect chain |
 | `edits` | Wikimedia's stream of recent changes | A plucked note for each edit to a Wikimedia wiki. The edited page's length sets the velocity |
 | `firehose` | Bluesky's Jetstream | A short FM note for each public Bluesky post. Each note's pitch and length are drawn at random |
-| `freeze-pedal` | Audio input 1, sustain pedal | A granular delay. The sustain pedal freezes it on what it heard just before the pedal went down |
+| `freeze-pedal` | Audio input 1, sustain pedal, its page | A granular delay. The sustain pedal or the page's footswitch freezes it on what it heard just before |
 | `grain-cloud` | None | A cloud of grains over struck glass. The grains are jittered in time and pitch and spread across the stereo field |
 | `hectodrone` | Its page, any MIDI keyboard | Four voices of one hundred sawtooths. The Detune knob and the pitch-bend wheel set their detuning, and the Brightness knob and the modulation wheel set their filter |
 | `mini-clone` | Its page, a MIDI keyboard, audio input 1 | A monophonic synthesizer laid out after the Minimoog Model D. Its controls are on a panel in a web page |
@@ -252,7 +252,7 @@ A generative audioscape. One head loops a short FM piano arpeggio from a buffer,
 | Stage | Behavior |
 |---|---|
 | Spectral delay | Eight bands, two thirds of an octave apart, from 250 Hz to 6.3 kHz. Each band is a band-pass `svf` into a feedback delay (`comb`). The arpeggio itself, at −10 dB, joins the delay's output, so the piece sounds from its start. Each band's delay starts between 0.5 and 5 s and its feedback between 0.3 and 0.8, values drawn at random once and written in the piece. A delay time eases over 100 ms when it changes |
-| Freeze | The standard library's `freeze` (4096-point `fft`, `pv-freeze`, `ifft`). Every 16 beats, a coin is tossed. The first heads leaves the freeze off, and each later heads turns it on or off. A bypassed freeze stays off. Each change fades over 2 s |
+| Freeze | The standard library's `freeze` (4096-point `fft`, `pv-freeze`, `ifft`). The freeze starts off. Every 16 beats of the beat clock, a coin is tossed, and each heads turns the freeze over: on if it is off, off if it is on. The coin waits out a warm-up of 16 beats from the piece's start (8 s at 120 BPM), while the echoes build, so the freeze never holds the near silence of the first moments. The footswitch works from the start. Each change fades over 2 s |
 | Reverb | The standard library's reverb, size 0.9, 40% wet, on two channels |
 
 The same seed renders the same output.
@@ -261,7 +261,7 @@ Its page is a pedalboard of the piece's chain:
 
 - The loop pedal sets the head's speed through the arpeggio.
 - The spectral delay sets each band's delay time, with a knob from 0.5 to 5 s, and its feedback, with a slider under the knob, four bands to a row. Below them are the bands' Q and damping. The pedal's LED follows the level.
-- The freeze sets the chance of the coin that turns it on or off every 16 beats. Its footswitch engages or bypasses the pedal, and a ring around the footswitch shows that it is engaged. The LED is lit while the freeze holds: while the coin holds it and the footswitch engages the pedal.
+- The freeze sets the chance of the coin. Its footswitch turns the freeze on and off. The footswitch and the coin set the same state, and the later one wins: a press freezes or releases whatever the coin did last, and the footswitch takes the coin's changes, so its next press always changes the freeze. The LED is the only indicator: it is lit while the freeze holds.
 - The reverb sets its mix and tone.
 
 A panel below the board contains the volume and a level meter. A `limiter` turns the echoes down where they pile up.
@@ -274,9 +274,9 @@ Its page is the sampler's panel. The panel sets where in the recording each note
 
 ### freeze-pedal
 
-A granular delay on audio input 1, which the sustain pedal freezes. Grains of 120 ms, 25 a second, read the input 260 to 300 ms late. While the pedal (controller 64) is down, the delay stops recording. Its grains keep replaying what it heard from 300 ms before the pedal went down to 300 ms less the Jitter and Grain knobs (140 ms at start), panned across the stereo field as far as the Spread knob allows. Use headphones.
+A granular delay on audio input 1, which the sustain pedal or the page's footswitch freezes. Grains of 120 ms, 25 a second, read the input 260 to 300 ms late. While it is frozen, the delay stops recording. Its grains keep replaying what it heard from 300 ms before it froze to 300 ms less the Jitter and Grain knobs (140 ms at start), panned across the stereo field as far as the Spread knob allows. Use headphones.
 
-Its page is the pedal. It has Mix, Density, Grain, Jitter, and Spread knobs, and a Hold footswitch that freezes the delay as the sustain pedal does. The LED is a lamp of the piece's, lit while either the pedal or the footswitch holds the delay.
+Its page is the pedal. It has Mix, Density, Grain, Jitter, and Spread knobs, and a Hold footswitch that freezes and releases the delay. The sustain pedal (controller 64) and the footswitch set the same state, and the later one wins: the pedal going down freezes and coming up releases, the footswitch freezes or releases whatever the pedal did last, and the footswitch takes the pedal's changes, so its next press always changes the freeze. The LED is the only indicator: a lamp of the piece's, lit while the delay is frozen.
 
 ### grain-cloud
 

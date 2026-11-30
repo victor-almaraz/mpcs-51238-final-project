@@ -89,6 +89,14 @@ export function focusLost() {
   return !document.activeElement || document.activeElement === document.body;
 }
 
+/**
+ * Gives focus back to `el` (after a menu, the picker, or a dialog) where it is, without scrolling: WebKit scrolls
+ * an element focused otherwise to its top, and the code's top is the document's first line.
+ */
+export function focusBack(el) {
+  el.focus({ preventScroll: true });
+}
+
 /** The text selected in the window, or "". */
 export function selectedText() {
   return String(getSelection() ?? "");

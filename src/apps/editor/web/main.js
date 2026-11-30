@@ -9,7 +9,7 @@
 // one picker (picker.js); find is CodeMirror's search under its overlay
 // (find.js).
 
-import { focusLost, h, isMac, keyCaps, rove, roving, selectedText } from "./dom.js";
+import { focusBack, focusLost, h, isMac, keyCaps, rove, roving, selectedText } from "./dom.js";
 import { icon } from "./icons.js";
 import { Sidecar, SidecarError } from "./sidecar.js";
 import { Workspace, baseName, joinPath, parentOf, projectName, withoutSlash } from "./workspace.js";
@@ -291,7 +291,7 @@ class App {
     const before = this.focusBefore;
     this.focusBefore = null;
     const lost = focusLost();
-    if (lost && before?.isConnected) before.focus();
+    if (lost && before?.isConnected) focusBack(before);
   }
 
   // ---- Starting.
@@ -633,7 +633,7 @@ class App {
     const back = () => {
       const row = beforeRow && [...this.tree.querySelectorAll(".row")].find((r) => r.title === beforeRow);
       if (row) row.focus();
-      else if (before?.isConnected && before !== document.body) before.focus();
+      else if (before?.isConnected && before !== document.body) focusBack(before);
       else this.#focusContent();
     };
     const { field, error, fail } = this.#nameField(heading, value);  // the popover's own keys run Enter
@@ -3736,7 +3736,7 @@ class App {
     this.window.append(this.menu);
     // Opened by the pointer, the menu itself has focus and no row is lit until one is pointed at or keyed to.
     const byPointer = window.event instanceof MouseEvent && (window.event.detail > 0 || window.event.type === "contextmenu");
-    (byPointer ? this.menu : this.menu.querySelector("button.row:not([disabled])") ?? this.menu).focus();
+    (byPointer ? this.menu : this.menu.querySelector("button.row:not([disabled])") ?? this.menu).focus({ preventScroll: true });
     // A press outside the menu closes it.
     this.menuOutside = (e) => {
       if (!this.menu.contains(e.target) && !anchor.contains(e.target)) this.closeMenu(false);
@@ -3756,11 +3756,11 @@ class App {
     const anchor = this.menuAnchor;
     this.menuAnchor = null;
     if (!this.menuIsContext) anchor.setAttribute("aria-expanded", "false");
-    // Back to the anchor (a row, a tab, a button), else where focus was when the menu opened.
-    if (refocus && anchor.isConnected) anchor.focus();
+    // Back to the anchor (a row, a tab, a button, the code), else where focus was when the menu opened.
+    if (refocus && anchor.isConnected) focusBack(anchor);
     const before = this.menuFocusBefore;
     this.menuFocusBefore = null;
-    if (refocus && (focusLost() || !this.window.contains(document.activeElement)) && before?.isConnected) before.focus();
+    if (refocus && (focusLost() || !this.window.contains(document.activeElement)) && before?.isConnected) focusBack(before);
   }
 
   // ---- Dialogs (design-guide.md §5.11): the alert, Keyboard Shortcuts, and About.
@@ -3783,7 +3783,7 @@ class App {
         closed = true;
         scrim.remove();
         if (this.scrim === scrim) this.scrim = null;
-        if (before?.isConnected) before.focus();
+        if (before?.isConnected) focusBack(before);
         resolve(value);
       };
       const { dialog, first, busy = () => false } = build(close);

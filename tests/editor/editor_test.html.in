@@ -378,6 +378,18 @@
     paths: paths && paths.map((path) => ({ path, exists: path in files })) } });
   const written = (path) => requests.filter((r) => r.method === "file.write" && r.params.path === path);
 
+  // Every focus of the code without preventScroll, with where it came from (checked at the end).
+  const scrollingFocus = [];
+  {
+    const focusOf = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (!options?.preventScroll && this.classList.contains("cm-content")) {
+        scrollingFocus.push((new Error().stack ?? "").split("\n").slice(2, 4).map((l) => l.trim()).join(" < "));
+      }
+      return focusOf.call(this, options);
+    };
+  }
+
   async function test() {
     // No folder: the empty state offers Open Folder; the server's status arrives.
     await until(() => text(".status").includes("espresso-server · CPU 45%"), "the status bar to show the server");
@@ -1047,6 +1059,39 @@
     key("Escape");
     check(contextAt(document.querySelector(".status")).defaultPrevented && !document.querySelector(".menu"),
           "elsewhere the webview's own menu does not open, and nothing does");
+
+    // A command from the code's menu, or the line's, acts where the code is scrolled to, and leaves it there:
+    // focus goes back to the code without scrolling it to its top.
+    {
+      const { markedLines: markedNow } = await import("@EDITOR_WEB@/marks.js");
+      const saved = app.view.state.doc.length;
+      app.view.dispatch({ changes: { from: saved, insert: "\n(filler)".repeat(300) } });
+      const scroller = app.view.scrollDOM;
+      scroller.scrollTop = scroller.scrollHeight;
+      await settle();
+      app.view.measure();  // in the runner's virtual time, frames may not come
+      const line = app.view.state.doc.lines - 3;
+      const from = app.view.state.doc.line(line).from;
+      app.view.dispatch({ selection: { anchor: from } });
+      const at = app.view.coordsAtPos(from);
+      const top = scroller.scrollTop;
+      check(top > 1000, `the code is scrolled down before the menu opens: ${top} px`);
+      // Chrome, the test's browser, does not scroll an element partly in view that takes focus; WebKit, the window's,
+      // does. The focus itself is checked at the end (scrollingFocus).
+      const box = app.view.contentDOM.getBoundingClientRect();
+      contextAt(app.view.contentDOM, at.left - box.left + 2, at.top - box.top + 4);
+      pick("Toggle Mark");
+      check(markedNow(app.view.state).join() === String(line), "Toggle Mark marks the cursor's line: " + markedNow(app.view.state));
+      check(Math.abs(scroller.scrollTop - top) < 2, `the code stays where it was scrolled (${top} px), not ${scroller.scrollTop}`);
+      const gutter = [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+        .find((e) => Math.abs(e.getBoundingClientRect().top - at.top) < 4);
+      contextAt(gutter, 4, 4);
+      pick("Toggle Mark");
+      check(markedNow(app.view.state).length === 0, "the line's menu clears it: " + markedNow(app.view.state));
+      check(Math.abs(scroller.scrollTop - top) < 2, `from the line's menu too (${top} px), not ${scroller.scrollTop}`);
+      app.view.dispatch({ changes: { from: saved, to: app.view.state.doc.length } });
+      scroller.scrollTop = 0;
+    }
 
     // A file's menu: New File… in its folder, with GNOME Builder's popover.
     contextAt(row("lib/tone.lisp"));
@@ -2555,6 +2600,12 @@
     else await test();
   } catch (e) {
     if (e !== stopped) failures.push("threw: " + (e.stack ?? e));
+  }
+  // The code took focus only where it is: WebKit scrolls the code focused without preventScroll to its first
+  // line (focusBack in dom.js; CodeMirror's own view.focus() passes it).
+  if (!shot && !flow) {
+    check(scrollingFocus.length === 0, "the code was focused in a way that scrolls it to its top, from: "
+      + scrollingFocus.slice(0, 3).join(" | "));
   }
   result.textContent = failures.length === 0 ? "editor: ok" : "editor: FAIL " + failures.join("; ");
 </script>

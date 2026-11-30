@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the espresso AppImage in one call: the GUI editor with a Release
-# server and client.
+# Builds the espresso AppImage and .deb in one call: the GUI editor with a
+# Release server and client.
 #
 # Run from anywhere in the repository; see --help.
 
@@ -10,16 +10,19 @@ usage() {
     cat <<'EOF'
 usage: scripts/appimage.sh [--native] [-j N] [-h]
 
-Builds the AppImage and prints its path:
+Builds the AppImage and the Debian package and prints their paths:
 
   build-package-linux/espresso-VERSION-ARCH.AppImage
+  build-package-linux/espresso_VERSION_DEBARCH.deb
 
-and audits it (scripts/audit-package.sh): its architecture, glibc 2.35
-at most, its desktop file, and a headless run.
+and audits them (scripts/audit-package.sh): their architecture, glibc 2.35
+at most, their desktop files, a headless run, and the packages the .deb
+needs.
 
 With Docker on the PATH, the build runs in an Ubuntu 22.04 container that
 the script prepares, on Linux or macOS alike, and nothing else needs to be
-installed. The AppImage then runs on distributions with glibc 2.35 or later.
+installed. The AppImage then runs on distributions with glibc 2.35 or later,
+and the .deb installs on Ubuntu 22.04 and later, and Debian 12 and later.
 Without Docker, on Linux, the build runs on the host with its own tools.
 
 The tree is configured on the first run; dependency sources already in
@@ -32,9 +35,9 @@ options:
 
 requirements without Docker (Debian and Ubuntu package names):
   build-essential cmake (3.25 or later) ninja-build git pkg-config
-  libasound2-dev libjack-jackd2-dev libssl-dev libwebkit2gtk-4.1-dev
-  libsoup-3.0-dev file patchelf binutils, Rust 1.90 or later, and
-  `cargo install tauri-cli --locked`
+  libasound2-dev libjack-jackd2-dev libssl-dev libfreetype-dev libfontconfig-dev
+  libwebkit2gtk-4.1-dev libsoup-3.0-dev file patchelf binutils, Rust 1.90
+  or later, and `cargo install tauri-cli --locked`
 EOF
 }
 
@@ -87,9 +90,14 @@ if ! $native && command -v docker >/dev/null; then
     tty=
     if [ -t 1 ] && [ -t 2 ]; then tty=-t; fi
     # The container runs as the caller, so the tree it writes is the caller's.
+    # A mounted tree can show another owner inside the container (a Mac's VM
+    # shares folders that way), and git then refuses it as of dubious
+    # ownership: the container names it a safe directory.
     # shellcheck disable=SC2086 # $tty is empty or one flag
     exec docker run --rm $tty --user "$(id -u):$(id -g)" \
         -v "$root:$root" -w "$root" \
+        -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0="$root" \
+        -e ESPRESSO_CARGO_TARGET=/tmp/espresso-cargo \
         -e HOME="$root/$tree/home" \
         -e CARGO_HOME="$root/$tree/cargo-home" \
         "$image" scripts/appimage.sh --native -j "$jobs"
@@ -116,22 +124,36 @@ step 2 4 "Building the server and the client"
 with_progress cmake --build "$tree" --target editor_sidecar -j "$jobs"
 
 # Cargo builds into the tree, so a container's build and the host's stay apart.
-export CARGO_TARGET_DIR="$tree/cargo"
+# In a container, it builds in the container's own space: linuxdeploy cannot
+# copy files into the AppImage's folder on a Mac VM's shared folder.
+export CARGO_TARGET_DIR="${ESPRESSO_CARGO_TARGET:-$tree/cargo}"
 # Bundling is off in tauri.conf.json, for development builds.
+# The .deb lists the packages it needs: Tauri adds the editor's (GTK and
+# WebKitGTK); the server links ALSA, OpenSSL, and GCC 12's libstdc++, and
+# opens JACK (libjack.so.0) when it is installed, from JACK or PipeWire.
 config='{"bundle": {"active": true, "category": "Music",
   "shortDescription": "A music workstation you program in Lisp",
   "copyright": "Licensed under the GNU Affero General Public License, version 3 or later",
-  "linux": {"appimage": {"bundleMediaFramework": false}}}}'
-step 3 4 "Building the editor and the AppImage"
-(cd "$editor" && cargo tauri build --bundles appimage --config "$config")
+  "linux": {"appimage": {"bundleMediaFramework": false},
+            "deb": {"depends": ["libasound2", "libssl3", "libstdc++6 (>= 12)"],
+                    "recommends": ["pipewire-jack | libjack-jackd2-0"]}}}}'
+step 3 4 "Building the editor, the AppImage, and the .deb"
+(cd "$editor" && cargo tauri build --bundles appimage,deb --config "$config")
 
 built=$(find "$CARGO_TARGET_DIR/release/bundle/appimage" -maxdepth 1 -name '*.AppImage' | head -n 1)
 [ -n "$built" ] || die "no AppImage in $CARGO_TARGET_DIR/release/bundle/appimage"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$editor/Cargo.toml" | head -n 1)
 appimage="$tree/espresso-$version-$(uname -m).AppImage"
 cp "$built" "$appimage"
-step 4 4 "Auditing the AppImage"
-# Its architecture, the newest glibc it needs, its desktop file, and a
-# headless run (scripts/audit-package.sh); a failure fails the build.
+built=$(find "$CARGO_TARGET_DIR/release/bundle/deb" -maxdepth 1 -name '*.deb' | head -n 1)
+[ -n "$built" ] || die "no .deb in $CARGO_TARGET_DIR/release/bundle/deb"
+deb="$tree/$(basename "$built")"
+cp "$built" "$deb"
+step 4 4 "Auditing the AppImage and the .deb"
+# Their architecture, the newest glibc they need, their desktop files, a
+# headless run, and the .deb's packages (scripts/audit-package.sh); a failure
+# fails the build.
 "$root/scripts/audit-package.sh" "$appimage" >&2
+"$root/scripts/audit-package.sh" "$deb" >&2
 echo "$appimage"
+echo "$deb"

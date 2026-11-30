@@ -29,6 +29,15 @@ Linux (build-package-linux/espresso-*.AppImage):
   - its desktop file is in the Audio category
   - run headless, its server prints its version
 
+Linux (build-package-linux/espresso_*.deb, named on the command line):
+  - the .deb is for this machine's architecture
+  - it depends on the editor's libraries (GTK, WebKitGTK) and the
+    server's (ALSA, OpenSSL, libstdc++)
+  - it installs the editor, the server, and the client in /usr/bin
+  - no program needs a glibc symbol newer than 2.35
+  - its desktop file is in the Audio category
+  - run headless from the unpacked package, its server prints its version
+
 --no-launch skips the launch, which opens the editor's window for a few
 seconds. Exits 1 when a check fails.
 EOF
@@ -147,6 +156,61 @@ audit_mac() {
     wait "$editor" 2>/dev/null || true
 }
 
+# The newest glibc symbol the programs in DIR need: 2.35 at most, Ubuntu 22.04's.
+check_glibc() {
+    local newest="" program need
+    for program in "$1"/*; do
+        file -b "$program" | grep -q ELF || continue
+        need=$(objdump -T "$program" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -t . -k 1,1n -k 2,2n | tail -n 1)
+        newest=$(printf '%s\n%s\n' "$newest" "$need" | grep . | sort -t . -k 1,1n -k 2,2n | tail -n 1)
+    done
+    if [ -n "$newest" ] && [ "$(printf '%s\n2.35\n' "$newest" | sort -t . -k 1,1n -k 2,2n | tail -n 1)" = 2.35 ]; then
+        pass "no program needs a glibc newer than 2.35 (newest: $newest)"
+    else
+        fail "a program needs glibc ${newest:-?}, newer than 2.35"
+    fi
+}
+
+# The desktop file FILE puts the editor in the Audio category.
+check_desktop() {
+    if [ -n "$1" ] && grep -q '^Categories=.*Audio' "$1"; then
+        pass "its desktop file is in the Audio category"
+    else
+        fail "its desktop file has no Audio category: $(grep '^Categories=' "$1" 2>/dev/null || echo none)"
+    fi
+}
+
+audit_deb() {
+    local deb=$1
+    deb=$(cd "$(dirname "$deb")" && pwd)/$(basename "$deb")
+    local arch want
+    arch=$(dpkg-deb -f "$deb" Architecture)
+    want=$(dpkg --print-architecture)
+    [ "$arch" = "$want" ] && pass "the .deb is for $arch" || fail "the .deb is for $arch, not $want"
+    local depends missing="" package
+    depends=$(dpkg-deb -f "$deb" Depends)
+    for package in libwebkit2gtk-4.1-0 libgtk-3-0 libasound2 libssl3 libstdc++6; do
+        echo "$depends" | grep -q "\b$package\b" || missing="$missing $package"
+    done
+    [ -z "$missing" ] && pass "it depends on the editor's and the server's libraries: $depends" ||
+        fail "its Depends lacks$missing: $depends"
+    local work
+    work=$(mktemp -d)
+    dpkg-deb -x "$deb" "$work" || { fail "the .deb does not extract"; return 0; }
+    local program
+    for program in espresso-editor espresso-server espresso-client; do
+        [ -x "$work/usr/bin/$program" ] || fail "it installs no /usr/bin/$program"
+    done
+    check_glibc "$work/usr/bin"
+    check_desktop "$(ls "$work"/usr/share/applications/*.desktop 2>/dev/null | head -n 1)"
+    if "$work/usr/bin/espresso-editor" --headless --version 2>/dev/null | grep -q '^espresso-server [0-9]'; then
+        pass "run headless, its server prints its version"
+    else
+        fail "run headless (--headless --version), its server prints no version"
+    fi
+    rm -rf "$work"
+}
+
 audit_linux() {
     local image=${package:-$(ls build-package-linux/espresso-*.AppImage 2>/dev/null | head -n 1)}
     [ -n "$image" ] && [ -f "$image" ] || die "no AppImage; build it with scripts/appimage.sh"
@@ -164,25 +228,9 @@ audit_linux() {
     local work
     work=$(mktemp -d)
     (cd "$work" && "$image" --appimage-extract >/dev/null 2>&1) || { fail "the AppImage does not extract"; return 0; }
-    local root="$work/squashfs-root" newest=""
-    for program in "$root"/usr/bin/*; do
-        file -b "$program" | grep -q ELF || continue
-        local need
-        need=$(objdump -T "$program" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -t . -k 1,1n -k 2,2n | tail -n 1)
-        newest=$(printf '%s\n%s\n' "$newest" "$need" | grep . | sort -t . -k 1,1n -k 2,2n | tail -n 1)
-    done
-    if [ -n "$newest" ] && [ "$(printf '%s\n2.35\n' "$newest" | sort -t . -k 1,1n -k 2,2n | tail -n 1)" = 2.35 ]; then
-        pass "no program needs a glibc newer than 2.35 (newest: $newest)"
-    else
-        fail "a program needs glibc ${newest:-?}, newer than 2.35"
-    fi
-    local desktop
-    desktop=$(ls "$root"/*.desktop 2>/dev/null | head -n 1)
-    if [ -n "$desktop" ] && grep -q '^Categories=.*Audio' "$desktop"; then
-        pass "its desktop file is in the Audio category"
-    else
-        fail "its desktop file has no Audio category: $(grep '^Categories=' "$desktop" 2>/dev/null || echo none)"
-    fi
+    local root="$work/squashfs-root"
+    check_glibc "$root/usr/bin"
+    check_desktop "$(ls "$root"/*.desktop 2>/dev/null | head -n 1)"
     if APPIMAGE_EXTRACT_AND_RUN=1 "$image" --headless --version 2>/dev/null | grep -q '^espresso-server [0-9]'; then
         pass "run headless, its server prints its version"
     else
@@ -193,7 +241,7 @@ audit_linux() {
 
 case "$(uname -s)" in
     Darwin) audit_mac ;;
-    Linux) audit_linux ;;
+    Linux) case "$package" in *.deb) audit_deb "$package" ;; *) audit_linux ;; esac ;;
     *) die "packages are made on Linux or macOS" ;;
 esac
 [ "$failures" -eq 0 ] && echo "the package passes" || echo "$failures failed"

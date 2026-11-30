@@ -15,6 +15,16 @@ if(NOT editorVersion STREQUAL "version = \"${PROJECT_VERSION}\"")
                         "CMakeLists.txt says ${PROJECT_VERSION}")
 endif()
 
+# The oldest compilers the project is built and tested with
+# (docs/guide/installing.md). Ubuntu 22.04's default compiler is GCC 11.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 12)
+    message(FATAL_ERROR "espresso needs GCC 12 or later; ${CMAKE_CXX_COMPILER} is GCC ${CMAKE_CXX_COMPILER_VERSION}. "
+                        "On Ubuntu 22.04: sudo apt install g++-12, then configure a new build tree with "
+                        "CC=gcc-12 CXX=g++-12 cmake -B build -S .")
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    message(FATAL_ERROR "espresso needs Clang 15 or later; ${CMAKE_CXX_COMPILER} is Clang ${CMAKE_CXX_COMPILER_VERSION}.")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

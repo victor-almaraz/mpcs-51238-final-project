@@ -26,13 +26,29 @@ When the GUI editor is enabled, CMake also downloads the editor's web packages (
 
 ### Install the packages on Linux
 
-Install these packages so that the server can open audio and MIDI devices on Linux. The server opens devices through JUCE, which needs the ALSA and JACK headers and `pkg-config`. On Debian and Ubuntu:
+Install these packages so that the server can open audio and MIDI devices on Linux. The server opens devices through JUCE, which needs the ALSA and JACK headers and `pkg-config`, and builds a helper tool that needs the FreeType and Fontconfig headers. On Debian and Ubuntu:
 
 ```bash
-sudo apt install build-essential cmake ninja-build git pkg-config libasound2-dev libjack-jackd2-dev libssl-dev
+sudo apt install build-essential cmake ninja-build git pkg-config libasound2-dev libjack-jackd2-dev libssl-dev libfreetype-dev libfontconfig-dev
 ```
 
-Other distributions use different names for the same packages. The build needs a compiler, CMake, Git, `pkg-config`, and the development packages for ALSA, JACK, and OpenSSL.
+Other distributions use different names for the same packages. The build needs a compiler, CMake, Git, `pkg-config`, and the development packages for ALSA, JACK, OpenSSL, FreeType, and Fontconfig.
+
+On Ubuntu 22.04, the packages above provide GCC 11 and CMake 3.22, both older than the requirements. Install GCC 12 and a recent CMake from PyPI:
+
+```bash
+sudo apt install g++-12 python3-pip
+pip3 install --user cmake
+```
+
+`pip3` installs CMake in `~/.local/bin`. Put that directory first in `PATH`, so that every `cmake` command runs that version, and configure a new build tree with GCC 12. CMake reads `CC` and `CXX` only when it configures a tree, so remove a `build/` that GCC 11 configured first:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+CC=gcc-12 CXX=g++-12 cmake -B build -S . -G Ninja
+```
+
+CMake stops with an error when the compiler is older than GCC 12 or Clang 15.
 
 At run time, the server connects to PipeWire through PipeWire's JACK interface (`pipewire-jack`), or to a JACK server. When neither lists a device, the server falls back to ALSA ([Playing](playing.md#the-server)). Real-time scheduling needs an rtprio limit, such as the one that `/etc/security/limits.d/` grants to the `audio` group ([Performance](performance.md#tune-the-linux-system)).
 
@@ -98,15 +114,23 @@ cargo tauri dev
 
 Package the GUI editor with a Release server and client to run it outside the source tree. Each package takes one command.
 
-Build the AppImage:
+Build the Linux packages, an AppImage and a Debian package:
 
 ```bash
 scripts/appimage.sh
 ```
 
-With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. The AppImage runs on distributions with glibc 2.35 or later. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the AppImage's path, `build-package-linux/espresso-VERSION-ARCH.AppImage`.
+With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the packages' paths, `build-package-linux/espresso-VERSION-ARCH.AppImage` and `build-package-linux/espresso_VERSION_DEBARCH.deb`, where ARCH is the machine's architecture, such as `x86_64`, and DEBARCH is its Debian name, such as `amd64`.
 
-`scripts/appimage.sh` checks the AppImage it builds with `scripts/audit-package.sh`: its architecture, the newest glibc it needs, its desktop file, and a headless run. A failed check fails the build.
+The AppImage carries the editor's libraries and runs on distributions with glibc 2.35 or later. The Debian package installs the editor, the server, and the client in `/usr/bin`, and the editor in the desktop's application list. It names the libraries it needs as packages, which `apt` installs with it, and installs on Ubuntu 22.04 and later, and Debian 12 and later:
+
+```bash
+sudo apt install ./build-package-linux/espresso_VERSION_DEBARCH.deb
+```
+
+The package recommends PipeWire's JACK interface (`pipewire-jack`) or JACK's library (`libjack-jackd2-0`), through which the server opens audio devices ([Playing](playing.md#the-server)).
+
+`scripts/appimage.sh` checks both packages with `scripts/audit-package.sh`: their architecture, the newest glibc they need, their desktop files, a headless run, and, for the Debian package, the packages it depends on. A failed check fails the build.
 
 Build the macOS application:
 

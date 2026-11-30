@@ -828,17 +828,21 @@ TEST_CASE("a page that reads too slowly loses only its own messages (io.md 12.6)
         });
         // Paced in batches smaller than a connection's queue, each heard
         // before the next, so neither the shared outbox nor the fast page's
-        // queue fills; the slow page's socket and queue do.
-        constexpr std::size_t total = 60000;
+        // queue fills; the slow page's socket buffers and queue do. Sent
+        // until the slow page loses one: how much its socket buffers hold
+        // is the system's (megabytes on Linux's loopback, far less on macOS).
+        constexpr std::size_t most = 2000000;
         constexpr std::size_t batch = 200;
         static_assert(batch < pageBridge::connectionQueue);
-        for (std::size_t sent = 0; sent < total; sent += batch) {
+        std::size_t sent = 0;
+        while (bridge->counts().dropped == 0 && sent < most) {
             for (std::size_t i = 0; i < batch; ++i)
                 bridge->send(
                     protocol::encode({.address = "/n", .args = {static_cast<std::int32_t>(sent + i)}}));
-            REQUIRE(support::waitUntil([&] { return heard.load() >= sent + batch; }));
+            sent += batch;
+            REQUIRE(support::waitUntil([&] { return heard.load() >= sent; }));
         }
-        CHECK(heard.load() == total);
+        CHECK(heard.load() == sent);
         reader.request_stop();
         bridge->listen(std::nullopt);  // closes both, ending the reader's wait
     }

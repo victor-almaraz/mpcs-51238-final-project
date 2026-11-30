@@ -249,7 +249,7 @@ TEST_CASE("event pipes copy OSC events with their pool data") {
 }
 
 TEST_CASE("an event pipe outlives its table") {
-    std::shared_ptr<pipe> kept;
+    std::shared_ptr<primitives::pipe> kept;  // qualified: POSIX declares a pipe() function
     {
         pipeTable t({.audio = 1, .control = 1, .event = 1, .eventsPerPipe = 1, .poolBytes = 16},
                     {.sampleRate = 48000.0, .blockSize = 16});

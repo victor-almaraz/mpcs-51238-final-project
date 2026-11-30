@@ -132,9 +132,12 @@ struct scaleExpOp {
     }
 };
 
-// Parameters an operation names.
+// Parameters an operation names. A loop, not std::ranges::find: GCC 12 (Ubuntu 22.04, the AppImage's
+// build) does not take find over string_views as a constant expression.
 constexpr std::size_t paramCount(const opNames& names) noexcept {
-    return static_cast<std::size_t>(std::ranges::find(names, std::string_view{}) - names.begin());
+    std::size_t n = 0;
+    while (n < names.size() && !names[n].empty()) ++n;
+    return n;
 }
 
 template <typename Op>

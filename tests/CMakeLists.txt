@@ -175,6 +175,13 @@ if(ESPRESSO_CHROME)
         espresso_add_browser_test("editor: the window holds at 375 px in every state (design-guide.md 4.3)"
             "${editorPages}/narrow_test.html" narrow WINDOW 800,800 BUDGET 60000)
 
+        # The worst case of the content a user has (lessons.md): every state with long
+        # names and messages, at two sizes; no text over text, none cut off without an
+        # ellipsis, no rows over rows, and nothing over a selection.
+        configure_file(editor/overflow_test.html.in "${editorPages}/overflow_test.html" @ONLY)
+        espresso_add_browser_test("editor: long names and messages neither overlap nor cut off, and a selection shows"
+            "${editorPages}/overflow_test.html" overflow WINDOW 1300,820 BUDGET 120000)
+
         # The layout's system (design-guide.md §4.1, §4.4): bars, controls, rows, and
         # insets in every screenshot state, measured against the stylesheet's units.
         configure_file(editor/layout_test.html.in "${editorPages}/layout_test.html" @ONLY)

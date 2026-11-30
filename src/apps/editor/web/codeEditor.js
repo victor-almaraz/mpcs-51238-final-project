@@ -7,7 +7,7 @@
 import { Compartment, EditorState, RangeSet, StateEffect, StateField } from "@codemirror/state";
 import {
   Decoration, EditorView, GutterMarker, crosshairCursor, gutter, gutterLineClass, keymap, lineNumbers,
-  highlightActiveLine, highlightActiveLineGutter, drawSelection, rectangularSelection,
+  ViewPlugin, highlightActiveLineGutter, drawSelection, rectangularSelection,
 } from "@codemirror/view";
 import { nextDiagnostic, previousDiagnostic, setDiagnostics } from "@codemirror/lint";
 import { history, indentWithTab, standardKeymap } from "@codemirror/commands";
@@ -163,6 +163,27 @@ export function useScheme(scheme) {
 const wrapCompartment = new Compartment();
 
 // Enter, and Tab on a line's indentation, indent a Lisp line as Format Document does (format.js).
+// The current line's background, only while nothing is selected: the line's background is drawn over the
+// selection layer, so on the line a drag makes current it would hide the selection (VS Code drops the current
+// line's highlight while text is selected).
+const currentLineMark = Decoration.line({ class: "cm-activeLine" });
+const currentLine = ViewPlugin.fromClass(class {
+  constructor(view) {
+    this.decorations = this.marks(view);
+  }
+
+  update(update) {
+    if (update.docChanged || update.selectionSet || update.viewportChanged) this.decorations = this.marks(update.view);
+  }
+
+  marks(view) {
+    const { ranges } = view.state.selection;
+    if (ranges.some((r) => !r.empty)) return Decoration.none;
+    const starts = [...new Set(ranges.map((r) => view.state.doc.lineAt(r.head).from))].sort((a, b) => a - b);
+    return Decoration.set(starts.map((from) => currentLineMark.range(from)));
+  }
+}, { decorations: (plugin) => plugin.decorations });
+
 // Where Enter breaks a line, `pos` is the break, not the start of a line: the text before it is a line of its own.
 const lispIndent = indentService.of((context, pos) => {
   const before = context.state.sliceDoc(0, pos);
@@ -195,7 +216,7 @@ export function editorState(text, path, scheme, onUpdate, { extras = [], marks: 
       folding,
       flashField,
       find,
-      highlightActiveLine(),
+      currentLine,
       highlightActiveLineGutter(),
       // Without motion, the cursor does not blink (design-guide.md §8.2).
       drawSelection({ cursorBlinkRate: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 }),

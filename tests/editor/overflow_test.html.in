@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- The GUI editor with the worst case of the content a user has (lessons.md,
+     "Fixtures that only hold the best case"): each of editor_test.html's
+     ?shot= states with ?long=1 (a long folder, long file names, long problems
+     and console lines, long recent folders), in an iframe at two window sizes.
+     In each, what is drawn reads (scripts/harness/layout_check.js):
+     - no text is drawn over other text on the same surface;
+     - no text is cut off without an ellipsis;
+     - the rows of a list do not overlap;
+     - nothing is drawn over a selection in the code.
+     CMake writes this page into the build tree; the result is written into
+     #result, which --dump-dom prints. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>overflow</title>
+</head>
+<body style="margin: 0">
+<iframe id="frame" style="width: 1280px; height: 800px; border: 0"></iframe>
+<pre id="result" style="position: absolute; left: -10000px; width: 1px; overflow: hidden">overflow: running</pre>
+<script src="file://@PROJECT_SOURCE_DIR@/scripts/harness/layout_check.js"></script>
+<script type="module">
+  const states = ["empty", "editor", "select", "problems", "files", "commands", "find", "lost", "server", "schemes", "page",
+                  "preferences", "shortcuts", "alert", "sideopen", "newproject", "reference", "search", "context",
+                  "treemenu", "tabmenu", "rename", "newfile", "toast", "complete", "marks"];
+  const sizes = [[1280, 800], [820, 620]];
+  const frame = document.getElementById("frame");
+  const failures = [];
+  const check = (ok, what) => { if (!ok) failures.push(what); };
+
+  const load = (state) => new Promise((resolve) => {
+    frame.onload = () => {
+      const deadline = Date.now() + 6000;
+      const poll = () => {
+        const verdict = frame.contentDocument.getElementById("result")?.textContent ?? "";
+        if (verdict.startsWith("editor: ok") || verdict.startsWith("editor: FAIL") || Date.now() > deadline) {
+          setTimeout(() => resolve(verdict), 400);  // frames for what the state's last change draws
+        } else {
+          setTimeout(poll, 20);
+        }
+      };
+      poll();
+    };
+    frame.src = "file://@EDITOR_TEST_PAGE@?shot=" + state + "&long=1";
+  });
+
+  // The checks are scripts/harness/layout_check.js's, shared with scripts/audit-layout.py.
+  function audit(label) {
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    failures.push(...layoutCheck(doc, win, { label, selection: true,
+      lists: [".tree", ".recent", ".log", ".picker .rows", ".menu", ".shortcuts", ".results", ".tabs"] }));
+    if (label.startsWith("select ") && doc.querySelectorAll(".cm-selectionBackground").length === 0) {
+      failures.push(`${label}: the selection is not drawn`);
+    }
+  }
+
+  for (const [w, h] of sizes) {
+    frame.style.width = `${w}px`;
+    frame.style.height = `${h}px`;
+    for (const state of states) {
+      const verdict = await load(state);
+      if (state === "select") {  // the editor draws a selection after it measures: wait for it, a while at most
+        frame.contentWindow.espressoEditor?.view?.measure();  // in the runner's virtual time, frames may not come
+        const until = Date.now() + 2000;
+        while (!frame.contentDocument.querySelector(".cm-selectionBackground") && Date.now() < until) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+      check(verdict.startsWith("editor: ok"), `${state} at ${w} × ${h}: the state did not load: ${verdict.slice(0, 120)}`);
+      audit(`${state} at ${w} × ${h}`);
+    }
+  }
+  document.getElementById("result").textContent =
+    failures.length === 0 ? "overflow: ok" : "overflow: FAIL " + failures.join("; ");
+</script>
+</body>
+</html>

@@ -255,7 +255,9 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .empty .recent .row { display: flex; align-items: center; gap: var(--gap); height: var(--row); padding: 0 var(--gap); border: 0;
                       background: transparent; color: var(--text); text-align: left; cursor: default; min-width: 0; }
 .empty .recent .row:hover { background: var(--tabHover); color: var(--bright); }
-.empty .recent .row .dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One line a folder: the name whole, the path cut short with an ellipsis. */
+.empty .recent .row .name { flex: none; white-space: nowrap; }
+.empty .recent .row .dim { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* §7: the bottom panel, Console and Problems. */
 .panel { background: var(--side); display: grid; grid-template-rows: var(--bar) minmax(0, 1fr); min-height: 0; position: relative; }
@@ -279,15 +281,15 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .log { font: 13px/var(--line) var(--mono); padding: var(--gapTight) 0; overflow: auto; }
 .log .msg { display: flex; gap: var(--gap); align-items: flex-start; min-height: var(--line); padding: 0 var(--inset); white-space: pre-wrap; }
 .log .msg > .icon { margin-top: 3px; }  /* (22 − 16) / 2: on the first line of a wrapped message */
-.log .problem { align-items: center; }
-.log .problem > .icon { margin-top: 0; }
+
 .log .msg .icon { color: var(--secondary); }
 .log .msg.error { color: var(--error); }
 .log .msg.error .icon { color: var(--error); }
 .log .msg.warning .icon { color: var(--warn); }  /* the banner's severity, where the banner tells of it */
 .log .msg.warning .icon { color: var(--warn); }
 .log a { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.log .problem { height: var(--row); cursor: pointer; }
+/* A problem is at least a row high and grows with a message that wraps, its icon on the first line. */
+.log .problem { min-height: var(--row); padding-top: 1px; padding-bottom: 1px; cursor: pointer; }
 .log .problem:hover { background: var(--tabHover); }
 .log .problem .where { color: var(--secondary); margin-left: var(--gapTight); }
 .log .none { line-height: var(--row); padding: 0 var(--inset); color: var(--secondary); font-family: var(--ui); }

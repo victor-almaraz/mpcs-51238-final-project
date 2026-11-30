@@ -27,11 +27,21 @@
   const flow = new URLSearchParams(location.search).get("flow");
   if (flow === "stale") {
     localStorage.setItem("espresso.project", "/projects/drone");
-    localStorage.setItem("espresso.recentProjects", JSON.stringify(["/projects/drone"]));
+    // A long folder name and a long path, as an example's folder in a project's tree has.
+    localStorage.setItem("espresso.recentProjects", JSON.stringify(["/projects/drone",
+      "/Users/someone/Desktop/a-course-project-with-a-long-name/examples/spectral-audioscape"]));
     localStorage.setItem("espresso.recent", JSON.stringify({ "/projects/drone": ["main.lisp"] }));
   }
   if (flow === "launched") window.launchProject = "/projects/drone";
-  const root = shot ? "/projects/phasing" : "/projects/drone";
+  // ?long=1: the worst case of the content a user has (overflow_test.html): a long folder, long file names, and long
+  // messages, so that a layout that holds only short text fails.
+  const long = new URLSearchParams(location.search).get("long") === "1";
+  const longRoot = "/Users/someone/Desktop/a-course-project-with-a-long-name/examples/spectral-audioscape-and-friends";
+  if (long) {
+    localStorage.setItem("espresso.recentProjects", JSON.stringify([longRoot, "/projects/phasing",
+      "/Users/someone/Desktop/another-folder-with-a-long-name/examples/hectodrone-with-four-hundred-voices"]));
+  }
+  const root = shot ? (long ? longRoot : "/projects/phasing") : "/projects/drone";
   // A file of examples/phasing, read from disk for a screenshot.
   const example = (name) => {
     const request = new XMLHttpRequest();
@@ -40,7 +50,8 @@
     return request.responseText;
   };
   window.files = shot
-    ? { "loops.lisp": example("loops.lisp"), "main.lisp": example("main.lisp"), "marimba.lisp": example("marimba.lisp") }
+    ? { "loops.lisp": example("loops.lisp"), "main.lisp": example("main.lisp"), "marimba.lisp": example("marimba.lisp"),
+        ...(long ? { "lib/a-module-whose-name-describes-everything-it-holds.lisp": "(module a)\n" } : {}) }
     : { "main.lisp": "(module main)\n(defpiece main () nil)\n", "lib/tone.lisp": "(module tone)\n",
         "latin1.lisp": null, "notes.txt": "notes\n" };
   window.requests = [];
@@ -525,6 +536,20 @@
     problemsItem().click();
     check(!document.querySelector('.panel [aria-label="Problems"]').hidden, "the count shows Problems");
     check(text(".problem").includes("unknown name bad") && text(".problem").includes("main.lisp:4:2"), "the problem's row");
+    // A message that wraps: its row grows, and the next row starts below it.
+    app.problems.push({ path: "main.lisp", line: 5, column: 1, severity: "error",
+      message: "server: web-out http://localhost:9999/a/very/long/endpoint/that/does/not/answer: connection refused ".repeat(3) });
+    app.problems.push({ path: "main.lisp", line: 6, column: 1, severity: "error", message: "server: another" });
+    app.renderProblems();
+    const problemRows = [...document.querySelectorAll(".problem")];
+    for (let i = 0; i + 1 < problemRows.length; i++) {
+      const row = problemRows[i];
+      check(row.scrollHeight <= row.clientHeight + 1, `problem ${i + 1}: its text fits its row`);
+      check(problemRows[i + 1].getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 0.5,
+            `problem ${i + 2} starts below problem ${i + 1}`);
+    }
+    app.problems.splice(-2);
+    app.renderProblems();
     app.view.dispatch({ selection: { anchor: 0 } });
     document.querySelector(".problem").click();
     const bad = app.view.state.doc.toString().indexOf("bad");
@@ -1546,6 +1571,11 @@
     check([...box.querySelectorAll(".action")].some((b) => b.textContent === "Go to Definition"), "and goes to its definition");
     app.view.dispatch({ effects: [] , changes: { from: 0, insert: " " } });
     await until(() => !document.querySelector(".cm-lookUp"), "an edit closes the box");
+    // A selection shows: the current line's background, drawn over it, yields while text is selected.
+    app.view.dispatch({ selection: { anchor: 1, head: 6 } });
+    check(!document.querySelector(".cm-activeLine"), "no current-line background over a selection");
+    app.view.dispatch({ selection: { anchor: 1 } });
+    check(document.querySelectorAll(".cm-activeLine").length === 1, "the current line is marked without a selection");
     // Format Document: re-indented by the house rules, trailing space trimmed, undone in one step.
     const messy = "(define (f x)\n(let ((a 1)\n(b 2))   \n(+ a\nb x)))\n";
     app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: messy } });
@@ -2096,6 +2126,16 @@
       check(document.querySelectorAll(".tab").length === 0, "no file opens on its own");
       check(["Open Folder…", "New Project…", "Open Example…"].every((l) => [...document.querySelectorAll(".empty button")]
         .some((b) => b.textContent === l)), "No Folder Open offers Open Folder, New Project, and Open Example");
+      // Recent Folders: one line a folder, the name whole, rows that do not overlap.
+      const recent = [...document.querySelectorAll(".empty .recent .row")];
+      check(recent.length === 2, "Recent Folders lists both folders");
+      for (const row of recent) {
+        const name = row.querySelector(".name").getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        check(name.height <= box.height && name.top >= box.top - 0.5 && name.bottom <= box.bottom + 0.5,
+              `${row.title}: its name fits its row on one line (${Math.round(name.height)} px in ${Math.round(box.height)})`);
+      }
+      check(recent[1].getBoundingClientRect().top >= recent[0].getBoundingClientRect().bottom - 0.5, "the rows do not overlap");
     }
     if (name === "launched") {
       await until(() => app.workspace.root === "/projects/drone", "the project named on the command line");
@@ -2414,6 +2454,17 @@
     app.addLog({ kind: "info", text: "compiled main.lisp: 214 nodes, 96 pipes" });
     const location = { path: "loops.lisp", line: 82, column: 44 };
     if (staged) app.addLog({ kind: "error", text: "loops.lisp:82:44: mapper expects a pipe, got the number 50", location });
+    if (long) {
+      app.addLog({ kind: "error", text: "server: web-out http://localhost:9999/a/very/long/endpoint/that/does/not/answer: "
+        + "could not connect to the server; the request is dropped and counted, and the node tries again in one second",
+        location: { path: "loops.lisp", line: 84, column: 5 } });
+      app.addLog({ kind: "info", text: "server: " + "a console line long enough to wrap in any window ".repeat(4) });
+    }
+    if (state === "problems") app.showPanelView("problems");
+    if (state === "select") {  // a selection on the current line, as a drag makes
+      const at = doc().line(84);
+      app.view.dispatch({ selection: { anchor: at.from + 4, head: at.to - 2 }, scrollIntoView: true });
+    }
     if (state === "eval") {
       const { formAt } = await import("@EDITOR_WEB@/lisp.js");
       const { markEvaluated } = await import("@EDITOR_WEB@/codeEditor.js");

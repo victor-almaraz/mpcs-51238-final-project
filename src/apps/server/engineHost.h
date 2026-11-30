@@ -17,12 +17,15 @@
 #include <vector>
 
 #include <espresso/primitives/engine.h>
+#include <espresso/primitives/plan.h>
+#include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
 #include <espresso/protocol/serverSession.h>
 
 #include "clips.h"
 #include "ioStats.h"
 #include "pagePlan.h"
+#include "projectFiles.h"
 
 namespace server {
 
@@ -73,10 +76,13 @@ public:
     /// Most plans that are loaded and not yet played.
     static constexpr std::size_t maxLoaded = 16;
 
-    /// Drives @p audio, which must outlive the host. Buffers save to files
-    /// under @p root, the project root (samples.md §18).
+    /// Drives @p audio, which must outlive the host. Clip banks read, and
+    /// buffers save to, the project's files @p files (samples.md §18).
+    engineHost(primitives::engine& audio, std::shared_ptr<projectFiles> files)
+        : audio_(audio), files_(std::move(files)), clips_(files_) {}
+    /// Drives @p audio with the files under @p root.
     explicit engineHost(primitives::engine& audio, std::filesystem::path root = ".")
-        : audio_(audio), root_(std::move(root)), clips_(root_) {}
+        : engineHost(audio, std::make_shared<projectFiles>(nullptr, std::move(root))) {}
 
     /// Reads, validates, and builds @p ir, then gives its clip banks the
     /// files of their folders (canvas.md §5.3). Errors name the failing
@@ -124,7 +130,7 @@ public:
 
     /// Frees retired plans, writes buffer saves, and returns the
     /// notifications to broadcast: `/plan.active`, `/plan.retired`,
-    /// `/buffer.saved`, an unsolicited `/fail` for each signal fault, each
+    /// `/buffer.saved`, `/file.saved` and `/file.removed`, an unsolicited `/fail` for each signal fault, each
     /// save that failed, and each clip file that did not read (protocol.md §5), and `/io.error` for each
     /// node with I/O errors to report (io.md §10.2).
     std::vector<protocol::message> poll();
@@ -135,7 +141,7 @@ private:
     loadedPlans::const_iterator findLoaded(std::int32_t planId) const;
 
     primitives::engine& audio_;
-    std::filesystem::path root_;
+    std::shared_ptr<projectFiles> files_;
     clipFiles clips_;
     std::vector<std::string> clipErrors_;  // for the next poll()
     loadedPlans loaded_;              // in load order

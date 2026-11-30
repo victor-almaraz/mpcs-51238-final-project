@@ -2,7 +2,7 @@
 ;; whose voice method builds one voice; play splits the notes among the
 ;; instrument's voices, sums them, and sets the level once.
 
-(module instruments)
+(module instruments (export note-velocity amplitude))
 
 (import "std/voices")
 (import "std/modulators")
@@ -65,7 +65,7 @@
 (defclass subtractive (instrument enveloped)
   ((wave       :initarg :wave       :initform :saw  :accessor wave)
    (cutoff     :initarg :cutoff     :initform 400hz :accessor cutoff :control (knob :min 50hz :max 8khz))
-   (env-amount :initarg :env-amount :initform 3khz  :accessor env-amount :control (knob :max 8khz :scale :linear))
+   (env-amount :initarg :env-amount :initform 3khz  :accessor env-amount :control (knob "Env amt" :max 8khz :scale :linear))
    (resonance  :initarg :resonance  :initform 0.3   :accessor resonance :control (knob :max 0.95 :unit :percent))))
 
 (defmethod voice ((s subtractive) notes out)
@@ -112,6 +112,8 @@
 ;; A plucked string (Karplus-Strong): a burst of noise at each note
 ;; excites a feedback comb whose delay is the note's period. Feedback sets
 ;; how long the string rings; damping, how fast its high partials fade.
+;; The burst's mean, which the comb rings as long as the note, is filtered
+;; out at 20 Hz, so the string leaves no offset.
 (defclass pluck (instrument)
   ((feedback :initarg :feedback :initform 0.99 :accessor feedback :control (knob :min 0.9 :max 0.999))
    (damping  :initarg :damping  :initform 0.3  :accessor damping :control (knob :unit :percent))))
@@ -119,7 +121,8 @@
 (defmethod voice ((p pluck) notes out)
   (let ((freq  (pipe :control))
         (noisy (pipe :audio))
-        (burst (pipe :audio)))
+        (burst (pipe :audio))
+        (string (pipe :audio)))
     (note-to-freq :in notes :out freq)
     (noise :color :white :out noisy)
     (adsr :gate notes :in noisy :attack 0.5ms :decay 10ms :sustain 0 :release 5ms
@@ -131,7 +134,8 @@
           :max-time 50ms
           :feedback (feedback p)
           :damping (damping p)
-          :out out)))
+          :out string)
+    (biquad :in string :mode :high-pass :freq 20hz :out out)))
 
 ;; Sample playback (samples.md §7.3): each note plays the buffer from
 ;; start, at the rate of its interval from root, under the amplitude

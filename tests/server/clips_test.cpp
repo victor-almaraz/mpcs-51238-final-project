@@ -16,11 +16,15 @@
 #include <vector>
 
 #include <espresso/primitives/clip.h>
+#include <espresso/protocol/messages.h>
+#include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 
 #include "clips.h"
 #include "pageBridge.h"
 #include "pageMessages.h"
 #include "pagePlan.h"
+#include "projectFiles.h"
 #include "support/sockets.h"
 #include "support/tempDir.h"
 
@@ -72,23 +76,25 @@ TEST_CASE("a clip file's name gives its slot, from 1, and its title", "[clips]")
 
 TEST_CASE("a saved clip replaces its slot's files and is listed by slot", "[clips]") {
     const support::tempDir root;
+    projectFiles disk(nullptr, root.path());
     write(root / "clips/bass/2 old.mid", oneNote());
     write(root / "clips/bass/2-older.mid", oneNote());
-    REQUIRE_FALSE(saveClip(root.path(), "bass", 1, "Walk/ing.mid", oneNote(48)));
-    const auto files = clipFilesOf(root.path(), "bass");
+    REQUIRE_FALSE(saveClip(disk, "bass", 1, "Walk/ing.mid", oneNote(48)));
+    const auto files = clipFilesOf(disk, "bass");
     REQUIRE(files.size() == 1);
     CHECK(files.at(1).filename() == "2 Walking.mid");
     CHECK_FALSE(std::filesystem::exists(root / "clips/bass/2 old.mid"));
     // What is not a MIDI file, or not a bank or slot, is refused and saves nothing.
-    CHECK_THAT(saveClip(root.path(), "bass", 0, "x", std::vector<std::uint8_t>{'n', 'o'}).value_or(""),
+    CHECK_THAT(saveClip(disk, "bass", 0, "x", std::vector<std::uint8_t>{'n', 'o'}).value_or(""),
                ContainsSubstring("not a MIDI file"));
-    CHECK(saveClip(root.path(), "../ui", 0, "x", oneNote()));
-    CHECK(saveClip(root.path(), "bass", primitives::maxClipSlots, "x", oneNote()));
-    CHECK(clipFilesOf(root.path(), "bass").size() == 1);
+    CHECK(saveClip(disk, "../ui", 0, "x", oneNote()));
+    CHECK(saveClip(disk, "bass", primitives::maxClipSlots, "x", oneNote()));
+    CHECK(clipFilesOf(disk, "bass").size() == 1);
 }
 
 TEST_CASE("the engine's banks take the files of their folders that changed", "[clips]") {
     const support::tempDir root;
+    projectFiles disk(nullptr, root.path());
     write(root / "clips/bass/1 a.mid", oneNote(40));
     write(root / "clips/bass/3 bad.mid", {'n', 'o', 't'});
     primitives::clipBanks banks;
@@ -115,7 +121,7 @@ TEST_CASE("the engine's banks take the files of their folders that changed", "[c
     CHECK(firstNote(*bass, 3) == 44);
     // A file replaced, and one removed.
     std::filesystem::remove(root / "clips/bass/1 a.mid");
-    REQUIRE_FALSE(saveClip(root.path(), "bass", 1, "b", oneNote(41)));
+    REQUIRE_FALSE(saveClip(disk, "bass", 1, "b", oneNote(41)));
     CHECK(files.sync(banks).empty());
     CHECK_FALSE(firstNote(*bass, 0));
     CHECK(firstNote(*bass, 1) == 41);
@@ -196,22 +202,23 @@ TEST_CASE("a clip too large is refused with 413 after its body is read; one of 1
 
 TEST_CASE("a saved clip takes its slot's place at once, the slot never empty", "[clips]") {
     const support::tempDir root;
+    projectFiles disk(nullptr, root.path());
     write(root / "clips/bass/1 old.mid", oneNote(40));
-    REQUIRE_FALSE(saveClip(root.path(), "bass", 0, "new", oneNote(41)));
-    const auto files = clipFilesOf(root.path(), "bass");
+    REQUIRE_FALSE(saveClip(disk, "bass", 0, "new", oneNote(41)));
+    const auto files = clipFilesOf(disk, "bass");
     REQUIRE(files.size() == 1);
     CHECK(files.at(0).filename() == "1 new.mid");
     // A title that differs only in case, on a file system that ignores
     // case as well as on one that does not: the slot keeps one file, in the
     // new spelling.
-    REQUIRE_FALSE(saveClip(root.path(), "bass", 0, "New", oneNote(42)));
-    const auto again = clipFilesOf(root.path(), "bass");
+    REQUIRE_FALSE(saveClip(disk, "bass", 0, "New", oneNote(42)));
+    const auto again = clipFilesOf(disk, "bass");
     REQUIRE(again.size() == 1);
     CHECK(again.at(0).filename() == "1 New.mid");
     // An error names the file from the project's root.
     std::filesystem::permissions(root / "clips/bass",
                                  std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec);
-    const auto error = saveClip(root.path(), "bass", 1, "x", oneNote());
+    const auto error = saveClip(disk, "bass", 1, "x", oneNote());
     std::filesystem::permissions(root / "clips/bass", std::filesystem::perms::owner_all);
     REQUIRE(error);
     CHECK_THAT(error.value_or(""), StartsWith("cannot write clips/bass/2 x.mid"));
@@ -235,5 +242,38 @@ TEST_CASE("a bank that takes no changes back waits, unread, until it does", "[cl
     CHECK(files.sync(banks).empty());
     CHECK_FALSE(files.retryDue(banks));
     CHECK(firstNote(*bass, 0) == 40);
+    banks.collect();
+}
+
+TEST_CASE("without a root, banks read the clips the editor sent, and saves go back to it (m10.md 3.2.5)",
+          "[clips]") {
+    const auto store = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    const auto files = std::make_shared<projectFiles>(store, std::filesystem::path());
+    const auto send = [&](const std::string& path, const std::vector<std::uint8_t>& bytes) {
+        const auto text = asText(bytes);
+        store->put(protocol::contentHash(text), text);
+        REQUIRE(store->map(path, protocol::contentHash(text)));
+    };
+    send("clips/bass/1 a.mid", oneNote(40));
+    send("clips/bass/2 old.mid", oneNote(41));
+    primitives::clipBanks banks;
+    const auto bass = banks.bank("bass");
+    clipFiles reader(files);
+    CHECK(reader.sync(banks).empty());
+    CHECK(firstNote(*bass, 0) == 40);
+    CHECK(firstNote(*bass, 1) == 41);
+    // A page saves slot 2: the new file is named, the old one forgotten, and
+    // the editor told of both.
+    REQUIRE_FALSE(saveClip(*files, "bass", 1, "new", oneNote(42)));
+    CHECK(store->read("clips/bass/2 old.mid") == nullptr);
+    CHECK(store->read("clips/bass/2 new.mid") != nullptr);
+    const auto changes = files->takeChanges();
+    REQUIRE(changes.size() == 2);
+    CHECK(changes[0].address == protocol::address::fileSaved);
+    CHECK(changes[0].args.at(0) == protocol::argument{std::string("clips/bass/2 new.mid")});
+    CHECK(changes[1].address == protocol::address::fileRemoved);
+    CHECK(changes[1].args.at(0) == protocol::argument{std::string("clips/bass/2 old.mid")});
+    CHECK(reader.sync(banks).empty());
+    CHECK(firstNote(*bass, 1) == 42);
     banks.collect();
 }

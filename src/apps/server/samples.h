@@ -17,6 +17,9 @@
 
 #include <espresso/primitives/buffer.h>
 #include <espresso/primitives/io.h>
+#include <espresso/protocol/resources.h>
+
+#include "projectFiles.h"
 
 namespace server {
 
@@ -57,14 +60,21 @@ public:
     std::shared_ptr<const primitives::decodedAudio> load(const std::filesystem::path& path, double sampleRate,
                                                          std::string& error);
 
+    /// @p bytes, a file's contents whose hash is @p hash, decoded and
+    /// resampled as load() does; cached by the hash, so a file sent again
+    /// unchanged is not decoded again.
+    std::shared_ptr<const primitives::decodedAudio>
+    loadBytes(std::uint64_t hash, std::span<const std::uint8_t> bytes, double sampleRate, std::string& error);
+
+    /// The audio of @p hash at @p sampleRate when the cache holds it, or null.
+    std::shared_ptr<const primitives::decodedAudio> cached(std::uint64_t hash, double sampleRate);
+
     /// Files decoded so far, counting each miss: for tests.
     std::size_t decodes() const;
 
 private:
     struct key {
-        std::string path;
-        std::filesystem::file_time_type modified;
-        std::uintmax_t size = 0;
+        std::uint64_t hash = 0;  // of the file's bytes: a file changed is a new key
         double sampleRate = 0.0;
         friend bool operator==(const key&, const key&) = default;
     };
@@ -79,8 +89,14 @@ private:
 };
 
 /// A loader for the engine that resolves relative paths against @p root,
-/// the project root (samples.md §4.2), through @p cache.
+/// the project root (samples.md §4.2), through @p cache: offline renders.
 primitives::sampleLoader sampleLoaderFor(std::filesystem::path root, std::shared_ptr<sampleCache> cache);
+
+/// A loader for the live server that reads the files the client sent, by
+/// their paths in the project (m10.md §3.2.5), through @p cache; a path the
+/// client did not send is read under @p root when it is not empty.
+primitives::sampleLoader sampleLoaderFrom(std::shared_ptr<const protocol::resourceStore> resources,
+                                          std::filesystem::path root, std::shared_ptr<sampleCache> cache);
 
 /// One save of a buffer to a file (samples.md §18): the node that saved
 /// it, the buffer's ID, the file, and why it failed; no error when it was
@@ -97,10 +113,9 @@ struct saveOutcome {
     }
 };
 
-/// Control thread: writes each complete snapshot of @p hub's save ports to
-/// its file under @p root, the project root, as 32-bit float WAV, making
-/// the directories on its path. A file that is absolute or leaves the root
-/// is not written.
-std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, const std::filesystem::path& root);
+/// Control thread: saves each complete snapshot of @p hub's save ports as
+/// its file in @p files, as 32-bit float WAV (projectFiles::write). A file
+/// that is absolute or leaves the project's root is not written.
+std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, projectFiles& files);
 
 }  // namespace server

@@ -95,10 +95,15 @@
 
 (define (fraction x) (- x (floor x)))
 
-;; Oscillator i's starting phase, from 0 to 1: a hash of i, so the
-;; phases are unrelated, as those of free-running oscillators are. Evenly
-;; spread phases would cancel while the oscillators are nearly in tune.
-(define (start-phase i) (fraction (* 43758.5453 (sin (+ i 1)))))
+;; Oscillator i's starting phase, from 0 to 1: a hash of each pair's
+;; left oscillator, so the phases are unrelated, as those of free-running
+;; oscillators are, and its right one a quarter period on. Evenly spread
+;; phases would cancel while the oscillators are nearly in tune; the
+;; quarter period gives the two sides the same level at the start, without
+;; their fundamentals cancelling when the sides are summed.
+(define (start-phase i)
+  (let ((pair (- i (channel-of i))))
+    (fraction (+ (* 43758.5453 (sin (+ pair 1))) (* 0.25 (channel-of i))))))
 
 ;; Oscillator i's channel: 0 (left) for even i, 1 (right) for odd. The
 ;; places alternate in order, so both channels are spread like the whole.

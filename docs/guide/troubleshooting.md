@@ -2,7 +2,7 @@
 
 Use this chapter to find the cause of a problem from its symptom and to fix it. Each section starts with a symptom. Each entry under it gives a cause, any message that shows it, and the fix.
 
-The editors show the client's and the server's messages in their consoles. The server also writes its errors and warnings to standard error.
+The editor shows the client's and the server's messages in its console. The server also writes its errors and warnings to standard error.
 
 ## A piece does not compile
 
@@ -17,19 +17,15 @@ main.lisp:8:15: sine-osc has no parameter or port :frequency
 main.lisp:2:19: parameter :freq expects a frequency, got a time
 ```
 
-Click the message in either editor to open the file at that location, then correct the form. [Errors](../language.md#errors) in the language reference describes the checks.
+Click the message in the editor to open the file at that location, then correct the form. [Errors](../language.md#errors) in the language reference describes the checks.
 
 A piece that compiles can still have warnings. A warning reports a feedback loop that grows, a very large gain, a frequency that aliases, or a buffer with two writers. Warnings do not stop the piece ([Warnings](../language.md#warnings)).
 
 ## The editor does not connect to the server
 
-The GUI editor's status bar shows `Not connected` or `espresso-server · No reply`, and a banner offers Retry. The terminal editor's console shows:
+The GUI editor's status bar shows `Not connected` or `espresso-server · No reply`, and a banner offers Retry.
 
-```text
-server: not reachable at 127.0.0.1:57190; the editor connects when espresso-server starts
-```
-
-- **No server runs.** The GUI editor starts its own server. For the terminal editor, start a server first (`build/bin/espresso-server`). The terminal editor connects as soon as the server answers.
+- **No server runs.** The GUI editor starts its own server, and Retry starts it again. When it cannot start, the banner and the console give its last line.
 - **Another port.** The client and the server use port 57190 unless `--port` specifies another. Give both programs the same `--port`.
 - **Another version.** A server built from different sources refuses the client. The console shows `server: metadata version mismatch: client X, server Y`. Build both programs from the same checkout. `espresso-server --version` prints the server's version and the metadata version it accepts. `espresso-client --version` prints the client's version.
 - **The port is taken.** A second server cannot listen on the port that a first server uses. It reports `espresso-server: cannot listen on 127.0.0.1:57190: …`. Stop the first server, or give the second one a different `--port`.
@@ -43,7 +39,7 @@ server: not reachable at 127.0.0.1:57190; the editor connects when espresso-serv
 
 ## Clicks, dropouts, and missed deadlines
 
-The server counts missed deadlines and xruns, and measures each thread's load. A missed deadline is a block that the engine did not finish in time. An xrun is a gap that the device reported. The terminal editor's status bar shows the counts and the busiest thread's load. The GUI editor's status bar shows the busiest thread's load, and its server popover shows the counts.
+The server counts missed deadlines and xruns, and measures each thread's load. A missed deadline is a block that the engine did not finish in time. An xrun is a gap that the device reported. The editor's status bar shows the busiest thread's load, and its server popover shows the counts.
 
 - **A Debug build.** The default build type is Debug, which compiles the engine without optimization. Play heavy pieces from a Release build ([Installing](installing.md#build-espresso)).
 - **No real-time scheduling.** The server reports `espresso-server: workers run without real-time priority (…)`, or `espresso-server: the no-audio timer runs without real-time priority (…)`. Give the user an rtprio limit ([Performance](performance.md#tune-the-linux-system)), or run with `--threads 1`.

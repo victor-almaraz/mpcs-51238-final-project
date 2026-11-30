@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -26,6 +27,7 @@
 #include <espresso/primitives/io.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
@@ -42,6 +44,7 @@
 #include "pageBridge.h"
 #include "pageHelper.h"
 #include "pagePairing.h"
+#include "projectFiles.h"
 #include "renderEvents.h"
 #include "samples.h"
 #include "serialBridge.h"
@@ -58,9 +61,12 @@ constexpr double exitFadeMargin = 0.02;
 
 // The engine for @p o at @p sampleRate and @p blockSize, or null, with a
 // message, when the system refuses its worker threads.
-std::unique_ptr<primitives::engine> makeEngine(const server::options& o, double sampleRate, int blockSize) {
+std::unique_ptr<primitives::engine>
+makeEngine(const server::options& o, double sampleRate, int blockSize,
+           std::shared_ptr<const protocol::resourceStore> resources = nullptr) {
     try {
-        return std::make_unique<primitives::engine>(server::engineOptionsFor(o, sampleRate, blockSize));
+        return std::make_unique<primitives::engine>(
+            server::engineOptionsFor(o, sampleRate, blockSize, std::move(resources)));
     } catch (const std::system_error& e) {
         std::cerr << "espresso-server: cannot start " << o.threads << " threads: " << e.what()
                   << "; try a smaller --threads\n";
@@ -138,7 +144,7 @@ int render(const server::options& o) {
     }
     if (!plan) return 1;
     for (const auto& e : *events) {
-        if (!e.port && !built.pagePort) {
+        if (!e.web && !e.port && !built.pagePort) {
             std::cerr << "espresso-server: " << o.events << ": " << e.address
                       << " names no port, and the piece has no page port\n";
             return 1;
@@ -147,8 +153,9 @@ int render(const server::options& o) {
     // Saves are written after the block that completes them, as a live
     // server's control thread would (samples.md §18.4).
     std::size_t unsaved = 0;
+    server::projectFiles disk(nullptr, o.root);
     const auto writeSaves = [&] {
-        for (const auto& s : server::writeSaves(engine.io(), o.root)) {
+        for (const auto& s : server::writeSaves(engine.io(), disk)) {
             if (s.error.empty()) continue;
             std::cerr << "espresso-server: " << s.message() << "\n";
             ++unsaved;
@@ -168,6 +175,14 @@ int render(const server::options& o) {
         const double now = static_cast<double>(rendered) / o.sampleRate;
         for (; next < events->size() && (*events)[next].seconds < now + 1e-9; ++next) {
             const auto& e = (*events)[next];
+            if (e.web) {
+                if (server::deliverWebDocument(engine.io(), *e.web, now) == 0) {
+                    std::cerr << "espresso-server: " << o.events << ": web data for " << e.address << " at "
+                              << e.seconds << " s reaches no node\n";
+                    ++unread;
+                }
+                continue;
+            }
             const auto packet = primitives::oscPacket::of(e.osc, now);
             if (!packet ||
                 engine.io().deliverOsc(e.port.value_or(built.pagePort.value_or(0)), *packet) == 0) {
@@ -218,7 +233,9 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
         // for, so a device with outputs only is named as an input only
         // while inputs are wanted.
         setup.outputDeviceName = juce::String(o.device);
-        if (o.inputs > 0) setup.inputDeviceName = setup.outputDeviceName;
+        if (o.inputs > 0)
+            setup.inputDeviceName =
+                o.inputDevice.empty() ? setup.outputDeviceName : juce::String(o.inputDevice);
         // On Linux, PipeWire's JACK interface, whose callback thread is
         // real-time; ALSA's is not.
         if (const auto warning = server::preferJack(devices, o.device); !warning.empty())
@@ -242,6 +259,10 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
         sampleRate = device->getCurrentSampleRate();
         blockSize = device->getCurrentBufferSizeSamples();
         deviceName = (device->getTypeName() + ": " + device->getName()).toStdString();
+        // Inputs from another device than the outputs (--input-device) are named too.
+        if (const juce::String input = devices.getAudioDeviceSetup().inputDeviceName;
+            input.isNotEmpty() && input != device->getName())
+            deviceName += ", input " + input.toStdString();
         if (o.outputs == 0) deviceName += ", silent";
     }
     // A worker sleeps only once it has spun as long as --worker-spin with
@@ -251,10 +272,17 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
                   << period << " us), so workers never sleep\n";
     }
 
-    const auto owned = makeEngine(o, sampleRate, blockSize);
+    // The files clients send (m10.md §3.2.5), shared by the session that stores them and the engine that
+    // reads them.
+    const auto resources = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    const auto owned = makeEngine(o, sampleRate, blockSize, resources);
     if (!owned) return 1;
     primitives::engine& engine = *owned;
-    server::engineHost host(engine, o.root);
+    // The project's files: those clients send and, for --play, the files
+    // under its root, as the command line's own client (m10.md §3.2.5).
+    const auto files = std::make_shared<server::projectFiles>(
+        resources, o.play.empty() ? std::filesystem::path() : std::filesystem::path(o.root));
+    server::engineHost host(engine, files);
     if (!o.play.empty()) {
         // Through the host, as a client's plan is, so it follows the plan's
         // page port (io.md §12.2). Plan -1 cannot collide with the client's
@@ -274,7 +302,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
                                      .metadataVersion = std::string(metadata::version),
                                      .sampleRate = static_cast<std::int32_t>(sampleRate),
                                      .blockSize = blockSize},
-                                    host);
+                                    host, resources);
 
     // Declared after the engine and the callback, so the device or the
     // timer stops calling into them first on every exit path.
@@ -296,7 +324,7 @@ int serve(const server::options& o, const apps::signalWaiter& signals) {
     // A new pairing token each start; it appears in no IR and no log file
     // (io.md §12.8).
     server::pageBridge page(
-        {.root = o.root,
+        {.files = files,
          .helper = std::string(server::pageHelper()),
          .controls = std::string(server::pageControls()),
          .report = [](std::string_view m) { std::cerr << "espresso-server: " << m << '\n'; },

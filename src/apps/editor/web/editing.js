@@ -6,6 +6,7 @@
 
 import { EditorSelection, StateEffect, StateField } from "@codemirror/state";
 import { listTree } from "./lisp.js";
+import { formatLisp } from "./format.js";
 
 export {
   addCursorAbove, addCursorBelow, copyLineDown as duplicate, cursorMatchingBracket, deleteLine, indentLess,
@@ -96,6 +97,27 @@ export const upperCase = transform((text) => text.toLocaleUpperCase());
 export const lowerCase = transform((text) => text.toLocaleLowerCase());
 export const titleCase = transform((text) =>
   text.toLocaleLowerCase().replace(/(^|[^\p{L}\p{N}'])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase()));
+
+/**
+ * Format Document (format.js): the Lisp file re-indented and its trailing
+ * space trimmed, as one change of the lines that differ, so the cursor and
+ * the marks stay where they were.
+ */
+export function formatDocument(view) {
+  const { state } = view;
+  if (state.readOnly) return false;
+  const before = state.doc.toString().split("\n");
+  const after = formatLisp(state.doc.toString()).split("\n");
+  const changes = [];
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] === after[i]) continue;
+    const line = state.doc.line(i + 1);
+    changes.push({ from: line.from, to: line.to, insert: after[i] });
+  }
+  if (changes.length === 0) return false;
+  view.dispatch({ changes, userEvent: "input.format" });
+  return true;
+}
 
 // ---- Selection by form: a token, a list's contents, the list, its parent's contents, and so on to the whole text.
 

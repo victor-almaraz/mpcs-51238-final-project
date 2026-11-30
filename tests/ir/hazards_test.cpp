@@ -57,6 +57,25 @@ TEST_CASE("a loop through three feedback pipes is found once") {
     CHECK(ir::hazards(g, 48000.0).empty());
 }
 
+TEST_CASE("a loop through a clip of constant bounds cannot grow and is not reported") {
+    graphSpec g;
+    g.pipes = {{.pipe = audio(0), .channels = 1, .feedback = true}, {.pipe = audio(1), .channels = 1}};
+    g.nodes = {gainNode("a", audio(0), 4.0, audio(1)),
+               {.id = "rails",
+                .type = "clip",
+                .params = {{"low", -10.0}, {"high", 10.0}},
+                .inputs = {{"in", {audio(1)}}},
+                .outputs = {{"out", {audio(0)}}},
+                .src = std::nullopt}};
+    REQUIRE(ir::validate(g).empty());
+    CHECK(ir::hazards(g, 48000.0).empty());
+    // A bound that a pipe moves bounds nothing the compiler can know.
+    g.pipes.push_back({.pipe = audio(2), .channels = 1});
+    g.nodes[1].params["high"] = audio(2);
+    REQUIRE(ir::validate(g).empty());
+    CHECK_THAT(text(ir::hazards(g, 48000.0)), ContainsSubstring("may have a gain of 4"));
+}
+
 TEST_CASE("a loop through a parameter bound to an audio pipe is found") {
     graphSpec g;
     const pipeRef fb = audio(0), src = audio(1), o = audio(2);

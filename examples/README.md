@@ -10,6 +10,8 @@ All pages except two are drawn from the piece's layout. The piece declares its c
 
 `hectodrone`, `organ-pad`, and `phasing` are projects of several files, and each starts at `main.lisp`. Pass the example's folder to the server as `--root`. The example's samples and its `ui/` files (the screens that a drawn page adds) resolve against that folder. `espresso-client --compile` writes a piece's IR. The server plays the IR from a file or from standard input (`-`).
 
+Each example except `edits` and `firehose`, which play live web data, plays at about −18 LUFS with its page's start values, and, for a keyboard piece, a chord held. A piece whose chords or controls can sum past full scale ends in a `limiter`, which turns a loud passage down instead of clipping it.
+
 The test suite compiles every example and checks that it compiles to the same valid IR every time. It also plays each piece of one file on the engine and checks that the piece behaves as described.
 
 | Example | Input | Description |
@@ -25,7 +27,7 @@ The test suite compiles every example and checks that it compiles to the same va
 | `page-keys` | Its page | Eight subtractive voices and a chain of three pedals. The page is drawn from the instrument's and the effects' controls |
 | `phasing` | Its page, a MIDI keyboard with two modulation wheels | Two marimbas play one pattern on clocks that drift apart, over a pad of the held notes |
 | `rack` | Its page, a MIDI keyboard | A fixed modular synthesizer of thirteen modules. Patch it with cables in a web page |
-| `report` | None | Three detuned sines. Every four beats, the piece posts their loudness to a web endpoint |
+| `report` | None | Three sines in an A major triad whose third and fifth are a few cents sharp. Every four beats, the piece posts their loudness to a web endpoint |
 | `sampler-keys` | Its page, any MIDI keyboard | One recording of middle C, played across the keyboard by eight voices |
 | `serial-knob` | Its page, a potentiometer on a USB serial board | A drone whose filter cutoff follows the potentiometer plus the page's Brightness knob |
 | `spectral-audioscape` | None | A short FM piano arpeggio, looped from a buffer through an eight-band spectral delay, a spectral freeze, and a reverb |
@@ -41,15 +43,7 @@ Compile an example and play it on the default audio device. Buffer files resolve
 build/bin/espresso-client --compile examples/wavetable/wavetable.lisp | build/bin/espresso-server --root examples/wavetable --play -
 ```
 
-Or start a server, then open the example in the editor and press Play:
-
-```bash
-build/bin/espresso-server --root examples/wavetable
-```
-
-```bash
-build/bin/espresso-client examples/wavetable wavetable.lisp
-```
+Or open the example in the editor (File → Open Example…, or its folder with Open Folder…) and press Play. The editor starts its own server.
 
 ## hectodrone
 
@@ -59,9 +53,9 @@ A polyphonic synthesizer for any MIDI keyboard. It has four voices, and each voi
 |---|---|
 | Keys | Play notes at their velocity. Each note takes a voice, and all one hundred of the voice's oscillators play it. With four notes held, a new note immediately takes the voice of the oldest note and restarts its envelope (10 ms attack, 1 s decay to 80%, 400 ms release). Releasing a note whose voice a newer note has taken does nothing |
 | Pitch bend | Sets the standard deviation of the detuning: none at full bend down, 10 cents at rest, 200 cents at full bend up. The notes' pitch does not change |
-| Modulation wheel (controller 1) | Sets the cutoff of a resonant low-pass ladder filter on each channel of each voice. The page's Brightness knob adds to the wheel. The cutoff runs from the Cutoff knob's value (300 Hz at start) with the sum at 0 to 12 kHz with it at 1. Before the wheel moves, the cutoff follows the Brightness knob alone, which starts at 0 |
+| Modulation wheel (controller 1) | Sets the cutoff of a resonant low-pass ladder filter on each channel of each voice. The page's Brightness knob adds to the wheel. The cutoff runs from the Cutoff knob's value (800 Hz at start) with the sum at 0 to 12 kHz with it at 1. Before the wheel moves, the cutoff follows the Brightness knob alone, which starts at 0 |
 
-The oscillators of each voice are spaced around the note's pitch in a normal distribution. Each oscillator's place is a fixed quantile of the standard normal distribution, from about -2.58 to 2.58. Its frequency is the note's frequency multiplied by 2 raised to the product of its place and the standard deviation in octaves. The voices share these one hundred ratios, which the compiler builds once. In order of place, the oscillators alternate between the left channel and the right, so each channel is spread like the whole. Their starting phases are unrelated, like those of free-running oscillators.
+The oscillators of each voice are spaced around the note's pitch in a normal distribution. Each oscillator's place is a fixed quantile of the standard normal distribution, from about -2.58 to 2.58. Its frequency is the note's frequency multiplied by 2 raised to the product of its place and the standard deviation in octaves. The voices share these one hundred ratios, which the compiler builds once. In order of place, the oscillators alternate between the left channel and the right, so each channel is spread like the whole. Their starting phases are unrelated, like those of free-running oscillators, except that each right-channel oscillator starts a quarter period further on than its left neighbour, so the two channels start at the same level.
 
 At full bend, the outermost oscillators are about five semitones from the note.
 
@@ -73,10 +67,6 @@ Play `hectodrone` from the command line, or open it in the editor:
 build/bin/espresso-client --compile examples/hectodrone/main.lisp | build/bin/espresso-server --root examples/hectodrone --play -
 ```
 
-```bash
-build/bin/espresso-client examples/hectodrone main.lisp
-```
-
 Its page is the synthesizer's panel above a reverb pedal. The panel contains:
 
 - a screen of the hundred oscillators' spread, beside the detuning, which adds to the pitch bend;
@@ -85,7 +75,7 @@ Its page is the synthesizer's panel above a reverb pedal. The panel contains:
 - the volume, with a level meter;
 - a keyboard that plays the voices as a MIDI keyboard does.
 
-The pedal contains the reverb's mix and damping, and a footswitch that bypasses it.
+The pedal contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ## phasing
 
@@ -112,7 +102,7 @@ Its page is the loops' panel above a reverb pedal. The panel contains:
 - the marimbas' and the pad's levels, with a level meter;
 - a keyboard that holds the loops' notes.
 
-The pedal contains the reverb's mix and damping, and a footswitch that silences its return.
+The pedal contains the reverb's return level, its damping, and a footswitch that silences the return. The reverb is on a send and plays only its wet signal, on both sides.
 
 ## organ-pad
 
@@ -132,8 +122,8 @@ The organ feeds one `chain` of a rotary speaker, a tape loop, and the standard l
 
 | Effect | Behavior |
 |---|---|
-| `rotary` | The turning horn sweeps a delay, which bends the pitch. The horn's direction moves the swept signal's level by up to 25%. The rotary mixes 70% swept signal with 30% dry. Its speed drifts on a slow LFO between 0.6 and 1.2 Hz. The two sides' horns turn half a turn apart |
-| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob plus wheel B, the sum kept within 0 to 1 and scaled to 0 to 0.96), and each pass is darker. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
+| `rotary` | The turning horn sweeps a delay, which bends the pitch. The horn's direction moves the swept signal's level by up to 25%. The rotary mixes 70% swept signal with 30% dry. Its Fast switch moves the horns from about 0.9 Hz (chorale) to 6.7 Hz (tremolo), gliding there with a one-second time constant, and the speed drifts by 0.3 Hz either way on a slow LFO. The two sides' horns turn half a turn apart |
+| `tape-loop` | What is played comes back after 7.5 s on the left and 8.1 s on the right. It comes back again at the feedback's level (the Repeats knob plus wheel B, the sum kept within 0 to 1 and scaled to 0 to 0.96), and each pass is darker. The Damping knob darkens what goes onto the tape, from 12 kHz to 1 kHz, so it darkens the first repeat too. The loop's length wavers by ±1.5 ms, so the repeats drift slightly in pitch. The input passes at full level, with its repeats added |
 | `reverb` | Size 0.9, 35% wet |
 
 The two tape lengths differ, so a phrase's repeats move between the speakers and fall out of step with each other.
@@ -159,9 +149,9 @@ Its page is the organ's panel above three pedals. The panel contains:
 
 The pedals are the chain's effects:
 
-- the rotary's mix;
+- the rotary's Fast switch and mix;
 - the tape loop's mix, its repeats, and its damping. The repeats add to wheel B as the registration adds to wheel A;
-- the reverb's damping and mix.
+- the reverb's size, damping, and mix.
 
 Each pedal's footswitch bypasses it.
 
@@ -175,7 +165,7 @@ A load test of the engine. The piece is heavy enough to need more than one proce
 | `fm-stack`, a subclass of `fm` | A modulator and a carrier for each layer. One envelope sets their depth |
 | `strings`, a subclass of `pluck` | A comb for each layer. One burst of noise excites all the combs, as the courses of a twelve-string guitar are struck together |
 
-Each voice is a stack of detuned layers, spread 0.3% apart around the note, like a unison voice of a polyphonic synthesizer. `(define layers 8)` sets the number of layers, and with it the weight of the whole piece. At eight layers, one thread of an Intel Core i5-7360U cannot play it in real time. Each instrument passes through two of the standard library's effects (`chorus`, `echo`, `reverb`, and `overdrive`). The eight instruments are mixed to the center of both channels.
+Each voice is a stack of detuned layers, spread 0.3% apart around the note, like a unison voice of a polyphonic synthesizer. `(define layers 8)` sets the number of layers, and with it the weight of the whole piece. At eight layers, one thread of an Intel Core i5-7360U cannot play it in real time. Each instrument passes through two of the standard library's effects (`chorus`, `echo`, `reverb`, and `overdrive`). The eight instruments are mixed on both channels, with the two sides of the three reverbs that end a strip, through a 20 Hz high-pass and a `limiter`.
 
 Play it from a Release build on several threads, or render it with a profile of where its time goes:
 
@@ -204,7 +194,7 @@ Its page is the load test's rig. Each of the eight instruments has a strip, name
 
 ## autoband
 
-A band of four instruments that plays loops of MIDI files at 112 BPM: a plucked bass (`pluck`), a synth pad (`subtractive`), a synth lead (`fm`), and a drum machine (`drum-kit`). Each instrument plays the clip chosen from its bank of eight slots (`clips`, `clip-player`). It plays through its own effect chain into a bus, which a master chain plays to the output.
+A band of four instruments that plays loops of MIDI files at 112 BPM: a plucked bass (`pluck`), a synth pad (`subtractive`), a synth lead (`fm`), and a drum machine (`drum-kit`). Each instrument plays the clip chosen from its bank of eight slots (`clips`, `clip-player`). It plays through its own effect chain into a stereo bus, which a master chain plays to the output, at the Master tab's volume, through a 20 Hz high-pass and a `limiter`.
 
 Play `autoband` with:
 
@@ -212,7 +202,7 @@ Play `autoband` with:
 build/bin/espresso-client --compile examples/autoband/autoband.lisp | build/bin/espresso-server --root examples/autoband --play -
 ```
 
-Its page has five tabs. The Bass, Pad, Lead, and Drums tabs each contain their instrument's panel and the pedals of its chain, and each of these chains goes to Master. The Master tab contains the loops and the master chain, which goes to the output.
+Its page has five tabs. The Bass, Pad, Lead, and Drums tabs each contain their instrument's panel and the pedals of its chain, and each of these chains goes to Master. The Master tab contains the loops, the master chain, which goes to the output, and the output's volume and level meter.
 
 | Control | Effect |
 |---|---|
@@ -220,7 +210,17 @@ Its page has five tabs. The Bass, Pad, Lead, and Drums tabs each contain their i
 | The playing cell, or a row's stop button | Stops the row on the next line |
 | A cell's Load, or an empty cell | Saves a MIDI file into the slot, `clips/<bank>/<slot> <title>.mid`, so the next run finds it |
 
-A clip loops at its length rounded up to whole bars. The bass, the pad, and the drums start on their first clip. The lead waits until it is started. The starter clips are four bars each, in A minor. `make-clips.py` writes them: run from `examples/`, it rewrites `autoband/clips/` byte for byte. The starter clips are dedicated to the public domain (CC0 1.0).
+A clip loops at its length rounded up to whole bars. The bass, the pad, and the drums start on their first clip. The lead waits until it is started.
+
+The starter clips are four bars each, in E-flat major, after Beach House's harmony and drum machines. Three chord progressions take the same two slots in the Bass, Pad, and Lead rows, so each column of the loops plays one progression, a chord a bar:
+
+| Slots | Progression | Chords |
+|---|---|---|
+| 1 and 2 | I–vi–ii–iii6 | E♭, Cm, Fm, Gm/B♭ |
+| 3 and 4 | IV–iii6–I–vi(add9) | A♭, Gm/B♭, E♭, Cm(add9) |
+| 5 and 6 | IV7–I/V–ii7–I | A♭7, E♭/B♭, Fm7, E♭ |
+
+In each pair, the bass holds each bar's note in the first slot, with a soft push on the and of 4, and plays eighths in the second. The pad holds each chord in the first, its root doubled an octave below, and pulses it in eighths in the second, in an open voicing with the middle tone an octave up. The lead plays a line in the first, chord tones on beats 1 and 3, some joined by a passing note of the E♭ major pentatonic scale, and an arpeggio of each chord's three lowest tones in sixteenths in the second. The Drums row has four patterns: a plain beat on every beat (heartbeat), kicks in twos and threes before each snare (boomboom), kick and snare under sixteenth-note hi-hats (shaker), and a bossa nova kick under claps in a 3-2 son clave (gallop). `make-clips.py` writes them: run from `examples/`, it rewrites `autoband/clips/` byte for byte. The starter clips are dedicated to the public domain (CC0 1.0).
 
 ## Samples and spectra
 
@@ -251,9 +251,9 @@ A generative audioscape. One head loops a short FM piano arpeggio from a buffer,
 
 | Stage | Behavior |
 |---|---|
-| Spectral delay | Eight bands, two thirds of an octave apart, from 250 Hz to 6.3 kHz. Each band is a band-pass `svf` into a feedback delay (`comb`). Each band's delay starts between 0.5 and 5 s and its feedback between 0.3 and 0.8, values drawn at random once and written in the piece. A delay time eases over 100 ms when it changes |
+| Spectral delay | Eight bands, two thirds of an octave apart, from 250 Hz to 6.3 kHz. Each band is a band-pass `svf` into a feedback delay (`comb`). The arpeggio itself, at −10 dB, joins the delay's output, so the piece sounds from its start. Each band's delay starts between 0.5 and 5 s and its feedback between 0.3 and 0.8, values drawn at random once and written in the piece. A delay time eases over 100 ms when it changes |
 | Freeze | The standard library's `freeze` (4096-point `fft`, `pv-freeze`, `ifft`). Every 16 beats, a coin is tossed. The first heads leaves the freeze off, and each later heads turns it on or off. A bypassed freeze stays off. Each change fades over 2 s |
-| Reverb | The standard library's reverb, size 0.9, 40% wet |
+| Reverb | The standard library's reverb, size 0.9, 40% wet, on two channels |
 
 The same seed renders the same output.
 
@@ -264,7 +264,7 @@ Its page is a pedalboard of the piece's chain:
 - The freeze sets the chance of the coin that turns it on or off every 16 beats. Its footswitch engages or bypasses the pedal, and a ring around the footswitch shows that it is engaged. The LED is lit while the freeze holds: while the coin holds it and the footswitch engages the pedal.
 - The reverb sets its mix and tone.
 
-A panel below the board contains the volume and a level meter.
+A panel below the board contains the volume and a level meter. A `limiter` turns the echoes down where they pile up.
 
 ### sampler-keys
 
@@ -274,9 +274,9 @@ Its page is the sampler's panel. The panel sets where in the recording each note
 
 ### freeze-pedal
 
-A granular delay on audio input 1, which the sustain pedal freezes. Grains of 120 ms, 25 a second, read the input 260 to 300 ms late. While the pedal (controller 64) is down, the delay stops recording. Its grains keep replaying what it heard from 300 ms to 140 ms before the pedal went down. Use headphones.
+A granular delay on audio input 1, which the sustain pedal freezes. Grains of 120 ms, 25 a second, read the input 260 to 300 ms late. While the pedal (controller 64) is down, the delay stops recording. Its grains keep replaying what it heard from 300 ms before the pedal went down to 300 ms less the Jitter and Grain knobs (140 ms at start), panned across the stereo field as far as the Spread knob allows. Use headphones.
 
-Its page is the pedal. It has Mix, Density, Grain, and Spread knobs, and a Hold footswitch that freezes the delay as the sustain pedal does. The LED is a lamp of the piece's, lit while either the pedal or the footswitch holds the delay.
+Its page is the pedal. It has Mix, Density, Grain, Jitter, and Spread knobs, and a Hold footswitch that freezes the delay as the sustain pedal does. The LED is a lamp of the piece's, lit while either the pedal or the footswitch holds the delay.
 
 ### grain-cloud
 
@@ -285,8 +285,8 @@ A cloud of grains over struck glass. One slow LFO moves where the grains read, a
 Its page is the granulator's panel. It contains:
 
 - a screen of the glass recording that shades the scanned span and marks the read head;
-- below the screen, the rate, centre, and depth of the LFO that moves where the grains read;
-- the rate, centre, and depth of the LFO that sets how many grains start each second, with that count;
+- below the screen, the rate, center, and depth of the LFO that moves where the grains read;
+- the rate, center, and depth of the LFO that sets how many grains start each second, with that count;
 - each grain's length, timing and pitch jitter, and chance of reversing;
 - the stereo spread and the volume, with a level meter.
 
@@ -297,12 +297,12 @@ A drone of three wavetable oscillators, a fifth and an octave apart, that share 
 Its page is the synthesizer's panel. It contains:
 
 - the lowest oscillator's pitch;
-- the sweep's rate, centre, and depth, under a screen of the eight tables that marks where the sweep is;
+- the sweep's rate, center, and depth, under a screen of the eight tables that marks where the sweep is;
 - the volume, with a level meter.
 
 ## Serial devices, web data, and pages
 
-These examples read a serial device, web data, or a page in a browser. Their tests feed each source through the engine as its bridge would, so the tests open no device and make no request. Played on a server, the examples do open devices and make requests. An offline render opens none of them, and its sources stay at their initial values.
+These examples read a serial device, web data, or a page in a browser. Their tests feed each source through the engine as its bridge would, so the tests open no device and make no request. Played on a server, the examples do open devices and make requests. An offline render opens none of them. Its serial sources stay at their initial values, and its web sources take only the web data that `--events` gives them.
 
 ### serial-knob
 
@@ -319,7 +319,7 @@ Its page is the drone's panel. It contains the sawtooths' pitch, the filter's br
 
 ### weather
 
-A tone and a noise that follow the weather in Chicago, from Open-Meteo, polled once a minute. Two `web-in` nodes read the temperature and the wind speed from one URL and share each request. The temperature, -20 to 40 degrees Celsius, sets a sine and a triangle an octave up, from 110 Hz to 880 Hz. The wind, 0 to 60 km/h, raises a pink noise from silence to a gain of 0.8. The tone's Volume knob does not scale the noise. Both glide with a 2 s time constant.
+A tone and a noise that follow the weather in Chicago, from Open-Meteo, polled once a minute. Two `web-in` nodes read the temperature and the wind speed from one URL and share each request. The temperature, -20 to 40 degrees Celsius, sets a sine and a triangle an octave up, from 110 Hz to 880 Hz. The wind, 0 to 60 km/h, raises a pink noise from silence to a gain of 0.6, about as loud as the tone at its starting volume. A `limiter` turns a gale on the loudest tone down instead of clipping it. The tone's Volume knob does not scale the noise. Both glide with a 2 s time constant.
 
 Its page is the synthesizer's panel. It contains:
 
@@ -329,7 +329,7 @@ Its page is the synthesizer's panel. It contains:
 
 ### edits
 
-Wikipedia, edit by edit. `web-stream` keeps Wikimedia's stream of recent changes open. The stream sends a server-sent event for each edit to a Wikimedia wiki, tens a second. Each edit plucks a note of a pentatonic scale, drawn at random. The edited page's new length sets the velocity on a log scale: soft for a stub, full for a long article. Wikimedia asks clients to identify themselves with a contact in `User-Agent`. Add one to the header before sharing a piece that uses the stream.
+Wikimedia's wikis, edit by edit. `web-stream` keeps Wikimedia's stream of recent changes open. The stream sends a server-sent event for each edit to a Wikimedia wiki, tens a second. Each edit plucks a note of a pentatonic scale, drawn at random. The edited page's new length sets the velocity on a log scale: soft for a stub, full for a long article. Wikimedia asks clients to identify themselves with a contact in `User-Agent`. Add one to the header before sharing a piece that uses the stream.
 
 Its page is the string synthesizer's panel and its reverb pedal. The panel contains:
 
@@ -337,7 +337,7 @@ Its page is the string synthesizer's panel and its reverb pedal. The panel conta
 - the strings' volume, with the velocity the last edit played;
 - a level meter.
 
-The reverb pedal below the panel contains the reverb's damping and mix, and a footswitch that bypasses it.
+The reverb pedal below the panel contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ### firehose
 
@@ -347,14 +347,14 @@ Its page is the FM synthesizer's panel and its reverb pedal. The panel contains:
 
 - a screen of the posts a second and the last post's note, with a light at each post;
 - the modulation index and the notes' velocity;
-- the envelope's attack, sustain, and release;
+- the envelope's attack, decay, sustain, and release;
 - the volume, with a level meter.
 
-The reverb pedal below the panel contains the reverb's damping and mix, and a footswitch that bypasses it.
+The reverb pedal below the panel contains the reverb's size, damping, and mix, and a footswitch that bypasses it.
 
 ### report
 
-A piece that reports its loudness. Three detuned sines swell under an LFO. At the start and every 4 beats, `web-out` posts `{"loudness": x}` to `http://localhost:8080/loudness`, where x is the output's magnitude averaged over 300 ms. This listener prints what it receives:
+A piece that reports its loudness. Three sines, an A major triad whose third and fifth are a few cents sharp, swell under an LFO. At the start and every 4 beats, `web-out` posts `{"loudness": x}` to `http://localhost:8080/loudness`, where x is the output's magnitude averaged over 300 ms. This listener prints what it receives:
 
 ```bash
 python3 -c 'import http.server as h
@@ -367,12 +367,12 @@ h.HTTPServer(("127.0.0.1", 8080), R).serve_forever()'
 Its page is the synthesizer's panel. It contains:
 
 - the three sines' pitches;
-- a screen that draws the swell's last 20 seconds, above the swell's rate, centre, and depth;
+- a screen that draws the swell's last 20 seconds, above the swell's rate, center, and depth;
 - the report: a screen of the request it posts, with the loudness posted last, a light at each report, and the requests dropped, above a loudness meter.
 
 ### page-keys
 
-A synthesizer and its pedals, played from a page drawn from the instrument and the effects themselves. The project's `project.lisp` sets the page port to 8000, so open `http://localhost:8000/` while the piece plays. `synth-panel` draws a knob for each of the subtractive synthesizer's `:control` slots (cutoff, envelope amount, resonance, the envelope, and the level). Each knob starts at the value `make` sets. `chain` draws the chorus, echo, and reverb as pedals, with footswitches that bypass them. An LFO from `std/modulators` sweeps the cutoff and the chorus's mix around their knobs, and each knob shows the span it sweeps. The LFO is drawn as a section of the panel, with its rate knob. The page's keyboard plays the eight voices, and its meter shows the piece's level.
+A synthesizer and its pedals, played from a page drawn from the instrument and the effects themselves. The project's `project.lisp` sets the page port to 8000, so open `http://localhost:8000/` while the piece plays. `synth-panel` draws a knob for each of the subtractive synthesizer's `:control` slots (cutoff, envelope amount, resonance, the envelope, and the level). Each knob starts at the value `make` sets. `chain` draws the chorus, echo, and reverb as pedals, with footswitches that bypass them. An LFO from `std/modulators` sweeps the cutoff and the chorus's mix around their knobs, and each knob shows the span it sweeps. The LFO is drawn as a section of the panel, with its Rate and Depth knobs. The page's keyboard plays the eight voices, and its meter shows the piece's level.
 
 Play `page-keys` with:
 
@@ -385,7 +385,7 @@ With `--page-lan`, the server also prints a pairing link for a phone or tablet o
 
 ### mini-clone
 
-A monophonic synthesizer laid out after the Minimoog Model D. Set it from its panel at `http://localhost:8000/`, and play it from the panel's keys or a MIDI keyboard. Run it as `page-keys` runs, with `--root examples/mini-clone`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The panel is drawn in SVG, and the page controls sit over it.
+A monophonic synthesizer laid out after the Minimoog Model D. Set it from its panel at `http://localhost:8000/`, and play it from the panel's keys or a MIDI keyboard. Run it as `page-keys` runs, with `--root examples/mini-clone`. Its page is a custom one, its own `ui/index.html`, not drawn from the language. The panel is drawn in SVG, and the page controls sit over it. Until a page connects, the power is off, so the synthesizer is silent.
 
 | Section | Controls |
 |---|---|
@@ -404,4 +404,4 @@ A fixed modular synthesizer. Patch it with cables on its page at `http://localho
 
 The rack contains thirteen modules, in this order: the keyboard, an LFO, noise, two envelopes, sample and hold, two VCOs, a mixer, a VCF, a VCA, a delay, and the output. The piece builds every cable that can exist, as a gain from an output into an input. The page sets the gain to 1 while the cable is plugged and to 0 while it is pulled. An input hears the sum of its cables. A cable into the same module or an earlier one passes through a feedback pipe and arrives a block later. Gate cables carry events. The keyboard's notes and the LFO's clock reach the envelopes and the sample and hold. A gate from the clock starts an envelope that does not sustain.
 
-A new page starts with a two-oscillator voice through the filter, the amplifier, and the delay. The page keeps its patch and knobs in the browser's local storage, so a reload starts where it left off. Its level lamp shows the level at the output module's inputs, before its volume.
+Until a page connects, no cable is plugged, so the rack is silent. A new page starts with a two-oscillator voice through the filter, the amplifier, and the delay. The page keeps its patch and knobs in the browser's local storage, so a reload starts where it left off. Its level lamp shows the level at the output module's inputs, before its volume. The output module saturates softly, as an analog one does: nearly linear at a playing level, and never past full scale however hard a patch drives it.

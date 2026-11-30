@@ -23,6 +23,7 @@
 #include <espresso/primitives/buffer.h>
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 
 #include "engineHost.h"
 #include "samples.h"
@@ -236,20 +237,46 @@ TEST_CASE("the cache decodes a file once per sample rate and again when it chang
     CHECK_THAT(error, ContainsSubstring("no such file"));
 }
 
-TEST_CASE("the cache keeps the most recently used files") {
+TEST_CASE("the cache keeps the most recently used decodes, and files of the same bytes share one") {
     const support::tempDir dir;
     server::sampleCache cache;
     std::string error;
-    const auto name = [](std::size_t i) { return "f" + std::to_string(i) + ".wav"; };
+    // Two files of the same bytes are one decode: the cache keys by content (m10.md 3.2.5).
+    dir.write("a.wav", support::readText(fixture("s16.wav")));
+    dir.write("copy.wav", support::readText(fixture("s16.wav")));
+    REQUIRE(cache.load(dir / "a.wav", 8000, error));
+    REQUIRE(cache.load(dir / "copy.wav", 8000, error));
+    CHECK(cache.decodes() == 1);
+    // Each rate is a decode of its own: one more than the cache holds pushes out the oldest.
+    const auto rate = [](std::size_t i) { return 8000.0 + static_cast<double>(i); };
     for (std::size_t i = 0; i <= server::sampleCache::capacity; ++i)
-        dir.write(name(i), support::readText(fixture("s16.wav")));
-    for (std::size_t i = 0; i <= server::sampleCache::capacity; ++i)
-        REQUIRE(cache.load(dir / name(i), 8000, error));
+        REQUIRE(cache.load(dir / "a.wav", rate(i), error));
     const std::size_t decoded = cache.decodes();
-    REQUIRE(cache.load(dir / name(server::sampleCache::capacity), 8000, error));  // the newest stays
+    REQUIRE(cache.load(dir / "a.wav", rate(server::sampleCache::capacity), error));  // the newest stays
     CHECK(cache.decodes() == decoded);
-    REQUIRE(cache.load(dir / name(0), 8000, error));  // the oldest went
+    REQUIRE(cache.load(dir / "a.wav", rate(0), error));  // the oldest went
     CHECK(cache.decodes() == decoded + 1);
+}
+
+TEST_CASE("the live loader reads the files the client sent, before the project root (m10.md 3.2.5)") {
+    const support::tempDir dir;
+    const std::string sent = support::readText(fixture("s16.wav"));
+    dir.write("samples/a.wav", support::readText(fixture("s24.wav")));  // what the disk holds is not read
+    auto resources = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    resources->put(protocol::contentHash(sent), sent);
+    REQUIRE(resources->map("samples/a.wav", protocol::contentHash(sent)));
+    const auto load =
+        server::sampleLoaderFrom(resources, dir.path(), std::make_shared<server::sampleCache>());
+    std::string error;
+    const auto audio = load("samples/./a.wav", 0, error);
+    REQUIRE(audio);
+    CHECK(audio->channels == support::unwrap(server::decodeAudioFile(fixture("s16.wav"), error)).channels);
+    // A file the client did not send is read under the root, while there is one; without a root, it is
+    // reported.
+    CHECK(load("samples/b.wav", 0, error) == nullptr);
+    const auto rootless = server::sampleLoaderFrom(resources, {}, std::make_shared<server::sampleCache>());
+    CHECK(rootless("samples/b.wav", 0, error) == nullptr);
+    CHECK(error == "the editor did not send it");
 }
 
 TEST_CASE("a piece's buffer loads a file under the project root at the engine's rate (samples.md 4.2)") {

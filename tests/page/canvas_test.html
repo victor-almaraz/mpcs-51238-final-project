@@ -29,7 +29,13 @@
       const page = document.getElementById("page");
       const view = () => ({ ...canvas.view });
       const readout = () => canvas.querySelector(".es-canvas-bar output").textContent;
-      expect("a page larger than the window starts at 100%: " + readout(), readout() === "100%");
+      // A page larger than the window opens fitted to it: all of it in sight.
+      const shown = page.getBoundingClientRect(), window_ = canvas.getBoundingClientRect();
+      expect("a page larger than the window opens fitted: " + readout(), canvas.view.zoom < 1 &&
+             shown.left >= window_.left - 0.5 && shown.right <= window_.right + 0.5 &&
+             shown.top >= window_.top - 0.5 && shown.bottom <= window_.bottom + 0.5);
+      canvas.zoomTo(1);
+      expect("and Shift 0's 100% from there: " + readout(), readout() === "100%");
       // The wheel pans; with Ctrl it zooms about the pointer.
       let v = view();
       canvas.dispatchEvent(new WheelEvent("wheel", { deltaX: 0, deltaY: 100, bubbles: true, cancelable: true }));
@@ -114,7 +120,8 @@
       expect("a control with focus keeps the keys", document.activeElement === knob && view().zoom === v.zoom);
       document.activeElement.blur();
       dispatchEvent(new KeyboardEvent("keydown", { key: "!", code: "Digit1", shiftKey: true, bubbles: true }));
-      const fitted = Math.min(canvas.clientWidth / 2000, canvas.clientHeight / 1500);
+      // Within 16 px of the edges, and clear of the 56 px band along the bottom where the status and the bar float.
+      const fitted = Math.min((canvas.clientWidth - 32) / 2000, (canvas.clientHeight - 72) / 1500);
       expect("Shift 1 fits: " + view().zoom, Math.abs(view().zoom - Math.max(0.25, fitted)) < 1e-6);
       dispatchEvent(new KeyboardEvent("keydown", { key: ")", code: "Digit0", shiftKey: true, bubbles: true }));
       expect("Shift 0 is 100%", view().zoom === 1);

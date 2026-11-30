@@ -1,5 +1,5 @@
 // grain-cloud's screen, above the Scan section's knobs: the recording,
-// the span the scan sweeps (the centre, less and more the depth), and the
+// the span the scan sweeps (the center, less and more the depth), and the
 // read head where the grains read.
 const peaks = [0.59,0.58,0.53,0.49,0.46,0.47,0.48,0.45,0.44,0.42,0.39,0.37,0.36,0.36,0.36,0.35,0.55,0.53,0.54,0.55,
   0.53,0.51,0.48,0.43,0.41,0.40,0.41,0.41,0.39,0.39,0.36,0.34,0.40,0.37,0.37,0.37,0.36,0.34,0.33,0.29,0.27,0.26,
@@ -20,17 +20,17 @@ screen.innerHTML = `<svg viewBox="0 0 120 40" preserveAspectRatio="none">
 const across = (t) => `calc(8px + ${Math.min(Math.max(t / 3, 0), 1)} * (100% - 18px))`;
 const marker = screen.querySelector(".marker");
 espresso.on("/position", (t) => { marker.style.left = across(t); });
-const centre = section.querySelector('es-knob[label="Centre"]');
+const center = section.querySelector('es-knob[label="Center"]');
 const depth = section.querySelector('es-knob[label="Depth"]');
 const span = screen.querySelector(".span");
 const shade = () => {
-  span.style.left = across(centre.value - depth.value);
-  span.style.right = `calc(100% - ${across(centre.value + depth.value)} - 2px)`;
+  span.style.left = across(center.value - depth.value);
+  span.style.right = `calc(100% - ${across(center.value + depth.value)} - 2px)`;
 };
-for (const knob of [centre, depth]) knob.addEventListener("input", shade);
+for (const knob of [center, depth]) knob.addEventListener("input", shade);
 // The knobs take their first values once the document is parsed; until the
-// piece sends a position, the read head sits at the centre.
+// piece sends a position, the read head sits at the center.
 addEventListener("DOMContentLoaded", () => {
   shade();
-  marker.style.left = across(centre.value);
+  marker.style.left = across(center.value);
 });

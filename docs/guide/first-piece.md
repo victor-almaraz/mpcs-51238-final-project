@@ -4,7 +4,7 @@ After this chapter, you can write a piece, play it, change it while it plays, an
 
 ## Create a project
 
-Create a project to hold the piece's files. A project is a folder. Its entry file defines the piece that the editors play. When a project contains `main.lisp`, both editors use it as the entry file.
+Create a project to hold the piece's files. A project is a folder. Its entry file defines the piece that the editor plays. When a project contains `main.lisp`, the editor uses it as the entry file.
 
 In the GUI editor, File → New Project… → `sine-tone` creates a project in a new folder and opens it. By default, the new folder is created in the location that New Project or Open Example used last, or in `~/Projects`.
 
@@ -35,23 +35,9 @@ The piece builds a graph of four primitives connected by two pipes. The [languag
 
 ## Play the piece
 
-Play the piece from either editor, or from the command line without an editor.
+Play the piece from the editor, or from the command line without it.
 
-In the GUI editor, Play compiles the project and plays it. Play is in the top bar and the Play menu. Its shortcut is Ctrl+Shift+Space in every key scheme. Stop stops the piece, and its shortcut is F6 in every key scheme. The GUI editor starts its own server.
-
-The terminal editor connects to a running server. Start the server first, in a separate terminal:
-
-```bash
-build/bin/espresso-server
-```
-
-Then open the project in the terminal editor:
-
-```bash
-build/bin/espresso-client drift
-```
-
-In the terminal editor, F5 plays and F6 stops in every key scheme.
+In the editor, Play compiles the project and plays it. Play is in the top bar and the Play menu. Its shortcut is Ctrl+Shift+Space in every key scheme. Stop stops the piece, and its shortcut is F6 in every key scheme. The editor starts its own server.
 
 Without an editor, the client compiles the piece to its intermediate representation (IR), and the server plays it. Press Ctrl+C to stop it:
 
@@ -74,9 +60,9 @@ Standard error shows `drift/main.lisp:8:15: …` and `called from drift/main.lis
 
 Edit the piece and play it again to change the sound without stopping it.
 
-While the piece plays, change `440hz` to `330hz` and play the piece again. In the GUI editor, use Play, which is labeled Update while a piece plays. In the terminal editor, press F5. The client compiles the edited project, including unsaved edits. The server swaps in the new graph without stopping the sound.
+While the piece plays, change `440hz` to `330hz` and play the piece again. In the editor, use Play, which is labeled Update while a piece plays. The client compiles the edited project, including unsaved edits. The server swaps in the new graph without stopping the sound.
 
-A node that is unchanged in the new graph keeps its state and continues to play. A changed node crossfades from its old version to its new one. The crossfade lasts 50 ms by default. In the GUI editor, Preferences → Crossfade sets it. In the terminal editor, the Fade setting, `:fade`, sets it. If the compile fails, the playing piece does not change.
+A node that is unchanged in the new graph keeps its state and continues to play. A changed node crossfades from its old version to its new one. The crossfade lasts 50 ms by default. In the GUI editor, Preferences → Crossfade sets it. If the compile fails, the playing piece does not change.
 
 Every node has an ID derived from its position in the source. A node therefore keeps its ID, and its state, when other parts of the file change. An update can also wait for the next beat or bar of the server's beat clock (Preferences → Quantize, `:quant`).
 

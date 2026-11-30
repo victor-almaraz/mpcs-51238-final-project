@@ -1,9 +1,19 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(espresso
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Workstation for acousmatic, aleatory, and automatic music"
     LANGUAGES C CXX)
+
+# The version is written here. The GUI editor's Cargo.toml must carry the
+# same (Cargo reads no other file); its tauri.conf.json takes Cargo's, and
+# the packaging scripts read Cargo.toml.
+file(STRINGS "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/Cargo.toml" editorVersion
+     REGEX "^version = \"[^\"]+\"$" LIMIT_COUNT 1)
+if(NOT editorVersion STREQUAL "version = \"${PROJECT_VERSION}\"")
+    message(FATAL_ERROR "src/apps/editor/src-tauri/Cargo.toml says ${editorVersion}; "
+                        "CMakeLists.txt says ${PROJECT_VERSION}")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

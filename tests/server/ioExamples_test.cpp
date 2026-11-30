@@ -23,6 +23,7 @@
 #include <espresso/protocol/osc.h>
 
 #include "pageMessages.h"
+#include "renderEvents.h"
 #include "support/examples.h"
 #include "support/graph.h"
 #include "support/pages.h"
@@ -122,6 +123,24 @@ TEST_CASE("weather's temperature sets its pitch and its wind raises its noise (i
     p.io().deliverWeb(portKind::webIn, wind, frameOf({60.0f}));
     p.run(12 * second);
     CHECK(recent(p, second / 2) > 1.4 * calm);  // a gale is about as loud as the tone
+}
+
+TEST_CASE("a render's web data reaches the nodes that read its URL, at their own fields (m10.md 4.3)") {
+    piece p("weather");
+    p.run(second / 4);
+    const auto ports = p.io().webInputs(portKind::webIn);
+    REQUIRE_FALSE(ports.empty());
+    const auto url = ports.front()->request().url;
+    // One document for both of weather's nodes, each reading its field.
+    const server::webDocument now{.url = url,
+                                  .event = "message",
+                                  .text = R"({"current": {"temperature_2m": 20, "wind_speed_10m": 0}})"};
+    CHECK(server::deliverWebDocument(p.io(), now, 0.25) == 2);
+    p.run(12 * second);
+    CHECK(recentPitch(p, second / 2) == Approx(440.0).epsilon(0.02));
+    // Another URL, or a document that is not JSON, reaches none.
+    CHECK(server::deliverWebDocument(p.io(), {.url = url + "x", .event = "message", .text = "{}"}, 1.0) == 0);
+    CHECK(server::deliverWebDocument(p.io(), {.url = url, .event = "message", .text = "{oops"}, 1.0) == 0);
 }
 
 TEST_CASE("edits plays a note for each edit and nothing without one (io.md 15.1)") {

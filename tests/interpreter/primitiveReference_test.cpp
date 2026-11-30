@@ -51,7 +51,7 @@ std::vector<group> groups() {
          .types = {"bufferWrite", "bufferRead", "samplePlayer", "grains", "wavetableOsc"}},
         {.title = "Spectral", .types = {"fft", "ifft", "pvDelay", "pvFreeze", "pvBlur"}},
         {.title = "Math and routing",
-         .types = {"add", "multiply", "mix", "gain", "clip", "pan", "crossfade"}},
+         .types = {"add", "multiply", "mix", "gain", "clip", "pan", "crossfade", "limiter"}},
         {.title = "Conversion", .types = {"dbToAmp", "beatsToSeconds"}},
         {.title = "Mapper operations",
          .types = {"neg", "abs", "exp", "log", "sin", "cos", "tanh", "floor", "round", "subtract", "divide",

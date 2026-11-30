@@ -82,8 +82,23 @@ gainEstimate paramGain(const nodeSpec& n, std::string_view name) {
     return {.gain = 1.0, .known = passes};
 }
 
+// Whether @p n holds its output within fixed bounds whatever its input: a
+// clip whose low and high are constants. No loop through it grows without
+// bound, as no signal in a modular passes its power rails.
+bool bounds(const nodeSpec& n) {
+    if (n.type != "clip") return false;
+    const auto constant = [&](std::string_view name) {
+        const auto it = n.params.find(std::string(name));
+        return it == n.params.end() || !metadata::as<pipeRef>(it->second);
+    };
+    return constant("low") && constant("high");
+}
+
+// The audio pipes @p n reads, each with its gain into the node's output; none
+// for a node that bounds its output (bounds()), which no loop's growth passes.
 std::vector<audioRead> audioReads(const nodeSpec& n) {
     std::vector<audioRead> out;
+    if (bounds(n)) return out;
     for (const auto& [port, refs] : n.inputs) {
         for (std::size_t k = 0; k < refs.size(); ++k) {
             if (refs[k].kind == pipeKind::audio)

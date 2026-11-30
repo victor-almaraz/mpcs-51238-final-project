@@ -196,7 +196,7 @@ fn help_names_the_modes() {
     let out = Command::new(BUNDLE).arg("--help").output().unwrap();
     let usage = String::from_utf8_lossy(&out.stdout);
     assert!(
-        out.status.success() && usage.contains("--headless") && usage.contains("--tui"),
+        out.status.success() && usage.contains("--headless") && !usage.contains("--tui"),
         "{usage}"
     );
     let refused = Command::new(BUNDLE)

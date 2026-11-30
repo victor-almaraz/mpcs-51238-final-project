@@ -15,7 +15,6 @@
 #include <vector>
 
 #include <espresso/protocol/messages.h>
-#include <espresso/tui/app.h>
 
 #include "commandLine.h"
 #include "serve.h"
@@ -45,16 +44,10 @@ ran run(std::initializer_list<std::string> args) {
     return {.outcome = std::move(outcome), .out = out.str(), .err = err.str()};
 }
 
-// The exit status of @p r; fails the test when @p r opens the editor.
+// The exit status of @p r; fails the test when @p r serves instead.
 int status(const ran& r) {
     REQUIRE(std::holds_alternative<int>(r.outcome));
     return std::get<int>(r.outcome);
-}
-
-// The editor's options of @p r; fails the test when @p r exits instead.
-const tui::appOptions& options(const ran& r) {
-    REQUIRE(std::holds_alternative<tui::appOptions>(r.outcome));
-    return std::get<tui::appOptions>(r.outcome);
 }
 
 // The file @p relative of the command-line tests' projects.
@@ -73,7 +66,7 @@ TEST_CASE("help and version write to standard output and exit with 0") {
         INFO(flag);
         const auto r = run({flag});
         CHECK(status(r) == 0);
-        CHECK_THAT(r.out, StartsWith("usage: espresso-client [--settings FILE]"));
+        CHECK_THAT(r.out, StartsWith("usage: espresso-client --compile FILE"));
         CHECK_THAT(r.out, ContainsSubstring("127.0.0.1:N (default " +
                                             std::to_string(protocol::defaultServerPort) + ")"));
         CHECK(r.err.empty());
@@ -82,8 +75,6 @@ TEST_CASE("help and version write to standard output and exit with 0") {
     CHECK(status(version) == 0);
     CHECK_THAT(version.out, StartsWith("espresso-client "));
     CHECK(version.err.empty());
-    // The editor sends the version the client prints in /hello.
-    CHECK(version.out == "espresso-client " + options(run({})).link.clientVersion + "\n");
 }
 
 TEST_CASE("the sidecar's options come from --serve and --port (tauri-editor.md 4.1)") {
@@ -107,50 +98,16 @@ TEST_CASE("the sidecar's options come from --serve and --port (tauri-editor.md 4
     CHECK_THAT(run({"--help"}).out, ContainsSubstring("espresso-client --serve [--port N]"));
 }
 
-TEST_CASE("the editor opens the current directory unless given a project and files") {
-    const auto plain = run({});
-    CHECK(options(plain).projectRoot == ".");
-    CHECK(options(plain).files.empty());
-    CHECK(options(plain).settingsFile.empty());
-    CHECK(options(plain).link.server.serverPort == protocol::defaultServerPort);
-    CHECK(plain.out.empty());
-    CHECK(plain.err.empty());
-
-    const support::tempDir dir;
-    const auto given =
-        run({"--settings", "my.lisp", "--port", "9000", dir.path().string(), "a.lisp", "lib/b.lisp"});
-    const auto& o = options(given);
-    CHECK(o.settingsFile == "my.lisp");
-    CHECK(o.link.server.serverPort == 9000);
-    CHECK(o.projectRoot == dir.path());
-    CHECK(o.files == std::vector<fs::path>{"a.lisp", "lib/b.lisp"});
-    CHECK(given.out.empty());
-    CHECK(given.err.empty());
-}
-
-TEST_CASE("the editor refuses options it does not take and a project that is not a directory") {
-    const auto noSettings = run({"--settings"});
-    CHECK(status(noSettings) == 2);
-    CHECK_THAT(noSettings.err, StartsWith("usage: espresso-client"));
-    for (const std::string port : {"0", "65536", "9000.5", "x"}) {
-        INFO(port);
-        const auto r = run({"--port", port});
+TEST_CASE("a command line without a mode writes the usage and exits with 2") {
+    for (const std::initializer_list<std::string> args :
+         {std::initializer_list<std::string>{}, std::initializer_list<std::string>{"--bogus"},
+          std::initializer_list<std::string>{"project"}}) {
+        const auto r = run(args);
         CHECK(status(r) == 2);
-        CHECK(r.err == "espresso-client: --port needs a number from 1 to 65535\n");
+        CHECK_THAT(r.err, ContainsSubstring("usage: espresso-client --compile FILE"));
+        CHECK(r.out.empty());
     }
-    CHECK(run({"--port"}).err == "espresso-client: --port needs a number from 1 to 65535\n");
-    const auto unknown = run({"--bogus"});
-    CHECK(status(unknown) == 2);
-    CHECK_THAT(unknown.err, StartsWith("espresso-client: unknown option --bogus\nusage: espresso-client"));
-    CHECK(unknown.out.empty());
-
-    const support::tempDir dir;
-    dir.write("main.lisp", "");
-    for (const fs::path& root : {dir / "main.lisp", dir / "missing"}) {
-        const auto r = run({root.string()});
-        CHECK(status(r) == 2);
-        CHECK(r.err == "espresso-client: " + root.string() + " is not a directory\n");
-    }
+    CHECK_THAT(run({"--bogus"}).err, StartsWith("espresso-client: unknown option --bogus\n"));
 }
 
 TEST_CASE("compile writes the IR of a file's piece with its imports") {

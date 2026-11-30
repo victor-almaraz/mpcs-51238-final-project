@@ -9,16 +9,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <functional>
-#include <ios>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -42,6 +39,7 @@
 #include "pageMessages.h"
 #include "pagePairing.h"
 #include "pagePlan.h"
+#include "projectFiles.h"
 #include "webSocket.h"
 
 #include <poll.h>
@@ -231,6 +229,7 @@ struct pageBridge::connection {
 
 pageBridge::pageBridge(pageOptions options)
     : options_(std::move(options)), lanNames_(options_.lan ? lanNames() : std::vector<std::string>()) {
+    if (!options_.files) options_.files = std::make_shared<projectFiles>(nullptr, options_.root);
     std::array<int, 2> fds{-1, -1};
     if (::pipe(fds.data()) == 0) {
         wakeRead_ = fileHandle(fds[0]);
@@ -432,9 +431,8 @@ void pageBridge::serve(std::shared_ptr<const std::string> page) {
 // not empty, so the empty file a failed `--page FILE > ui/index.html`
 // leaves does not hide the drawn page.
 bool pageBridge::ownPage() const {
-    std::error_code ec;
-    const fs::path index = options_.root / "ui" / "index.html";
-    return fs::is_regular_file(index, ec) && fs::file_size(index, ec) > 0 && !ec;
+    const auto index = options_.files->read("ui/index.html");
+    return index && !index->empty();
 }
 
 bool pageBridge::allowedHost(std::string_view host) const {
@@ -697,14 +695,12 @@ void pageBridge::serveFile(connection& c, const std::string& path) {
         missing();
         return;
     }
-    std::error_code ec;
-    const fs::path ui = fs::canonical(options_.root / "ui", ec);
-    // Whether ui/ holds @p name, a regular file.
-    const auto holds = [&](std::string_view name) {
-        std::error_code missingFile;
-        return !ec && fs::is_regular_file(ui / name, missingFile);
+    // The bytes of @p name in ui/, or none.
+    const auto uiFile = [&](std::string_view name) -> std::shared_ptr<const std::string> {
+        const auto file = projectPath("ui/" + std::string(name));
+        return file && file->starts_with("ui/") ? options_.files->read(*file) : nullptr;
     };
-    const bool own = !ec && ownPage();
+    const bool own = ownPage();
     std::shared_ptr<const std::string> page;
     if (!own) {
         const std::scoped_lock lock(mutex_);
@@ -724,43 +720,18 @@ void pageBridge::serveFile(connection& c, const std::string& path) {
     }
     for (const auto& [name, type] : {std::pair{"/style.css", "text/css; charset=utf-8"},
                                      std::pair{"/script.js", "text/javascript; charset=utf-8"}}) {
-        if (*decoded == name && !holds(std::string_view(name).substr(1))) {
+        if (*decoded == name && !uiFile(std::string_view(name).substr(1))) {
             c.out += response(200, type, "");
             return;
         }
     }
-    if (ec) {
+    const std::string relative = *decoded == "/" ? "index.html" : decoded->substr(1);
+    const auto bytes = uiFile(relative);
+    if (!bytes) {
         missing();
         return;
     }
-    const fs::path relative = *decoded == "/" ? fs::path("index.html") : fs::path(decoded->substr(1));
-    const fs::path file = fs::canonical(ui / relative, ec);
-    if (ec || !fs::is_regular_file(file, ec)) {
-        missing();
-        return;
-    }
-    // Under ui/, component by component, after symbolic links resolve.
-    if (std::ranges::mismatch(ui, file).in1 != ui.end()) {
-        missing();
-        return;
-    }
-    std::ifstream in(file, std::ios::binary);
-    const auto size = static_cast<std::size_t>(fs::file_size(file, ec));
-    if (!in || ec) {
-        missing();
-        return;
-    }
-    // The file goes straight into the output, after its head.
-    const std::size_t start = c.out.size();
-    c.out += responseHead(200, typeOf(file), size);
-    const std::size_t body = c.out.size();
-    c.out.resize(body + size);
-    // istream::read fills its bytes by pointer (modern-cpp skill §9).
-    in.read(std::span(c.out).subspan(body).data(), static_cast<std::streamsize>(size));
-    if (in.gcount() != static_cast<std::streamsize>(size)) {
-        c.out.resize(start);
-        missing();
-    }
+    c.out += response(200, typeOf(relative), *bytes);
 }
 
 // Messages from a page, delivered in order; a batch with a message that
@@ -805,7 +776,7 @@ void pageBridge::clips(connection& c, const httpMessage& request) {
             return;
         }
         nlohmann::json titles = nlohmann::json::object();
-        for (const auto& [slot, file] : clipFilesOf(options_.root, bank))
+        for (const auto& [slot, file] : clipFilesOf(*options_.files, bank))
             titles[std::to_string(slot + 1)] = clipTitle(file);
         c.out += response(200, "application/json", titles.dump());
         return;
@@ -824,7 +795,7 @@ void pageBridge::clips(connection& c, const httpMessage& request) {
     const int slot = digits ? std::stoi(std::string(number)) - 1 : -1;
     const auto title = percentDecoded(request.query("name").value_or("")).value_or("");
     const std::vector<std::uint8_t> bytes(request.body.begin(), request.body.end());
-    if (const auto error = saveClip(options_.root, bank, slot, title, bytes)) {
+    if (const auto error = saveClip(*options_.files, bank, slot, title, bytes)) {
         refuse(c, 400, *error);
         return;
     }

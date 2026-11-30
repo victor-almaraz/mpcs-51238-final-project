@@ -1,5 +1,5 @@
 // The bundle's entry point (editor-refactor.md §4h.3, headless.rs): the GUI
-// editor (tauri-editor.md §3), or headless mode, or the terminal editor. The
+// editor (tauri-editor.md §3), or headless mode. The
 // editor is Tauri, with the shell plugin through which the web interface
 // starts the client as its sidecar (§4), the dialog plugin that chooses a
 // project folder, the opener that shows a file in the file manager, the
@@ -18,23 +18,35 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use headless::Launch;
-use server::{bundled, Server, Started};
+use server::{bundled, Audio, Devices, Server, Started};
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use watch::{ProjectWatcher, Touched};
 
-/// Starts the bundled server with the project `root`, or keeps the one
-/// running with that root, and answers once it listens or has ended. The
-/// web interface calls it at start, when a project opens, and from Retry.
+/// Starts the bundled server, or keeps the one running with these audio
+/// settings, and answers once it listens or has ended. The server reads only
+/// the files the editor sends, so it needs no project. The web interface
+/// calls it at start, on an Audio change, and from Retry.
 #[tauri::command]
 async fn server_start(
     server: tauri::State<'_, Arc<Server>>,
-    root: Option<String>,
+    audio: Option<Audio>,
 ) -> Result<Started, String> {
     let server = Arc::clone(&server);
-    tauri::async_runtime::spawn_blocking(move || server.start(root.map(PathBuf::from)))
+    let audio = audio.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || server.start_with(audio))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("espresso-server could not start: {e}"))
+}
+
+/// The audio devices the server can open, for Preferences' Audio page.
+#[tauri::command]
+async fn audio_devices(server: tauri::State<'_, Arc<Server>>) -> Result<Devices, String> {
+    let server = Arc::clone(&server);
+    tauri::async_runtime::spawn_blocking(move || server.devices())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("could not list the audio devices: {e}"))
 }
 
 /// The project named on the command line, made absolute, or none.
@@ -108,7 +120,7 @@ fn bundled_projects(app: &tauri::AppHandle, kind: &str) -> Result<PathBuf, Strin
     Ok(resources.join(kind))
 }
 
-/// The project the editor was started on (`espresso PROJECT`), which it opens in place of the last one.
+/// The project the editor was started on (`espresso PROJECT`), which it opens; without one, it opens no folder.
 #[tauri::command]
 fn launch_project(project: tauri::State<'_, LaunchProject>) -> Option<String> {
     project.0.clone()
@@ -123,9 +135,6 @@ fn main() {
     let project = match headless::parse(&args) {
         Launch::Editor { project } => project,
         Launch::Headless(args) => std::process::exit(headless_mode(&args)),
-        Launch::Tui(args) => {
-            std::process::exit(headless::run(&bundled("espresso-client"), &args, None))
-        }
         Launch::Help => {
             print!("{}", headless::USAGE);
             return;
@@ -168,6 +177,7 @@ fn main() {
         .manage(ProjectWatcher::default())
         .invoke_handler(tauri::generate_handler![
             server_start,
+            audio_devices,
             launch_project,
             file_trash,
             project_watch,

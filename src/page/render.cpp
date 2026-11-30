@@ -32,7 +32,7 @@ constexpr std::string_view style =
     R"(  :root { color-scheme: dark; --ground: #161616; --face: #262626; --ink: #f4f4f4; --dim: #8d8d8d;
           --rule: #ffffff1a; --es-accent: #78a9ff; --es-heading: #78a9ff; }
   body { margin: 0; background: var(--ground); font: 13px/1.3 system-ui, sans-serif; color: var(--ink); }
-  .es-page { display: grid; gap: 24px; justify-items: center; padding: 48px 24px 72px; }
+  .es-page { display: grid; gap: 24px; justify-items: center; width: max-content; padding: 48px 24px 72px; }
   es-panel { background: var(--face); border-radius: 8px; box-shadow: 0 16px 48px #0008; column-gap: 0; }
   es-panel:not([flow="column"]) es-section + es-section { margin-left: 24px; padding-left: 24px;
                                                           border-left: 1px solid var(--rule); }
@@ -168,9 +168,11 @@ private:
     }
 };
 
-// The document's title: the label of the page's first labelled child, or
-// "espresso" when none has one.
+// The document's title: the project's name, else the label of the page's
+// first labelled child, or "espresso" when none has one. A page of tabs is
+// not named after its first tab.
 std::string titleOf(const pageNode& layout) {
+    if (!layout.label.empty()) return layout.label;
     for (const auto& panel : layout.children) {
         if (!panel.label.empty()) return panel.label;
     }

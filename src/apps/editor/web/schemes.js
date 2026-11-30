@@ -1,6 +1,5 @@
 // The key schemes (tauri-editor.md §5.3, tui.md §8.2): CUA, Emacs, Vim, and
-// nano. Each binds the editor's commands, named as the TUI names them
-// (tui.md §8.1), from the TUI's tables (src/tui/keymap.cpp). Editing keys
+// nano. Each binds the editor's commands by name (commands.js). Editing keys
 // come from CodeMirror's own keymap (CUA), @replit/codemirror-emacs,
 // @replit/codemirror-vim, and the nano table below; the commands that act
 // on the window go to the runner the window sets.
@@ -24,7 +23,7 @@ import { CodeMirror, Vim, getCM, vim } from "@replit/codemirror-vim";
 import { isMac, keyLabel } from "./dom.js";
 
 /**
- * Every scheme's keys: the TUI's F keys (keymap.cpp, common) where GNOME's
+ * Every scheme's keys: F keys where GNOME's
  * standard keys leave them free (patterns.md §25.3), as F1 is Help, F5
  * Refresh, F9 the side pane, and F10 the menu bar's (GTK's and the HIG's
  * key for it); Play and Keyboard Shortcuts, which those F keys held; Help
@@ -34,7 +33,7 @@ import { isMac, keyLabel } from "./dom.js";
 export const common = {
   F6: "stop", F8: "nextProblem", "Shift-F8": "previousProblem", F9: "toggleFileList", "Mod-F9": "toggleConsole",
   F12: "goToDefinition", "Mod-Shift-Space": "play", "Mod-Shift-/": "showShortcuts",
-  F1: "showLanguageReference", "Mod-,": "preferences", "Mod-Shift-k": "showAllCommands",
+  F1: "showLanguageReference", "Shift-F1": "lookUp", "Mod-,": "preferences", "Mod-Shift-k": "showAllCommands",
   "Mod-F6": "focusNextPart", "Mod-Shift-F6": "focusPreviousPart",
 };
 
@@ -42,7 +41,7 @@ export const common = {
 export const schemes = {
   cua: {
     label: "CUA",
-    // The TUI's CUA keys, then the GUI's after VS Code (patterns.md §14.3), with GNOME's standard
+    // CUA's keys after VS Code (patterns.md §14.3), with GNOME's standard
     // keys where the two conflict (§25.2). Alt with a letter is never a key: it is an access key.
     keys: {
       "Mod-n": "newFile", "Mod-o": "openFolder", "Mod-s": "save", "Mod-w": "closeBuffer",
@@ -53,7 +52,7 @@ export const schemes = {
       "Mod-k": "switchBuffer", "Mod-Shift-k": "showAllCommands", "Mod-i": "goToLine",
       "Mod-f": "searchForward", "Mod-h": "replace", "Mod-g": "searchNext", "Mod-Shift-g": "searchPrevious",
       "F3": "searchNext", "Shift-F3": "searchPrevious",
-      "Mod-.": "stop", "Mod-Enter": "evalForm", "Shift-Enter": "evalLastForm",
+      "Mod-.": "stop", "Mod-Enter": "evalForm", "Mod-Shift-Enter": "evalLastForm",  // Shift+Enter types a line break, as in VS Code
       "Mod-Shift-m": "showProblems", "Mod-Alt-[": "fold", "Mod-Alt-]": "unfold",
       "Mod-=": "zoomIn", "Mod-Shift-=": "zoomIn", "Mod--": "zoomOut", "Mod-0": "resetZoom", F11: "toggleFullscreen",
       "Alt-ArrowLeft": "back", "Alt-ArrowRight": "forward",
@@ -67,7 +66,7 @@ export const schemes = {
       "Mod-e": "addNextOccurrence", "Mod-Shift-l": "selectAllOccurrences",
       "Mod-u": "duplicate", "Alt-ArrowUp": "moveLineUp", "Alt-ArrowDown": "moveLineDown",
       "Mod-Shift-Delete": "deleteLine", "Mod-]": "indentMore", "Mod-[": "indentLess",
-      "Mod-j": "joinLines", "Mod-Shift-j": "sortLines", "Mod-Shift-\\": "goToMatchingBracket",
+      "Mod-j": "joinLines", "Mod-Shift-j": "sortLines", "Mod-Shift-i": "formatDocument", "Mod-Shift-\\": "goToMatchingBracket",
     },
     // macOS's own where Alt with an arrow moves by word or paragraph there (VS Code's macOS keys).
     macKeys: {
@@ -82,7 +81,8 @@ export const schemes = {
     label: "Emacs",
     altEdits: true,  // its Alt keys edit (M-f, M-g): the menus' titles take no access keys (menubar.js)
     chords: {
-      "C-x C-f": "openFolder", "C-x C-s": "save", "C-x k": "closeBuffer", "C-x C-c": "quit",
+      "C-x C-f": "switchBuffer", "C-x d": "openFolder",  // find-file opens a file; dired, a folder
+      "C-x C-s": "save", "C-x k": "closeBuffer", "C-x C-c": "quit",
       "C-x Right": "nextBuffer", "C-x Left": "previousBuffer", "C-x C-e": "evalLastForm", "C-M-x": "evalForm",
       "C-c C-c": "play", "C-c C-s": "stop", "C-c f": "toggleFileList", "C-c o": "toggleConsole",
       "C-x b": "switchBuffer", "M-x": "showAllCommands", "M-g": "goToLine",
@@ -95,7 +95,7 @@ export const schemes = {
     // [name, abbreviation, command]
     ex: [
       ["write", "w", "save"], ["quit", "q", "quit"], ["wq", "wq", "saveAndQuit"], ["xit", "x", "saveAndQuit"],
-      ["edit", "e", "openFolder"], ["bdelete", "bd", "closeBuffer"], ["bnext", "bn", "nextBuffer"],
+      ["edit", "e", "switchBuffer"], ["cd", "cd", "openFolder"], ["bdelete", "bd", "closeBuffer"], ["bnext", "bn", "nextBuffer"],
       ["bprevious", "bp", "previousBuffer"], ["play", "play", "play"], ["stop", "stop", "stop"],
       ["eval", "eval", "evalLastForm"], ["filelist", "filelist", "toggleFileList"],
       ["console", "console", "toggleConsole"], ["buffer", "b", "switchBuffer"],

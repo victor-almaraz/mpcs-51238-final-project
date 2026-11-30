@@ -8,7 +8,7 @@ screen.innerHTML = `
   <div class="reading">
     <span class="what">Temperature</span><span class="now"><span id="temp">–</span><small>°C</small></span>
     <div class="scale warm"><i id="temp-mark"></i></div>
-    <div class="ends"><span>−20</span><span>40 °C</span></div>
+    <div class="ends"><span>−20 °C</span><span>40 °C</span></div>
   </div>
   <div class="reading">
     <span class="what">Wind</span><span class="now"><span id="wind">–</span><small>km/h</small></span>

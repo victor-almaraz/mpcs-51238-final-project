@@ -56,11 +56,11 @@ TEST_CASE("spectral-audioscape renders the same for one seed and keeps sounding 
     first.run(12 * second);
     again.run(12 * second);
     CHECK(support::bitDifference(again.out(0), first.out(0)) == "");
-    CHECK(first.out(0) == first.out(1));  // panned to the centre
+    CHECK(first.out(0) != first.out(1));  // the reverb's two sides
     CHECK(std::ranges::all_of(first.out(0), [](float v) { return std::isfinite(v); }));
-    // The piece plays only its spectral delay, whose bands' delays run from
-    // 1.87 s to 4.75 s: the first echo arrives at 1.87 s and the level
-    // builds through the next second, so it is checked from 3 s on.
+    // The arpeggio sounds from the start, and the spectral delay's echoes,
+    // from 1.87 s to 4.75 s behind it, join it: the level holds throughout.
+    CHECK(rms(first.out(0), second / 10, second) > 0.005);
     for (std::size_t s = 3; s < 12; s += 2) {
         INFO(s << " s");
         CHECK(rms(first.out(0), s * second, (s + 1) * second) > 0.005);

@@ -16,11 +16,13 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
+#include <espresso/protocol/resources.h>
+
 #include "offline.h"
+#include "projectFiles.h"
 
 #include <dr_flac.h>
 #include <dr_mp3.h>
@@ -252,25 +254,28 @@ void resample(std::vector<std::vector<float>>& channels, double from, double to)
 
 std::shared_ptr<const primitives::decodedAudio> sampleCache::load(const std::filesystem::path& path,
                                                                   double sampleRate, std::string& error) {
-    std::error_code ec;
-    const auto resolved = std::filesystem::weakly_canonical(path, ec);
-    const auto modified = std::filesystem::last_write_time(resolved, ec);
-    const auto size = ec ? std::uintmax_t{0} : std::filesystem::file_size(resolved, ec);
-    if (ec) {
-        error = "no such file, or it cannot be read";
-        return nullptr;
-    }
-    const key k{.path = resolved.string(), .modified = modified, .size = size, .sampleRate = sampleRate};
-    {
-        const std::scoped_lock lock(mutex_);
-        const auto it = std::ranges::find_if(recent_, [&](const entry& e) { return e.k == k; });
-        if (it != recent_.end()) {
-            recent_.splice(recent_.begin(), recent_, it);
-            return recent_.front().audio;
-        }
-    }
+    const auto bytes = readFile(path.lexically_normal(), error);
+    if (!bytes) return nullptr;
+    return loadBytes(protocol::contentHash(*bytes), *bytes, sampleRate, error);
+}
+
+std::shared_ptr<const primitives::decodedAudio> sampleCache::cached(std::uint64_t hash, double sampleRate) {
+    const key k{.hash = hash, .sampleRate = sampleRate};
+    const std::scoped_lock lock(mutex_);
+    const auto it = std::ranges::find_if(recent_, [&](const entry& e) { return e.k == k; });
+    if (it == recent_.end()) return nullptr;
+    recent_.splice(recent_.begin(), recent_, it);
+    return recent_.front().audio;
+}
+
+std::shared_ptr<const primitives::decodedAudio> sampleCache::loadBytes(std::uint64_t hash,
+                                                                       std::span<const std::uint8_t> bytes,
+                                                                       double sampleRate,
+                                                                       std::string& error) {
+    const key k{.hash = hash, .sampleRate = sampleRate};
+    if (auto audio = cached(hash, sampleRate)) return audio;
     // Decoded outside the lock: a long file does not hold up other loads.
-    auto decoded = decodeAudioFile(resolved, error);
+    auto decoded = decodeAudio(bytes, error);
     if (!decoded) return nullptr;
     if (sampleRate > 0.0) {
         resample(decoded->channels, decoded->sampleRate, sampleRate);
@@ -297,24 +302,40 @@ primitives::sampleLoader sampleLoaderFor(std::filesystem::path root, std::shared
     };
 }
 
-std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, const std::filesystem::path& root) {
+primitives::sampleLoader sampleLoaderFrom(std::shared_ptr<const protocol::resourceStore> resources,
+                                          std::filesystem::path root, std::shared_ptr<sampleCache> cache) {
+    return [resources = std::move(resources), root = std::move(root),
+            cache = std::move(cache)](std::string_view path, double sampleRate,
+                                      std::string& error) -> std::shared_ptr<const primitives::decodedAudio> {
+        const std::string name = std::filesystem::path(path).lexically_normal().generic_string();
+        if (const auto bytes = resources->read(name)) {
+            const auto hash = protocol::contentHash(*bytes);
+            if (auto audio = cache->cached(hash, sampleRate)) return audio;
+            // Copied as the decoders take bytes, only to decode.
+            const std::vector<std::uint8_t> copy(bytes->begin(), bytes->end());
+            return cache->loadBytes(hash, copy, sampleRate, error);
+        }
+        if (!root.empty()) return cache->load(root / path, sampleRate, error);
+        error = "the editor did not send it";
+        return nullptr;
+    };
+}
+
+std::vector<saveOutcome> writeSaves(primitives::ioHub& hub, projectFiles& files) {
     std::vector<saveOutcome> out;
     hub.drainSaves([&](const primitives::savePort& port, const primitives::sampleBuffer& snapshot) {
         saveOutcome& o = out.emplace_back(
             saveOutcome{.node = port.owner(), .bufferId = port.bufferId(), .file = port.file(), .error = {}});
-        const auto relative = std::filesystem::path(port.file()).lexically_normal();
-        if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
-            *relative.begin() == "..") {
+        const auto path = projectPath(port.file());
+        if (!path) {
             o.error = "the file must be a path under the project root";
             return;
         }
-        const auto path = root / relative;
-        std::error_code ec;
-        std::filesystem::create_directories(path.parent_path(), ec);
-        if (ec) {
-            o.error = "cannot make " + path.parent_path().string() + ": " + ec.message();
-        } else if (!writeWav(path.string(), snapshot, port.sampleRate())) {
-            o.error = "cannot write " + path.string();
+        auto bytes = wavBytes(snapshot, port.sampleRate());
+        if (!bytes) {
+            o.error = "cannot write " + *path + ": too long for a WAVE file";
+        } else if (auto error = files.write(*path, std::move(*bytes))) {
+            o.error = std::move(*error);
         }
     });
     return out;

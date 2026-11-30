@@ -136,6 +136,19 @@ function fixed(language) {
   return options;
 }
 
+// A parameter's default as a piece writes it: 440 Hz, 250 ms, 2 s, 7 st, 4 beats; text and plain numbers as they are.
+export function withUnit({ dimension, default: value }) {
+  if (typeof value !== "number") return String(value);
+  const n = (v) => String(Number(v.toPrecision(6)));
+  switch (dimension) {
+  case "time": return value !== 0 && Math.abs(value) < 1 ? `${n(value * 1000)} ms` : `${n(value)} s`;
+  case "frequency": return Math.abs(value) >= 1000 ? `${n(value / 1000)} kHz` : `${n(value)} Hz`;
+  case "interval": return `${n(value)} st`;
+  case "beats": return `${n(value)} ${value === 1 ? "beat" : "beats"}`;
+  default: return n(value);
+  }
+}
+
 // The keywords of `call`'s head at `from`, less those it gives; or a choice parameter's choices.
 function keywordOptions(call, from, language, all) {
   const name = head(call);
@@ -150,7 +163,7 @@ function keywordOptions(call, from, language, all) {
     if (!used.has(label)) options.push({ label, type: "property", detail });
   };
   if (primitive) {
-    for (const p of primitive.params) add(`:${p.name}`, p.default === undefined ? p.dimension : `${p.dimension} · ${p.default}`);
+    for (const p of primitive.params) add(`:${p.name}`, p.default === undefined ? p.dimension : `${p.dimension} · ${withUnit(p)}`);
     for (const p of primitive.inputs) add(`:${p.name}`, "input");
     for (const p of primitive.outputs) add(`:${p.name}`, "output");
   } else if (forms[name]?.keysOf !== undefined) {

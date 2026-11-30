@@ -5,7 +5,7 @@
 // server, over the workspace (workspace.js) and the sidecar (sidecar.js).
 //
 // Keys come from the chosen key scheme (schemes.js), which binds the
-// commands below by their TUI names. Go to File and Show All Commands are
+// commands below by name (commands.js). Go to File and Show All Commands are
 // one picker (picker.js); find is CodeMirror's search under its overlay
 // (find.js).
 
@@ -25,7 +25,9 @@ import { actsOn, commandNamed, commandTable, menuOrder } from "./commands.js";
 import { MenuBar, acceleratorOf, menuModel, withAccessKeys } from "./menubar.js";
 import * as editing from "./editing.js";
 import { SearchView } from "./search.js";
-import { ReferenceView, references } from "./reference.js";
+import { ReferenceView, highlighted, references, slug } from "./reference.js";
+import { entriesOf, lookUpBox, primitiveSignature, setLookUp } from "./lookUp.js";
+import { isName, usesOf } from "./rename.js";
 import { markedLines, marksField, nextMark, previousMark, restoredMarks, savedMarks, setMarks, toggleMark } from "./marks.js";
 import { findNext, findPrevious, openFind } from "./find.js";
 import {
@@ -38,7 +40,7 @@ const layoutKey = "espresso.layout";
 const projectsFolderKey = "espresso.projectsFolder";  // where New Project and Open Example last made a folder
 const recentProjectsKey = "espresso.recentProjects";  // the folders opened, the last first (Open Recent…)
 const runKey = "espresso.run";
-const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size (patterns.md §23.5)
+const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size, audio (patterns.md §23.5)
 const codeSizes = { least: 8, most: 32, normal: 14 };
 const schemeKey = "espresso.keys";
 const recentKey = "espresso.recent";  // the recently opened files, by project
@@ -81,9 +83,16 @@ class App {
   /** The errors with a place since the last Play: {path, line, column, message}. */
   problems = [];
   #problemsVersion = 0;
-  layout = { side: true, panel: true };
+  layout = { side: true, panel: true, top: true, tabs: true, status: true };
   run = { fade: 0.05, quantize: "none", updateOnSave: false };
-  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1 };
+  /**
+   * The Preferences dialog's settings. `audio` is the editor's server's device, sample rate, and block size;
+   * an empty name or a 0 is the server's default (the system's device, 48 kHz, 256 samples).
+   */
+  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1,
+    audio: { output: "", input: "", sampleRate: 0, blockSize: 0 } };
+  /** The audio devices the server lists ({outputs, inputs}), once Preferences has asked for them. */
+  audioDevices = null;
   fullscreen = false;
   panelView = "console";
   maximized = false;
@@ -170,7 +179,7 @@ class App {
     this.pageButton = h("button", { class: "btn flat", hidden: true, "aria-label": "Show Page",
       onclick: () => (this.page.windowUrl ? this.openPageWindow() : this.showPage()) },
       icon("globe"), h("span", { class: "label" }, "Page"));
-    const top = h("header", { class: "top" },
+    const top = this.top = h("header", { class: "top" },
       h("div", { class: "start" },
         h("div", { class: "split", role: "group", "aria-label": "Play" }, this.playButton, this.optionsButton),
         this.stopButton, this.pageButton),
@@ -223,7 +232,11 @@ class App {
     this.logView = h("div", { class: "log", role: "log", "aria-label": "Console", id: "panel-console" });
     this.problemsView = h("div", { class: "log", role: "listbox", "aria-label": "Problems", id: "panel-problems" });
     roving(this.problemsView, ".problem", (row) => row.click());
-    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location) });
+    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location),
+      replaceAll: async (edits) => {
+        const { changes, files } = await this.#applyEdits(edits, "input.replace");
+        this.notify(changes === 0 ? "Nothing to replace" : `Replaced ${counted(changes, "match", "matches")} in ${counted(files, "file")}`);
+      } });
     this.problemsBadge = h("span", { class: "badge", hidden: true });
     // The panel's views as tabs (the APG's tabs): one Tab stop, the arrows between them.
     const viewTab = (name, label, ...extra) => h("button", {
@@ -306,9 +319,10 @@ class App {
     await events?.listen("server-exit", ({ payload }) => this.#serverEnded(payload));
     await events?.listen("project-changed", ({ payload }) => this.#diskChanged(payload));
     // Only a project named on the command line (espresso PROJECT) opens at start; otherwise the window starts with
-    // no folder, its Open Folder, New Project, Open Example, and recent folders, and the server with no root.
+    // no folder, its Open Folder, New Project, Open Example, and recent folders. The server needs no project: it
+    // reads only the files the client sends with each piece.
     const launched = await window.__TAURI__.core?.invoke("launch_project").catch(() => null);
-    await this.#startServer(launched);
+    await this.#startServer();
     const connected = await this.#connectClient();
     this.#clientStarted();
     // A folder the user opened meanwhile (Open Folder, a recent one) is not replaced by the launched one.
@@ -400,9 +414,8 @@ class App {
   /** Opens the project at `root`; false when it did not open (Cancel at the piece's stop, or a failure, said). */
   async openProject(root) {
     await this.#commitTrash();
-    // Another project stops the piece (the server takes the new root); the same one again does not.
+    // Another project stops the piece; the same one again does not.
     const same = this.workspace.root !== null && root.replace(/\/+$/, "") === this.workspace.root;
-    const wasPlaying = this.playing;
     if (!same && !(await this.#stopForProject(`Opening “${projectName(root)}”`))) return false;
     const focused = document.activeElement;
     this.opening = projectName(root);  // the side bar says so while a large folder is listed
@@ -425,9 +438,6 @@ class App {
     if (lost) this.#treeRow()?.focus();
     if (!same) {
       await this.#closePageWindow();  // the last project's page, whose piece has stopped
-      // The stopped piece fades out before its server restarts with the new root, whose samples resolve against it.
-      if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-      await this.#startServer(this.workspace.root);
     }
     return true;
   }
@@ -455,6 +465,13 @@ class App {
   // ---- Files (patterns.md §20.7, §23.5): new, rename, move to trash, copy a path, reveal.
 
   // The file a command acts on: the one named, else the tree's focused row while the tree has focus, else the current file.
+  // Whether the command runs from `key`, pressed in the code.
+  #keyFromCode(key) {
+    const e = window.event;
+    return e instanceof KeyboardEvent && e.key === key && this.view.contentDOM.contains(document.activeElement)
+      && Boolean(this.workspace.current?.path.endsWith(".lisp")) && !this.workspace.current?.reference;
+  }
+
   #withFile(path, act) {
     const focused = this.tree.contains(document.activeElement) ? document.activeElement.closest(".row")?.title : null;
     const target = path ?? focused ?? this.workspace.current?.path;
@@ -645,6 +662,10 @@ class App {
       if (!this.view.contentDOM.contains(document.activeElement)) back();
     };
     action.onclick = go;
+    // Create waits for a name, as GNOME's name popovers do.
+    const empty = () => { action.disabled = !field.value.trim(); };
+    field.addEventListener("input", empty);
+    empty();
     const box = h("div", { class: "popover", role: "dialog", "aria-modal": "true", "aria-label": heading },
       h("h2", {}, heading), field, error, h("div", { class: "actions" }, action));
     box.addEventListener("keydown", (e) => {
@@ -829,7 +850,7 @@ class App {
 
   #codeMenu() {
     return this.#rows(["cut", "copy", "paste", "|", "undo", "redo", "|", "selectAll", "|", "toggleComment", "|",
-      "evalForm", "evalLastForm", "|", "goToDefinition", "toggleMark", "|", "showAllCommands"]);
+      "evalForm", "evalLastForm", "|", "goToDefinition", "lookUp", "renameSymbol", "toggleMark", "|", "showAllCommands"]);
   }
 
   // The gutter's line: Toggle Mark; Fold where it folds, Unfold where it is folded.
@@ -862,14 +883,14 @@ class App {
     return [...this.#rows(["copyPath", "copyRelativePath", "revealInSideBar"], doc.path)
       .map((r) => ({ ...r, enabled: !doc.reference })), "separator",
     ...this.#rows(["closeOthers", "closeSaved", "closeAll", "reopenClosed"], doc.id), "separator",
-    { label: "Close", command: "closeBuffer", action: () => this.close(doc.id) }];
+    { label: "Close Editor", command: "closeBuffer", action: () => this.close(doc.id) }];
   }
 
   #pageTabMenu() {
     return [{ label: "Reload", action: () => this.reloadPage() }, "separator",
       { label: "Open in Window", action: () => this.openPageWindow() },
       { label: "Open in Browser", action: () => this.openPageInBrowser() }, "separator",
-      { label: "Close", action: () => this.closePage() }];
+      { label: "Close Page", action: () => this.closePage() }];
   }
 
   // Copy the selected text, and Select All of `container`: the console's lines, a reference's prose.
@@ -1010,11 +1031,11 @@ class App {
         const q = query.trim();
         const rows = [];
         for (const example of examples) {
-          const match = q ? fuzzy(q, example.name)
+          const match = q ? fuzzy(q, titleOf(example.name))
             ?? (example.description.toLowerCase().includes(q.toLowerCase()) ? { score: -1000, hits: [] } : null)
             : { score: 0, hits: [] };
           if (!match) continue;
-          rows.push({ label: example.name, detail: example.description, score: match.score, hits: match.hits,
+          rows.push({ label: titleOf(example.name), detail: example.description, score: match.score, hits: match.hits,
             run: () => this.#createProject("examples", example) });
         }
         if (q) rows.sort((a, b) => b.score - a.score);
@@ -1099,8 +1120,8 @@ class App {
       const choices = templates && h("div", { class: "group", role: "radiogroup", "aria-label": "Template" },
         templates.map((t, i) => h("label", { class: "pref option" },
           h("input", { type: "radio", name: "template", value: t.name, checked: i === 0 }),
-          h("span", { class: "text" }, h("span", { class: "name" }, t.name), h("span", { class: "dim" }, t.description)))));
-      const heading = example ? `Copy “${example.name}”` : "New Project";
+          h("span", { class: "text" }, h("span", { class: "name" }, titleOf(t.name)), h("span", { class: "dim" }, t.description)))));
+      const heading = example ? `Copy “${titleOf(example.name)}”` : "New Project";
       const dialog = h("div", { class: "dialog wide", role: "dialog", "aria-modal": "true", "aria-labelledby": "project-heading" },
         h("div", { class: "body" }, h("h2", { id: "project-heading" }, heading),
           h("div", { class: "preferences project" },
@@ -1199,17 +1220,12 @@ class App {
   /** Close Folder: the project closes, its unsaved changes settled first, its piece stopped, its page closed. */
   async closeFolder() {
     if (this.workspace.root === null || !(await this.settleChanges())) return;
-    const wasPlaying = this.playing;
     if (!(await this.#stopForProject("Closing the folder"))) return;
     await this.#commitTrash();
     if (this.page.open) this.closePage();
     await this.#closePageWindow();
     this.workspace.closeProject();
     this.#closed = [];
-    // The window is as at a start without a project, and so is the server: no root. The stopped piece fades out
-    // first; a project opened meanwhile has started the server with its own root.
-    if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-    if (this.workspace.root === null) await this.#startServer(null);
   }
 
   // The project's files for Find in Files: each open file as it is in the editor, the others as on disk.
@@ -1493,7 +1509,6 @@ class App {
         : { action: { console: "Show Console", problems: "Show Problems" }[view], onAction: () => this.showPanelView(view) });
     } else if (result) {
       this.announce(updating ? "Updated" : "Playing");
-      if (!onSave) this.#pageAfterPlay(updating);
     }
   }
 
@@ -1532,17 +1547,17 @@ class App {
   }
 
   /**
-   * Starts the editor's server with the project `root`, or keeps it when it
-   * runs with that root (main.rs, server_start). When another server has
-   * the port, the editor uses that one and leaves it alone, and tries its
-   * own again the next time (Retry, another project).
+   * Starts the editor's server, or keeps it when it runs with the Audio
+   * page's settings (main.rs, server_start). When another server has the
+   * port, the editor uses that one and leaves it alone, and tries its own
+   * again the next time (Retry, an Audio change).
    */
-  async #startServer(root) {
+  async #startServer() {
     const invoke = window.__TAURI__?.core?.invoke;
     if (!invoke) return;
     let started;
     try {
-      started = await invoke("server_start", { root: root ?? null });
+      started = await invoke("server_start", { audio: this.#audioSettings() });
     } catch (error) {
       this.#serverEnded({ code: null, line: String(error) });
       return;
@@ -1563,6 +1578,28 @@ class App {
     this.renderServer();
   }
 
+  // The Audio page's settings as main.rs reads them: null for each default.
+  #audioSettings() {
+    const a = this.preferences.audio ?? {};
+    return { output: a.output || null, input: a.input || null, sampleRate: Number(a.sampleRate) || null,
+      blockSize: Number(a.blockSize) || null };
+  }
+
+  /**
+   * Keeps an Audio page change and restarts the editor's server with it, with the server's fade; the piece stops.
+   * Another server, which the editor plays on but did not start, keeps its own settings.
+   */
+  async setAudio(changes) {
+    this.preferences.audio = { ...this.preferences.audio, ...changes };
+    this.#keepPreferences();
+    if (this.ownServer === false || !window.__TAURI__) return;
+    await this.#startServer();
+    if (this.ownServer) {
+      await this.#request("server.connect", {});
+      this.notify("The server restarted with the new audio settings");
+    }
+  }
+
   // The editor's server ended without being asked: the banner says so until Retry starts it again.
   #serverEnded({ code, line }) {
     this.serverStopped = { code, line };
@@ -1576,7 +1613,7 @@ class App {
     if (!this.sidecar || this.connecting) return;
     this.connecting = true;
     this.renderBanner();
-    await this.#startServer(this.workspace.root);
+    await this.#startServer();
     await this.#request("server.connect", {});
     this.connecting = false;
     this.renderBanner();
@@ -1773,7 +1810,8 @@ class App {
     }
   }
 
-  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, or the project's.
+  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, the project's, or
+  // the standard library's, whose source opens read-only.
 
   /** Opens the definition of the name at the cursor; says so in the console when there is none. */
   async goToDefinition() {
@@ -1803,11 +1841,137 @@ class App {
       if (offset !== undefined && offset !== null) return this.#openAt(path, offset);
     }
     const library = this.#libraryDefinitions.find((d) => d.name === name);
+    const source = library && this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === library.path);
+    if (source) {
+      const offset = definedIn(source.text);
+      if (offset !== undefined) return this.#openLibraryAt(source, offset);
+    }
     const builtIn = formNames().includes(name) || this.language?.builtins?.includes(name)
       || this.language?.primitives?.some((p) => p.name === name);
     this.notify(library ? `${name} is defined in the standard library (${library.path})`
       : builtIn ? `${name} is built into the language` : `No definition of ${name} in the project`);
     return false;
+  }
+
+  // A standard library file (the sidecar's `language`), read-only in a tab of its own, at `offset`: the library is
+  // built into the client, so its source is shown, never edited or saved.
+  #openLibraryAt(file, offset) {
+    this.#remember();
+    const doc = this.workspace.openText(file.path, file.text);
+    this.workspace.select(doc.id);
+    if (this.page.current) this.showDocument(doc.id);
+    this.renderEditor();
+    this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
+    this.view.focus();
+    return true;
+  }
+
+  // ---- Look Up (lookUp.js): the reference's entry for the name at the cursor, or the selected name.
+
+  #lookUpData = null;  // the references' entries and the examples, read once
+
+  async #lookUpEntries() {
+    if (this.#lookUpData) return this.#lookUpData;
+    const read = async (file, json = false) => {
+      try {
+        const response = await fetch(new URL(file, import.meta.url));
+        if (!response.ok) return json ? {} : "";
+        return json ? response.json() : response.text();
+      } catch {
+        return json ? {} : "";
+      }
+    };
+    this.#lookUpData = {
+      language: entriesOf(await read("docs/language.md"), "language", slug),
+      library: entriesOf(await read("docs/library.md"), "library", slug),
+      examples: await read("examples.json", true),
+    };
+    return this.#lookUpData;
+  }
+
+  /** Opens Look Up's box at the name at the cursor or the selection; says so when the name has no entry. */
+  async lookUp() {
+    const doc = this.workspace.current;
+    if (!doc) return false;
+    const view = this.view;
+    const { state } = view;
+    const selection = state.selection.main;
+    let { from, to } = selection;
+    if (selection.empty) {
+      const text = state.doc.toString();
+      const at = tokenize(text).find((t) => t.from <= from && from <= t.to && /^[^\s()[\]"';]/.test(text[t.from]));
+      if (!at || ["comment", "string", "number", "unitLiteral"].includes(at.category)) return false;
+      ({ from, to } = at);
+    }
+    const name = state.sliceDoc(from, to).trim();
+    if (!name) return false;
+    const { language, library, examples } = await this.#lookUpEntries();
+    const primitive = this.language?.primitives?.find((p) => p.name === name);
+    const inLibrary = this.#libraryDefinitions.find((d) => d.name === name);
+    // The project's definition of the name: in this file, or in another of the project's .lisp files, open or not.
+    let inProject = null;
+    let projectText = state.doc.toString();
+    if (definitions(projectText).some((d) => d.name === name)) {
+      inProject = { ...definitions(projectText).find((d) => d.name === name), path: "" };
+    } else if (!doc.reference) {
+      for (const file of await this.#projectTexts()) {
+        if (!file.path.endsWith(".lisp") || file.path === doc.path) continue;
+        const found = definitions(file.text).find((d) => d.name === name);
+        if (found) {
+          inProject = { ...found, path: file.path };
+          projectText = file.text;
+          break;
+        }
+      }
+    }
+    // The line that defines `name` in `source`.
+    const definingLine = (source) => {
+      const at = tokenize(source).find((t) => t.category === "definitionName" && source.slice(t.from, t.to) === name);
+      return at ? source.slice(source.lastIndexOf("\n", at.from) + 1, source.indexOf("\n", at.from) >>> 0).trim() : null;
+    };
+    // The language's own names: the reference's tables also name attributes and the like, which a
+    // project's definitions of the same name are not.
+    const ownName = formNames().includes(name) || this.language?.builtins?.includes(name) || primitive
+      || name in examples;
+    let entry = null;
+    if (inProject) {  // the project's own definition shadows the language's name
+      entry = { name, kind: `${inProject.kind}${inProject.path ? `, ${inProject.path}` : ""}`,
+        signature: definingLine(projectText) };
+    } else if (language.has(name) && ownName) {
+      const kind = formNames().includes(name) ? "form" : primitive ? "primitive" : "builtin";
+      entry = { ...language.get(name), kind };
+    } else if (primitive) {
+      entry = { name, kind: "primitive", signature: primitiveSignature(primitive), reference: "language",
+        section: "pipes-and-primitives" };
+    } else if (ownName) {
+      // A name the reference introduces in prose, not in a table: `pipe` under Pipes and primitives.
+      entry = { name, kind: formNames().includes(name) || name === "pipe" ? "form" : "builtin", reference: "language",
+        section: name === "pipe" ? "pipes-and-primitives" : null };
+    } else if (library.has(name) && inLibrary) {
+      entry = { ...library.get(name), kind: `${inLibrary.kind}, ${inLibrary.path}` };
+    } else if (inLibrary) {  // a library definition its reference does not describe: the line that defines it
+      const source = this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === inLibrary.path)?.text;
+      entry = { name, kind: `${inLibrary.kind}, ${inLibrary.path}`, signature: source ? definingLine(source) : null,
+        reference: "library", section: slug(inLibrary.path) };
+    }
+    if (!entry) {
+      this.notify(`No reference entry for ${name}`);
+      return false;
+    }
+    entry.example = examples[name]?.example;
+    // A name the reference introduces in prose takes its signature and meaning from the examples.
+    entry.signature ??= examples[name]?.signature;
+    entry.meaning ??= examples[name]?.meaning;
+    const close = () => this.view.dispatch({ effects: setLookUp.of(null) });
+    const actions = [];
+    if (entry.reference) {
+      actions.push({ label: `Open in ${references[entry.reference].title}`,
+        run: () => { close(); this.showReference(entry.reference, entry.section); } });
+    }
+    if (entry.example) actions.push({ label: "Copy Example", run: () => { close(); this.#copyText(entry.example, "Example copied"); } });
+    if (inLibrary || inProject) actions.push({ label: "Go to Definition", run: () => { close(); this.goToDefinition(); } });
+    view.dispatch({ effects: setLookUp.of({ from, to, dom: lookUpBox(entry, actions, highlighted) }) });
+    return true;
   }
 
   async #openAt(path, offset) {
@@ -1816,6 +1980,66 @@ class App {
     this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
     this.view.focus();
     return true;
+  }
+
+  // ---- Rename Symbol (rename.js): a name the project defines, renamed in every file of the project.
+
+  /** Asks for a new name for the name at the cursor, and renames its uses in the project's .lisp files. */
+  async renameSymbol() {
+    const doc = this.workspace.current;
+    if (!doc || doc.reference || !doc.path.endsWith(".lisp")) return false;
+    const text = this.view.state.doc.toString();
+    const head = this.view.state.selection.main.head;
+    const at = tokenize(text).find((t) => t.from <= head && head <= t.to);
+    const name = at ? text.slice(at.from, at.to) : "";
+    if (at && ["specialForm", "objectForm"].includes(at.category)) {
+      this.notify(`${name} is a form of the language; only the project's own names can be renamed`);
+      return false;
+    }
+    if (!at || !["symbol", "call", "definitionName"].includes(at.category)) {
+      this.notify("Place the cursor on a name to rename it");
+      return false;
+    }
+    const files = (await this.#projectTexts()).filter((f) => f.path.endsWith(".lisp"));
+    const definedIn = (n) => files.find((f) => definitions(f.text).some((d) => d.name === n));
+    if (!definedIn(name)) {
+      this.notify(`${name} is not defined in the project; only the project's own names can be renamed`);
+      return false;
+    }
+    this.#askName({
+      heading: `Rename “${name}”`, value: name, select: [0, name.length], button: "Rename",
+      submit: async (to) => {
+        if (to === name) return null;
+        if (!isName(to)) return `“${to}” is not a name`;
+        const taken = definedIn(to);
+        if (taken) return `${to} is already defined in ${taken.path}`;
+        const language = formNames().includes(to) || this.language?.builtins?.includes(to)
+          || this.language?.primitives?.some((p) => p.name === to) || this.#libraryDefinitions.some((d) => d.name === to);
+        if (language) return `${to} is a name of the language or its library`;
+        const edits = files.map((f) => ({ ...f, changes: usesOf(f.text, name).map((r) => ({ ...r, insert: to })) }));
+        const { changes, files: changed } = await this.#applyEdits(edits, "input.rename");
+        this.notify(`Renamed ${name} to ${to}: ${counted(changes, "use")} in ${counted(changed, "file")}`);
+        return null;
+      },
+    });
+    return true;
+  }
+
+  // Applies edits [{path, text, changes}] to the project's files: each file's changes, made against `text`, in one
+  // undoable step. A file not open opens without taking the current tab, unsaved after the change, as the editor's
+  // other changes are; a file changed since `text` was read is left as it is. Answers the changes and files changed.
+  async #applyEdits(edits, userEvent) {
+    let changes = 0;
+    let files = 0;
+    for (const { path, text, changes: list } of edits) {
+      if (list.length === 0) continue;
+      const target = this.workspace.documentOf(path) ?? await this.workspace.openFile(path, { select: false });
+      if (target.state.doc.toString() !== text) continue;
+      this.#dispatchTo(target.id, { changes: list, userEvent });
+      changes += list.length;
+      files += 1;
+    }
+    return { changes, files };
   }
 
   // Puts the current file first among the recently opened, remembered for the project.
@@ -1873,8 +2097,8 @@ class App {
     return this.page.port ? `http://127.0.0.1:${this.page.port}/` : "";
   }
 
-  // The active plan's page port changed: the first page of a project opens by itself, as does the page of a
-  // piece Play plays while the page's tab is closed (#pageAfterPlay); one that comes back reloads.
+  // The active plan's page port changed: the first page of a project opens by itself; a page whose tab the user
+  // closed stays closed, through Play and Update, until Show Page or the Page button; one that comes back reloads.
   #pageChanged(port) {
     if (port === this.page.port) return;
     this.page.port = port;
@@ -1902,16 +2126,6 @@ class App {
     // Keys go on somewhere they act: the page's tab, from which Ctrl+Page Up goes back to the code.
     if (typing) this.tabs.querySelector(".page-tab")?.focus();
     this.announce("The piece's page opened");
-  }
-
-  // Play or Update brings back a page whose tab was closed: at once when the piece serves it already, else when its
-  // port arrives. Play shows it; Update opens it behind the code. A page open in its own window, or a tab open
-  // already, stays where it is.
-  #pageAfterPlay(updating) {
-    if (this.page.open || this.page.windowUrl) return;
-    const where = updating ? "behind" : "front";
-    if (this.page.port) this.#openPage(where);
-    else this.page.pending = where;
   }
 
   /** Opens the page's tab and shows it. */
@@ -1955,7 +2169,7 @@ class App {
     else this.#makePageWindow(at);
   }
 
-  // The page's own window, at `at` when given; while it is open, the page counts as open (#pageAfterPlay).
+  // The page's own window, at `at` when given; while it is open, the page counts as open.
   #makePageWindow(at) {
     const webview = window.__TAURI__?.webviewWindow;
     if (!webview) return;
@@ -2141,8 +2355,9 @@ class App {
     if (!this.sideShown) this.toggle("side");
   }
 
+  /** Shows or hides a part of the window: "side", "panel", "top", "tabs", or "status". */
   toggle(region) {
-    const part = region === "side" ? this.side : this.panel;
+    const part = { side: this.side, panel: this.panel, top: this.top, tabs: this.tabs, status: this.statusBar }[region];
     const overlay = region === "side" && this.narrow.matches;
     this.#focusOutOf(part, () => {
       if (overlay) {
@@ -2267,15 +2482,29 @@ class App {
     if (!tauriWindow) return;
     let settled = false;
     tauriWindow.onCloseRequested(async (event) => {
-      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing)) return;
+      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing && !this.#playsElsewhere())) return;
       event.preventDefault();
       if (this.scrim) return;  // a dialog is open (Save Changes? already, or another): it is answered first
       await this.#commitTrash();
       if (await this.settleChanges()) {
         settled = true;
+        await this.#stopElsewhere();
         await tauriWindow.destroy();
       }
     });
+  }
+
+  // Whether a piece this editor sent plays on a server it did not start, which quitting does not stop by itself
+  // (the editor's own server stops with it, with its fade).
+  #playsElsewhere() {
+    return this.ownServer === false && this.playing;
+  }
+
+  // Before the window closes: stops such a piece with the run's crossfade, and waits for the fade to end.
+  async #stopElsewhere() {
+    if (!this.#playsElsewhere()) return;
+    await this.stop().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, Math.round(this.run.fade * 1000) + 50));
   }
 
   // ---- Commands by name (tui.md §8.1), for the key schemes and the menus.
@@ -2307,6 +2536,9 @@ class App {
     evalLastForm: () => this.evaluate("last"),
     toggleFileList: () => this.toggle("side"),
     toggleConsole: () => this.toggle("panel"),
+    toggleTopBar: () => this.toggle("top"),
+    toggleTabBar: () => this.toggle("tabs"),
+    toggleStatusBar: () => this.toggle("status"),
     clearConsole: () => this.clearLog(),
     showProblems: () => this.showPanelView("problems"),
     nextProblem: (doc) => doc && nextDiagnostic(this.view),
@@ -2315,6 +2547,7 @@ class App {
     back: () => this.#travel(-1),
     forward: () => this.#travel(1),
     goToDefinition: (doc) => doc && this.goToDefinition(),
+    lookUp: (doc) => doc && this.lookUp(),
     cut: (doc) => doc && this.#clipboard("cut"),
     copy: (doc) => doc && this.#clipboard("copy"),
     paste: (doc) => doc && this.#clipboard("paste"),
@@ -2324,6 +2557,8 @@ class App {
       "shrinkSelection", "addCursorAbove", "addCursorBelow", "duplicate", "moveLineUp", "moveLineDown", "deleteLine",
       "indentMore", "indentLess", "joinLines", "sortLines", "upperCase", "lowerCase", "titleCase",
     ].map((name) => [name, (doc) => doc && this.#edit(editing[name])])),
+    // Format Document indents by Lisp's rules, so it acts on Lisp files only.
+    formatDocument: (doc) => doc && doc.path.endsWith(".lisp") && this.#edit(editing.formatDocument),
     addNextOccurrence: (doc) => doc && this.#edit(editing.selectNextOccurrence),
     selectAllOccurrences: (doc) => doc && this.#edit(editing.selectSelectionMatches),
     goToMatchingBracket: (doc) => doc && this.#edit(editing.cursorMatchingBracket),
@@ -2345,7 +2580,10 @@ class App {
     // Files (patterns.md §20.7, §23.5): each acts on the file a context menu names, else the tree's
     // focused row while the tree has focus, else the current file.
     newFile: (doc, dir) => this.newFile(dir),
-    renameFile: (doc, path) => this.#withFile(path, (p) => this.renameFile(p)),
+    // F2 in the code renames the name at the cursor; elsewhere, and from the menus, the file (VS Code's).
+    renameFile: (doc, path) => (!path && this.#keyFromCode("F2") ? this.renameSymbol()
+      : this.#withFile(path, (p) => this.renameFile(p))),
+    renameSymbol: (doc) => doc && this.renameSymbol(),
     trashFile: (doc, path) => this.#withFile(path, (p) => this.trashFile(p)),
     copyPath: (doc, path) => this.#withFile(path, (p) => this.#copyText(`${this.workspace.root}/${p}`)),
     copyRelativePath: (doc, path) => this.#withFile(path, (p) => this.#copyText(p)),
@@ -2400,9 +2638,10 @@ class App {
     const doc = Boolean(this.workspace.current);
     const project = this.workspace.root !== null;
     const documents = this.workspace.documents.length;
+    const lisp = doc && this.workspace.current.path.endsWith(".lisp");
     const needs = {
       save: doc, closeBuffer: doc || this.page.current, searchForward: doc, replace: doc, searchNext: doc, searchPrevious: doc,
-      goToLine: doc, goToDefinition: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
+      goToLine: doc, goToDefinition: doc, lookUp: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
       nextProblem: doc && this.problems.length > 0, previousProblem: doc && this.problems.length > 0,
       switchBuffer: project, play: this.connected && project && !this.playing,
       update: this.connected && project && this.playing, stop: this.playing,
@@ -2417,6 +2656,8 @@ class App {
       showMarks: project,
       saveAs: doc, saveAll: this.workspace.dirtyDocuments.length > 0, closeFolder: project, findInFiles: project,
       reopenClosed: this.#closed.length > 0, openRecent: this.#recentProjects().length > 0,
+      // Lisp's own: Rename Symbol and Format Document act on a .lisp file.
+      renameSymbol: lisp, formatDocument: lisp,
     };
     // A reference (Help) is prose and no file of the project: what acts on a file or on the code does not act on it.
     const kind = actsOn(name);
@@ -2426,7 +2667,8 @@ class App {
 
   /** The menu bar for the window's state (menubar.js, menuModel). */
   menuModel(mac = isMac) {
-    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel,
+    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel, toggleTopBar: this.layout.top,
+      toggleTabBar: this.layout.tabs, toggleStatusBar: this.layout.status,
       toggleUpdateOnSave: this.run.updateOnSave, toggleWordWrap: this.preferences.wrap,
       toggleFullscreen: this.fullscreen };
     // Linux: GTK takes a menu's key before the webview sees it. Cut, Copy, and Paste keep the webview's; so does a key
@@ -2555,7 +2797,10 @@ class App {
   async quit({ force = false } = {}) {
     const tauriWindow = window.__TAURI__?.window?.getCurrentWindow();
     if (!tauriWindow) return;
-    if (force) await this.#commitTrash();
+    if (force) {
+      await this.#commitTrash();
+      await this.#stopElsewhere();
+    }
     (force ? tauriWindow.destroy() : tauriWindow.close()).catch((error) =>
       this.#failed(`Could not close the window: ${error.message ?? error}`, "Could not close the window"));
   }
@@ -2609,11 +2854,11 @@ class App {
     const parts = [
       this.sideShown && !this.side.hidden
         ? this.#treeRow() : null,
-      this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab"),
+      this.layout.tabs ? this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab") : null,
       this.page.current ? this.pageFrame : this.workspace.current?.reference ? this.workspace.current.referenceView.scroller
         : this.workspace.current ? this.view.contentDOM : this.empty.querySelector("button"),
       this.layout.panel ? this.panelTabs.find((t) => t.tabIndex === 0) : null,
-      this.statusBar.querySelector("button"),
+      this.layout.status ? this.statusBar.querySelector("button") : null,
     ].filter(Boolean);
     if (parts.length === 0) return;
     const here = parts.findIndex((p) => p === document.activeElement || p.closest?.(".tree, .tabs, .editor, .panel, .status")
@@ -2752,8 +2997,44 @@ class App {
       h("div", { class: "group" },
         row("Crossfade", select(fades, this.run.fade, (v) => this.#setRun({ fade: Number(v) }))),
         row("Quantize", select(grids, this.run.quantize, (v) => this.#setRun({ quantize: v }))),
-        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))));
+        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))),
+      ...this.#audioGroup(row, select));
     return this.#notice("Preferences", "preferences-heading", content, "wide");
+  }
+
+  // Preferences' Audio group: the editor's server's devices, sample rate, and block size. The devices come from the
+  // server (main.rs, audio_devices) once the dialog opens; a saved device the server no longer lists stays a choice.
+  #audioGroup(row, select) {
+    const a = this.preferences.audio;
+    const theirs = this.ownServer === false;
+    // The input's default is the output device's inputs, or the system's input with the system's output.
+    const devices = (key, list) => {
+      const names = [...(list ?? [])];
+      if (a[key] && !names.includes(a[key])) names.push(a[key]);
+      return [["", key === "input" ? "Default" : "System Default"], ...names.map((n) => [n, n])];
+    };
+    const output = select(devices("output", this.audioDevices?.outputs), a.output, (v) => this.setAudio({ output: v }));
+    const input = select(devices("input", this.audioDevices?.inputs), a.input, (v) => this.setAudio({ input: v }));
+    const rate = select([[0, "48 kHz (Default)"], [44100, "44.1 kHz"], [48000, "48 kHz"], [88200, "88.2 kHz"],
+      [96000, "96 kHz"]], a.sampleRate, (v) => this.setAudio({ sampleRate: Number(v) }));
+    const block = select([[0, "256 Samples (Default)"], [64, "64 Samples"], [128, "128 Samples"], [256, "256 Samples"],
+      [512, "512 Samples"], [1024, "1024 Samples"]], a.blockSize, (v) => this.setAudio({ blockSize: Number(v) }));
+    const controls = [output, input, rate, block];
+    for (const c of controls) c.disabled = theirs;
+    if (!theirs && !this.audioDevices) {
+      window.__TAURI__?.core?.invoke("audio_devices").then((found) => {
+        this.audioDevices = found;
+        const fill = (el, key, list) => el.replaceChildren(...devices(key, list).map(([v, label]) =>
+          h("option", { value: v, selected: v === a[key] }, label)));
+        fill(output, "output", found.outputs);
+        fill(input, "input", found.inputs);
+      }).catch((error) => this.addLog({ kind: "error", text: String(error) }));
+    }
+    return [h("h3", {}, "Audio"),
+      theirs ? h("p", { class: "dim" }, "The editor plays on another espresso-server, which keeps its own audio settings.")
+        : h("p", { class: "dim" }, "A change restarts the server, which stops the piece."),
+      h("div", { class: "group" },
+        row("Output Device", output), row("Input Device", input), row("Sample Rate", rate), row("Block Size", block))];
   }
 
   // ---- Marks (patterns.md §21.7), kept per project as each marked line's number and text.
@@ -2903,6 +3184,12 @@ class App {
     this.content.classList.toggle("no-panel", !this.layout.panel);
     this.content.classList.toggle("max-panel", this.layout.panel && this.maximized);
     this.panel.hidden = !this.layout.panel;
+    this.top.hidden = !this.layout.top;
+    this.tabs.hidden = !this.layout.tabs;
+    this.statusBar.hidden = !this.layout.status;
+    this.window.classList.toggle("no-top", !this.layout.top);
+    this.window.classList.toggle("no-status", !this.layout.status);
+    this.content.classList.toggle("no-tabs", !this.layout.tabs);
     this.sideToggle.setAttribute("aria-pressed", String(this.sideShown));
     this.panelToggle.setAttribute("aria-pressed", String(this.layout.panel));
     this.sideToggle.title = this.#titled("Side Bar", "toggleFileList");
@@ -3134,8 +3421,8 @@ class App {
     }
     const noProject = this.workspace.root === null;
     const shortcuts = (noProject
-      ? [["Open Folder…", "openFolder"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
-      : [["Go to File…", "switchBuffer"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
+      ? [["Open Folder…", "openFolder"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
+      : [["Go to File…", "switchBuffer"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
         ["Toggle Panel", "toggleConsole"]])
       .map(([label, command]) => [label, this.label(command)]).filter(([, keys]) => keys);
     this.empty.replaceChildren(h("div", { class: "center" },
@@ -3199,7 +3486,7 @@ class App {
         this.goTo(entry.location);
       } }, place), entry.text.slice(place.length)]
       : [entry.text];
-    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : "info"), h("span", {}, text));
+    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : entry.kind === "warning" ? "warning" : "info"), h("span", {}, text));
   }
 
   // §7: Problems, each row a link to its place; the tab's badge counts them.
@@ -3240,11 +3527,11 @@ class App {
       this.serverItem = h("button", {
         class: "item", "data-item": "server", title: "Server Status", "aria-haspopup": "dialog",
         onclick: () => this.#toggleMenu(this.serverItem, () => this.#serverMenu()),
-      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · ${Math.round(busiest(s) * 100)}%`);
+      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · CPU ${Math.round(busiest(s) * 100)}%`);
       items.push(this.serverItem);
-      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position (Bar.Beat)" },
+      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position" },
         `${tempoText(s)} · ${beatText(s)}`));
-      items.push(h("div", { class: "item hide-narrow", title: "The Playing Plan" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
+      items.push(h("div", { class: "item hide-narrow", title: "The Plan Playing: Each Play or Update That Compiles Sends a New One" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
     } else if (this.clientDown) {
       items.push(h("div", { class: "item" }, h("span", { class: "warn" }, icon("warning")), "espresso-client stopped"));
     } else if (!this.serverReported) {
@@ -3597,6 +3884,17 @@ export function messageOf(entry) {
 }
 
 /** The server's name without its version: "espresso-server". */
+/** A bundled template's or example's folder name as people read it: "midi-instrument" → "MIDI Instrument". */
+export function titleOf(slug) {
+  const words = { midi: "MIDI", osc: "OSC", fft: "FFT" };
+  return slug.split("-").map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+// "1 file", "2 files"; `plural` for a word that takes more than an s.
+function counted(n, noun, plural = `${noun}s`) {
+  return `${n} ${n === 1 ? noun : plural}`;
+}
+
 function serverName(s) {
   return s.server.split(" ")[0] || "server";
 }
@@ -3612,12 +3910,12 @@ export function tempoText(s) {
   return `${Number(s.bpm.toFixed(1))} BPM`;
 }
 
-/** The beat position as bar.beat, both from 1, or "—" while no plan plays (`interpreterLink.h`, beatText). */
+/** The beat position as "Bar B · Beat N", both from 1, or "—" while no plan plays. */
 export function beatText(s) {
   if (!s.connected || s.plan === 0 || s.beat === null) return "—";
   const perBar = s.beatsPerBar > 0 ? s.beatsPerBar : 4;
   const beats = Math.floor(s.beat);
-  return `${Math.floor(beats / perBar) + 1}.${(beats % perBar) + 1}`;
+  return `Bar ${Math.floor(beats / perBar) + 1} · Beat ${(beats % perBar) + 1}`;
 }
 
 const app = new App(document.getElementById("app"));

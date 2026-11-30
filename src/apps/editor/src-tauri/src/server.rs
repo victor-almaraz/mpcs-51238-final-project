@@ -39,6 +39,77 @@ pub enum Started {
     Exited { code: Option<i32>, line: String },
 }
 
+/// The audio settings of Preferences' Audio page: each None is the
+/// server's default (the system's device, 48 kHz, 256 samples).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Audio {
+    pub output: Option<String>,
+    pub input: Option<String>,
+    pub sample_rate: Option<u32>,
+    pub block_size: Option<u32>,
+}
+
+impl Audio {
+    /// The server's options for these settings.
+    fn args(&self) -> Vec<OsString> {
+        let mut args = Vec::new();
+        let mut put = |flag: &str, value: String| {
+            args.push(flag.into());
+            args.push(value.into());
+        };
+        if let Some(name) = self.output.as_ref().filter(|n| !n.is_empty()) {
+            put("--device", name.clone());
+        }
+        if let Some(name) = self.input.as_ref().filter(|n| !n.is_empty()) {
+            put("--input-device", name.clone());
+        }
+        if let Some(rate) = self.sample_rate {
+            put("--sample-rate", rate.to_string());
+        }
+        if let Some(size) = self.block_size {
+            put("--block-size", size.to_string());
+        }
+        args
+    }
+}
+
+/// The audio devices the server can open, by name, each listed once.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Devices {
+    pub outputs: Vec<String>,
+    pub inputs: Vec<String>,
+}
+
+/// Reads `espresso-server --list-devices`: "audio TYPE:" sections of
+/// "  output  NAME" and "  input   NAME" lines, then a "midi:" section,
+/// which is not audio.
+pub fn parse_devices(listing: &str) -> Devices {
+    let mut devices = Devices::default();
+    let mut audio = false;
+    for line in listing.lines() {
+        if !line.starts_with(' ') {
+            audio = line.starts_with("audio ");
+            continue;
+        }
+        if !audio {
+            continue;
+        }
+        let line = line.trim_start();
+        let (list, name) = if let Some(name) = line.strip_prefix("output") {
+            (&mut devices.outputs, name.trim())
+        } else if let Some(name) = line.strip_prefix("input") {
+            (&mut devices.inputs, name.trim())
+        } else {
+            continue;
+        };
+        if !name.is_empty() && !list.iter().any(|n| n == name) {
+            list.push(name.to_string());
+        }
+    }
+    devices
+}
+
 /// A line the server wrote, on standard output or standard error.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Line {
@@ -55,7 +126,7 @@ pub struct Exit {
 
 struct Running {
     child: Child,
-    root: Option<PathBuf>,
+    audio: Audio,
     /// The start this process came from; a watcher of an older one stops.
     generation: u64,
 }
@@ -126,6 +197,22 @@ impl Server {
         }
     }
 
+    /// The audio devices the server lists (`--list-devices`).
+    pub fn devices(&self) -> io::Result<Devices> {
+        let output = Command::new(&self.binary)
+            .arg("--list-devices")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()?;
+        if !output.status.success() {
+            return Err(io::Error::other(format!(
+                "espresso-server --list-devices ended with {}",
+                output.status
+            )));
+        }
+        Ok(parse_devices(&String::from_utf8_lossy(&output.stdout)))
+    }
+
     /// True while the server this started runs.
     #[cfg(test)]
     pub fn is_running(&self) -> bool {
@@ -136,15 +223,22 @@ impl Server {
         }
     }
 
-    /// Starts the server with `root` as its project root (`--root`), and
-    /// waits until it listens or ends, at most READY_WAIT. A server already
-    /// running with that root is kept; one with another root is stopped
-    /// first.
-    pub fn start(&self, root: Option<PathBuf>) -> std::io::Result<Started> {
+    /// Starts the server and waits until it listens or ends, at most
+    /// READY_WAIT. A server already running is kept. It reads only the
+    /// files the editor sends it, so any project plays on it. The editor
+    /// starts it with its audio settings (start_with).
+    #[cfg(test)]
+    pub fn start(&self) -> std::io::Result<Started> {
+        self.start_with(Audio::default())
+    }
+
+    /// As start, with `audio`'s device, sample rate, and block size; a
+    /// server running with other settings is stopped first.
+    pub fn start_with(&self, audio: Audio) -> std::io::Result<Started> {
         {
             let mut running = self.running.lock().unwrap();
             if let Some(r) = running.as_mut() {
-                if matches!(r.child.try_wait(), Ok(None)) && r.root == root {
+                if matches!(r.child.try_wait(), Ok(None)) && r.audio == audio {
                     return Ok(Started::Running);
                 }
             }
@@ -153,11 +247,9 @@ impl Server {
 
         let mut command = Command::new(&self.binary);
         command.args(&self.args);
+        command.args(audio.args());
         if let Some(port) = self.port {
             command.arg("--port").arg(port.to_string());
-        }
-        if let Some(root) = &root {
-            command.arg("--root").arg(root);
         }
         command
             .stdin(Stdio::null())
@@ -173,7 +265,7 @@ impl Server {
         self.read_lines(child.stderr.take(), true, None);
         *self.running.lock().unwrap() = Some(Running {
             child,
-            root,
+            audio,
             generation,
         });
 
@@ -377,6 +469,63 @@ mod tests {
             .port()
     }
 
+    #[test]
+    fn reads_the_audio_devices_and_not_midi() {
+        let listing = "audio CoreAudio:\n  output  MacBook Pro Speakers\n  output  Studio 2|6\n  \
+                       input   MacBook Pro Microphone\n  input   Studio 2|6\naudio JACK:\n  output  Studio 2|6\n\
+                       midi:\n  input   Keystation 49\n  output  IAC Driver Bus 1\n";
+        let devices = parse_devices(listing);
+        assert_eq!(devices.outputs, vec!["MacBook Pro Speakers", "Studio 2|6"]);
+        assert_eq!(devices.inputs, vec!["MacBook Pro Microphone", "Studio 2|6"]);
+    }
+
+    #[test]
+    fn audio_settings_become_the_servers_options() {
+        let audio = Audio {
+            output: Some("Studio 2|6".into()),
+            input: Some(String::new()),
+            sample_rate: Some(44100),
+            block_size: None,
+        };
+        assert_eq!(
+            audio.args(),
+            ["--device", "Studio 2|6", "--sample-rate", "44100"]
+                .map(OsString::from)
+                .to_vec()
+        );
+        assert!(Audio::default().args().is_empty());
+    }
+
+    #[test]
+    fn other_audio_settings_restart_the_server() {
+        let binary = binary();
+        let exits = Arc::new(Mutex::new(Vec::new()));
+        let s = server(binary, free_port(), Arc::clone(&exits));
+        assert_eq!(s.start().unwrap(), Started::Running);
+        let first = s.running.lock().unwrap().as_ref().unwrap().generation;
+        assert_eq!(s.start().unwrap(), Started::Running);
+        assert_eq!(
+            s.running.lock().unwrap().as_ref().unwrap().generation,
+            first,
+            "the same settings keep it"
+        );
+        let audio = Audio {
+            block_size: Some(512),
+            ..Audio::default()
+        };
+        assert_eq!(s.start_with(audio).unwrap(), Started::Running);
+        assert_ne!(
+            s.running.lock().unwrap().as_ref().unwrap().generation,
+            first,
+            "other settings restart it"
+        );
+        s.stop();
+        assert!(
+            exits.lock().unwrap().is_empty(),
+            "a restart is no exit of its own"
+        );
+    }
+
     fn server(binary: PathBuf, port: u16, exits: Arc<Mutex<Vec<Exit>>>) -> Server {
         let mut s = Server::new(
             binary,
@@ -394,7 +543,7 @@ mod tests {
         let exits = Arc::new(Mutex::new(Vec::new()));
         let s = server(binary, free_port(), Arc::clone(&exits));
         let started = Instant::now();
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         assert!(
             started.elapsed() < READY_WAIT,
             "the start waited for its timeout, not the server's line"
@@ -417,9 +566,9 @@ mod tests {
         let port = free_port();
         let exits = Arc::new(Mutex::new(Vec::new()));
         let first = server(binary.clone(), port, Arc::clone(&exits));
-        assert_eq!(first.start(None).unwrap(), Started::Running);
+        assert_eq!(first.start().unwrap(), Started::Running);
         let second = server(binary, port, Arc::clone(&exits));
-        match second.start(None).unwrap() {
+        match second.start().unwrap() {
             Started::Exited { line, .. } => assert!(line.contains("cannot listen"), "{line}"),
             Started::Running => panic!("two servers on one port"),
         }
@@ -431,7 +580,7 @@ mod tests {
         let binary = binary();
         let exits = Arc::new(Mutex::new(Vec::new()));
         let s = server(binary, free_port(), Arc::clone(&exits));
-        assert_eq!(s.start(None).unwrap(), Started::Running);
+        assert_eq!(s.start().unwrap(), Started::Running);
         let pid = s.running.lock().unwrap().as_ref().unwrap().child.id();
         // SAFETY: the child's id, which this has not reaped.
         unsafe {
@@ -443,32 +592,5 @@ mod tests {
         }
         assert_eq!(exits.lock().unwrap().len(), 1);
         assert!(!s.is_running());
-    }
-
-    #[test]
-    fn a_new_root_restarts_it() {
-        let binary = binary();
-        let exits = Arc::new(Mutex::new(Vec::new()));
-        let s = server(binary, free_port(), Arc::clone(&exits));
-        assert_eq!(s.start(Some(PathBuf::from("."))).unwrap(), Started::Running);
-        let first = s.running.lock().unwrap().as_ref().unwrap().child.id();
-        assert_eq!(s.start(Some(PathBuf::from("."))).unwrap(), Started::Running);
-        assert_eq!(
-            s.running.lock().unwrap().as_ref().unwrap().child.id(),
-            first,
-            "the same root keeps it"
-        );
-        assert_eq!(
-            s.start(Some(std::env::temp_dir())).unwrap(),
-            Started::Running
-        );
-        assert_ne!(
-            s.running.lock().unwrap().as_ref().unwrap().child.id(),
-            first,
-            "another root restarts it"
-        );
-        s.stop();
-        thread::sleep(POLL * 3);
-        assert!(exits.lock().unwrap().is_empty());
     }
 }

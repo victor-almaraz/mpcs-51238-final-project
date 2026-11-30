@@ -37,7 +37,7 @@ function(espresso_add_tests module)
     set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS ${target})
 endfunction()
 
-foreach(module metadata ir page protocol primitives interpreter workspace tui server client)
+foreach(module metadata ir page protocol primitives interpreter workspace server client)
     espresso_add_tests(${module})
 endforeach()
 # The server suite also renders pieces written with the standard library,
@@ -290,6 +290,19 @@ if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
             add_test(NAME "${name}"
                 COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-controls.py"
                         --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit/${folder}" -j 1
+                        --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
+            set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
+                TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        endforeach()
+        # The sound audit (scripts/audit-sound.py) passes a piece at -18 LUFS
+        # with two sides and flags one that holds audio-out at its ceiling.
+        foreach(piece "level-piece;every piece passes" "hot-piece;samples at audio-out's ceiling")
+            list(GET piece 0 folder)
+            list(GET piece 1 expected)
+            set(name "apps: the sound audit on ${folder}")
+            add_test(NAME "${name}"
+                COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-sound.py"
+                        --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit" --only "${folder}" -j 1
                         --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
             set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
                 TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})

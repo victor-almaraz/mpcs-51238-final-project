@@ -16,13 +16,16 @@ import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { editingState } from "./editing.js";
 import { marks } from "./marks.js";
 import {
-  bracketMatching, codeFolding, foldEffect, foldService, foldable, foldedRanges, indentUnit, unfoldEffect, HighlightStyle,
+  bracketMatching, codeFolding, foldEffect, foldService, foldable, foldedRanges, indentService, indentUnit, unfoldEffect,
+  HighlightStyle,
   syntaxHighlighting,
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import { foldRanges, lisp, tokenize } from "./lisp.js";
 import { schemeKeys } from "./schemes.js";
 import { find } from "./find.js";
+import { lookUp } from "./lookUp.js";
+import { indentationAt } from "./format.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 
@@ -86,6 +89,21 @@ const carbon = EditorView.theme({
                             borderRadius: "0", background: "var(--side)", color: "var(--accentText)",
                             font: "13px var(--ui)", textAlign: "left", cursor: "pointer" },
   ".cm-diagnosticAction:hover": { background: "var(--tabHover)" },
+  // Look Up's box (lookUp.js): the name and what it is, its signature, its meaning, an example, and actions.
+  ".cm-tooltip:has(> .cm-lookUp)": { padding: "0" },
+  ".cm-lookUp": { width: "460px", maxHeight: "60vh", overflow: "auto", font: "13px/20px var(--ui)", color: "var(--text)" },
+  ".cm-lookUp .head": { display: "flex", alignItems: "baseline", gap: "var(--gap)", padding: "var(--gap) var(--inset) 0" },
+  ".cm-lookUp .name": { font: "700 13px var(--mono)", color: "var(--bright)" },
+  ".cm-lookUp .kind": { fontSize: "12px", color: "var(--secondary)" },
+  ".cm-lookUp pre": { margin: "0", padding: "var(--gapTight) var(--inset)", font: "13px/20px var(--mono)", whiteSpace: "pre-wrap" },
+  ".cm-lookUp .meaning": { padding: "var(--gapTight) var(--inset)" },
+  ".cm-lookUp .meaning code": { font: "12px var(--mono)", color: "var(--bright)" },
+  ".cm-lookUp .label": { padding: "var(--gap) var(--inset) 0", fontSize: "12px", fontWeight: "700", color: "var(--secondary)" },
+  ".cm-lookUp .example": { margin: "var(--gapTight) var(--inset) var(--gap)", padding: "var(--gap)", background: "var(--window)" },
+  ".cm-lookUp .actions": { display: "flex", boxShadow: "inset 0 1px 0 var(--boxRule)", background: "var(--side)" },
+  ".cm-lookUp .action": { height: "var(--row)", padding: "0 var(--inset)", border: "none", background: "transparent",
+                          color: "var(--accentText)", font: "13px var(--ui)", cursor: "pointer" },
+  ".cm-lookUp .action:hover": { background: "var(--tabHover)" },
   // The Vim and Emacs schemes' command lines; Vim's block cursor is editor.css's.
   ".cm-panels": { backgroundColor: "var(--side)", color: "var(--bright)" },
   ".cm-panels.cm-panels-bottom": { borderTop: "none" },
@@ -144,6 +162,13 @@ export function useScheme(scheme) {
 // Word Wrap (patterns.md §19.8), a preference.
 const wrapCompartment = new Compartment();
 
+// Enter, and Tab on a line's indentation, indent a Lisp line as Format Document does (format.js).
+// Where Enter breaks a line, `pos` is the break, not the start of a line: the text before it is a line of its own.
+const lispIndent = indentService.of((context, pos) => {
+  const before = context.state.sliceDoc(0, pos);
+  return indentationAt(before === "" || before.endsWith("\n") ? before : before + "\n", context.lineAt(pos).text);
+});
+
 /** A transaction that turns word wrap on or off. */
 export function useWrap(on) {
   return { effects: wrapCompartment.reconfigure(on ? EditorView.lineWrapping : []) };
@@ -174,7 +199,7 @@ export function editorState(text, path, scheme, onUpdate, { extras = [], marks: 
       highlightActiveLineGutter(),
       // Without motion, the cursor does not blink (design-guide.md §8.2).
       drawSelection({ cursorBlinkRate: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 }),
-      path.endsWith(".lisp") ? [lisp, syntaxHighlighting(carbonCode), extras] : [],
+      path.endsWith(".lisp") ? [lisp, syntaxHighlighting(carbonCode), extras, lookUp, lispIndent] : [],
       bracketMatching(),
       history(),
       indentUnit.of("  "),

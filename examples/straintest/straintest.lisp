@@ -136,7 +136,8 @@
              :columns 5)))
 
 (defpiece main ()
-  (let ((mixed  (pipe :audio))
+  (let ((mixed  (pipe :audio :channels 2))
+        (clean  (pipe :audio :channels 2))
         (stereo (pipe :audio :channels 2)))
     (define strips
       [(player "1 · Saw stack" (make stack :wave :saw :cutoff 300hz)
@@ -163,7 +164,10 @@
        (player "8 · FM stack" (make fm-stack :ratio 1.5 :index 5)
                (fn (wet) [(make reverb :size 0.8 :mix wet) (make chorus :rate 1.2hz :mix wet)])
                [55 62 67 74 79 86 91 98] mixed)])
-    (pan :in (mapper mixed (fn (x) (* x 0.25))) :position 0 :out stereo)
+    ;; The strips' sum, with its reverbs' two sides, under 20 Hz filtered out (the strings' bursts ring their
+    ;; mean as long as their notes), and turned down where all 64 voices peak together rather than clipped.
+    (biquad :in mixed :mode :high-pass :freq 20hz :out clean)
+    (limiter :in clean :out stereo)
     (audio-out :in stereo :channel 0)
     (page
       (synth-panel "straintest"

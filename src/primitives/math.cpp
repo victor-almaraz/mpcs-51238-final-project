@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <espresso/primitives/primitive.h>
@@ -266,6 +267,117 @@ private:
     blockBuffer right_;
 };
 
+// --- limiter -------------------------------------------------------------
+
+// A lookahead peak limiter: every channel is delayed by
+// the lookahead and shares one gain. The gain each sample needs, to keep
+// the loudest channel at the ceiling, is held at its minimum over the
+// lookahead, released toward 1, then averaged over the lookahead, so it
+// is already down when a peak arrives and it moves without a step. No
+// sample leaves past the ceiling; a signal under it passes delayed and
+// unchanged.
+class limiter final : public nodeBase {
+public:
+    explicit limiter(nodeContext& c)
+        : nodeBase(c),
+          in_(c.signalIn("in")),
+          ceiling_(c.param("ceiling")),
+          out_(c.audioOut("out")),
+          length_(std::max<std::size_t>(
+              static_cast<std::size_t>(std::lround(c.number("lookahead") * c.sampleRate())), 1)),
+          release_(std::exp(-1.0 / std::max(c.number("release") * c.sampleRate(), 1.0))),
+          delayed_(static_cast<std::size_t>(out_.channels) * length_, 0.0f),
+          queue_(length_ + 2),
+          held_(length_, 1.0f),
+          sum_(static_cast<double>(length_)),
+          gains_(c.blockSize()),
+          buffer_(c.blockSize()) {}
+
+    void adoptState(primitive& outgoing) noexcept ESPRESSO_NONBLOCKING override {
+        auto& o = static_cast<limiter&>(outgoing);
+        if (o.length_ != length_ || o.out_.channels != out_.channels || !std::isfinite(o.released_)) return;
+        std::swap(delayed_, o.delayed_);
+        std::swap(queue_, o.queue_);
+        std::swap(held_, o.held_);
+        front_ = o.front_;
+        size_ = o.size_;
+        at_ = o.at_;
+        released_ = o.released_;
+        sum_ = o.sum_;
+    }
+
+    void process(const blockContext& ctx) noexcept ESPRESSO_NONBLOCKING override {
+        const int n = ctx.numSamples;
+        const auto count = static_cast<std::size_t>(n);
+        // The loudest channel at each sample.
+        std::ranges::fill(gains_.first(count), 0.0f);
+        for (int ch = 0; ch < out_.channels; ++ch) {
+            const auto x = in_.block(ch, n);
+            for (std::size_t i = 0; i < count; ++i) gains_[i] = std::max(gains_[i], std::abs(x[i]));
+        }
+        const auto ceiling = ceiling_.block(0, n);
+        const double scale = 1.0 / static_cast<double>(length_);
+        std::size_t at = at_;
+        for (std::size_t i = 0; i < count; ++i) {
+            const double top = std::max(static_cast<double>(ceiling[i]), 0.0);
+            const double peak = gains_[i];
+            // A NaN peak needs no reduction: audio-out mutes a non-finite sample.
+            const auto needed = static_cast<float>(peak > top ? top / peak : 1.0);
+            // The least gain over this sample and the length_ before it: a queue of the gains that can still
+            // be the least, ascending, each with its sample; each sample enters and leaves it once.
+            while (size_ > 0 && back().gain >= needed) --size_;
+            queue_[(front_ + size_) % queue_.size()] = {.gain = needed, .at = at};
+            ++size_;
+            if (queue_[front_].at + length_ < at) {
+                front_ = (front_ + 1) % queue_.size();
+                --size_;
+            }
+            const float least = queue_[front_].gain;
+            released_ = least < released_ ? least : least + release_ * (released_ - least);
+            const std::size_t slot = at % length_;
+            sum_ += released_ - held_[slot];
+            held_[slot] = static_cast<float>(released_);
+            gains_[i] = static_cast<float>(std::min(sum_ * scale, 1.0));
+            ++at;
+        }
+        for (int ch = 0; ch < out_.channels; ++ch) {
+            const auto x = in_.block(ch, n);
+            const auto line = std::span(delayed_).subspan(static_cast<std::size_t>(ch) * length_, length_);
+            for (std::size_t i = 0; i < count; ++i) {
+                const std::size_t slot = (at_ + i) % length_;
+                buffer_[i] = line[slot] * gains_[i];
+                line[slot] = x[i];
+            }
+            emit(out_, ch, buffer_.first(count));
+        }
+        at_ = at;
+    }
+
+private:
+    signal in_;
+    signal ceiling_;
+    audioOutput out_;
+    std::size_t length_ = 1;  // the lookahead, in samples
+    double release_ = 0.0;
+    // A gain a sample needs, and the sample's index.
+    struct need {
+        float gain = 1.0f;
+        std::size_t at = 0;
+    };
+    need& back() noexcept { return queue_[(front_ + size_ - 1) % queue_.size()]; }
+
+    std::vector<float> delayed_;  // each channel's last length_ samples
+    std::vector<need> queue_;     // a ring of the gains that can still be the least, ascending from front_
+    std::size_t front_ = 0;
+    std::size_t size_ = 0;
+    std::vector<float> held_;  // the released gain of the last length_ samples
+    double sum_ = 0.0;         // the sum of held_
+    std::size_t at_ = 0;
+    double released_ = 1.0;
+    blockBuffer gains_;
+    blockBuffer buffer_;
+};
+
 // --- crossfade ----------------------------------------------------------
 
 class crossfade final : public nodeBase {
@@ -318,6 +430,7 @@ std::span<const factoryEntry> mathFactories() {
         {.type = "multiply", .make = make<reduce<reduction::product>>},
         {.type = "mix", .make = make<reduce<reduction::mix>>},
         {.type = "pan", .make = make<pan>},
+        {.type = "limiter", .make = make<limiter>},
         {.type = "crossfade", .make = make<crossfade>},
         {.type = "gain", .make = make<elementwise<gainOp>>},
         {.type = "clip", .make = make<elementwise<clipOp>>},

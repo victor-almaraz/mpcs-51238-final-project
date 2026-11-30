@@ -19,6 +19,7 @@ Runs every check, in order, and prints a summary:
   tidy        clang-tidy on the changed C++ files
   manual      the manual, warnings as errors
   controls    the control audit (scripts/audit-controls.py)
+  sound       the sound audit (scripts/audit-sound.py)
   pages       the page audit (scripts/audit-pages.py)
   package     with --package: builds the app (scripts/macos-app.sh on
               macOS, scripts/appimage.sh on Linux) and audits it
@@ -29,7 +30,7 @@ without one, committed or not. A check that fails does not stop the
 ones after it; the details are in build/audit/check/, one log a check.
 
 options:
-  --quick     skip the control and page audits (minutes each)
+  --quick     skip the control, sound, and page audits (minutes each)
   --package   build and audit the package too
   -j N        parallel jobs (default: the number of CPUs)
   -h, --help  show this help
@@ -113,8 +114,15 @@ if [ -z "$files" ]; then
 elif command -v clang-tidy >/dev/null; then
     sysroot=()
     [ "$(uname -s)" = Darwin ] && sysroot=(--extra-arg="-isysroot$(xcrun --show-sdk-path)")
+    # A header has no compile command of its own: clang-tidy takes the nearest file's, so the database it reads
+    # holds only the C++ files, never a C dependency's, whose -x c would parse a header as C.
+    mkdir -p "$logs/tidy"
+    python3 -I -c 'import json, sys
+entries = json.load(open(sys.argv[1]))
+json.dump([e for e in entries if not e["file"].endswith(".c")], open(sys.argv[2], "w"))' \
+        build/compile_commands.json "$logs/tidy/compile_commands.json"
     # shellcheck disable=SC2086 # one argument per file
-    run tidy sh -c "clang-tidy -p build -quiet ${sysroot[*]} $(echo $files) 2>&1 | tee /dev/stderr |
+    run tidy sh -c "clang-tidy -p '$logs/tidy' -quiet ${sysroot[*]} $(echo $files) 2>&1 | tee /dev/stderr |
                     grep -E 'warning:|error:' && exit 1 || exit 0"
 else
     skip tidy "clang-tidy not found"
@@ -124,9 +132,11 @@ run manual cmake --build build --target manual
 
 if $quick; then
     skip controls "--quick"
+    skip sound "--quick"
     skip pages "--quick"
 else
     run controls python3 -I scripts/audit-controls.py -j "$jobs"
+    run sound python3 -I scripts/audit-sound.py -j "$jobs"
     run pages python3 -I scripts/audit-pages.py
 fi
 

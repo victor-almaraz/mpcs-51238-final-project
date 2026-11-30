@@ -94,10 +94,12 @@ projectCompileResult compileProject(std::string_view source, std::string_view fi
                                     const projectOverrides& overrides = {});
 
 /// The file a project plays, among @p sources, the project's files by
-/// path relative to its root: `main.lisp`; otherwise @p current, the file
-/// being edited, when it is among them; otherwise the only one. The
-/// project file is never one. Empty when none applies.
+/// path relative to its root: `main.lisp`; otherwise `NAME.lisp`, for
+/// @p project the name of the project's folder; otherwise the only `.lisp`
+/// file at the root; otherwise @p current, the file being edited, when it
+/// is among them. The project file is never one. Empty when none applies.
+/// Both editors choose by this rule.
 std::filesystem::path entryFile(const std::map<std::filesystem::path, std::string>& sources,
-                                const std::filesystem::path& current = {});
+                                const std::filesystem::path& current = {}, std::string_view project = {});
 
 }  // namespace interpreter

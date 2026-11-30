@@ -11,7 +11,6 @@ The API reference documents the public C++ headers in `include/espresso/`. The d
 | `primitives` | Sources, sinks, generators, pipes, the pipe table, frames, plans, and the engine |
 | `interpreter` | The lexer and reader for the Lisp dialect, the compiler that turns a source file into a validated graph, the project file (`project.lisp`) and the entry file that a project plays, and the conversion of unit literals to canonical units |
 | `workspace` | The editor's core without a screen: files, settings, highlighting, the console's log, and the link to the interpreter and server |
-| `tui` | The terminal editor: buffers, key schemes, themes, and the screen |
 
 `docs/language.md` describes the language, `docs/library.md` describes its standard library, and `docs/ir.md` describes the IR format.
 

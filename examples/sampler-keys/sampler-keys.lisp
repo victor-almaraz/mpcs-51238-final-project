@@ -13,6 +13,7 @@
 
 (defpiece main ()
   (let ((piano (buffer :file "samples/c4.wav"))
+        (voices  (pipe :audio))
         (out     (pipe :audio))
         (level   (pipe :control))
         (start   (knob "Start" :max 1.5s :initial 0s :size :big))
@@ -25,12 +26,14 @@
     (midi-in :device "" :out notes)
     (play (make sampler :buffer piano :root 60 :voices 8
                 :start start :attack attack :release release :level volume)
-          notes out)
+          notes voices)
+    ;; Eight loud notes sum past full scale: the limiter turns such a chord down instead of clipping it.
+    (limiter :in voices :out out)
     (audio-out :in out :channel 0)
     (audio-out :in out :channel 1)
     (smoother :in (mapper out (fn (x) (abs x))) :time 100ms :out level)
     (page
-      (synth-panel "sampler-keys"
+      (synth-panel "Sampler keys"
         (section "Sample" (screen "Recording" :span [13 5]) start :columns 17)
         (section "Envelope" attack release)
         (section "Output" volume

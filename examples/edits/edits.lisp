@@ -28,7 +28,7 @@
         (out     (pipe :audio :channels 2))
         (tally   (pipe :control))
         (level   (pipe :control))
-        (volume  (knob "Volume" :max 0db :initial -8db :size :big)))
+        (volume  (knob "Volume" :max 0db :initial -5db :size :big)))
     ;; Wikimedia asks clients to name themselves; add a contact to this
     ;; header before sharing a piece that uses the stream.
     (web-stream :url "https://stream.wikimedia.org/v2/stream/recentchange"

@@ -34,7 +34,7 @@
         (decay    (knob "Decay" :min 10ms :max 3s :initial 400ms :scale :exp))
         (sustain  (knob "Sustain" :initial 0.2 :unit :percent))
         (release  (knob "Release" :min 20ms :max 3s :initial 300ms :scale :exp))
-        (volume   (knob "Volume" :max 0db :initial -13db)))
+        (volume   (knob "Volume" :max 0db :initial -14db)))
     ;; time_us is in every message, so each post sends an event.
     (web-socket :url "wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post"
                 :fields ["/time_us"]

@@ -228,43 +228,146 @@
   "edits": {
     "web": {
       "url": "https://stream.wikimedia.org/v2/stream/recentchange",
-      "every": 0.03,
+      "every": 0.0212,
       "data": [
         {
-          "type": "edit",
           "length": {
-            "old": 1100,
-            "new": 1200
+            "new": 10190
           }
         },
         {
-          "type": "edit",
           "length": {
-            "old": 44000,
-            "new": 45210
+            "new": 4530
           }
         },
         {
-          "type": "log"
-        },
-        {
-          "type": "new",
           "length": {
-            "new": 320
+            "new": 4064
           }
         },
         {
-          "type": "edit",
           "length": {
-            "old": 8000,
-            "new": 7950
+            "new": 5449
           }
         },
         {
-          "type": "edit",
           "length": {
-            "old": 150000,
-            "new": 150412
+            "new": 1355
+          }
+        },
+        {
+          "length": {
+            "new": 61
+          }
+        },
+        {
+          "length": {
+            "new": 67055
+          }
+        },
+        {
+          "length": {
+            "new": 117294
+          }
+        },
+        {
+          "length": {
+            "new": 7396
+          }
+        },
+        {
+          "length": {
+            "new": 9937
+          }
+        },
+        {
+          "length": {
+            "new": 368
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 9063
+          }
+        },
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 12109
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 5945
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 2900
+          }
+        },
+        {},
+        {
+          "length": {
+            "new": 3327
+          }
+        },
+        {
+          "length": {
+            "new": 8886
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 9491
+          }
+        },
+        {},
+        {},
+        {
+          "length": {
+            "new": 12232
+          }
+        },
+        {},
+        {
+          "length": {
+            "new": 12691
           }
         }
       ]
@@ -273,7 +376,7 @@
   "firehose": {
     "web": {
       "url": "wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post",
-      "every": 0.04,
+      "every": 0.025,
       "data": [
         {
           "kind": "commit",

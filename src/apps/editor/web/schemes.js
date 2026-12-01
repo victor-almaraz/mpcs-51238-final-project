@@ -310,7 +310,20 @@ export function schemeKeys(scheme) {
   return [];
 }
 
+// One listener for each of Vim's views, which calls the latest callback: a view watched again (a focus that moves
+// between editor groups) does not stack listeners.
+const vimWatchers = new WeakMap();
+
 /** Calls `onMode(mode)` with Vim's mode ("normal", "insert", "visual", "replace") as it changes in `view`. */
 export function watchVimMode(view, onMode) {
-  getCM(view)?.on("vim-mode-change", (e) => onMode(e.mode));
+  const cm = getCM(view);
+  if (!cm) return;
+  const watcher = vimWatchers.get(cm);
+  if (watcher) {
+    watcher.onMode = onMode;
+    return;
+  }
+  const fresh = { onMode };
+  vimWatchers.set(cm, fresh);
+  cm.on("vim-mode-change", (e) => fresh.onMode(e.mode));
 }

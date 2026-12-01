@@ -128,7 +128,7 @@ class App {
   #chords;
   #treeFocus = 0;
   #splitObserver = null;
-  #tabDrop = null;  // where a dragged tab would drop, while one is dragged (#dragTab)
+  #splits = [];  // each split of the tree with its element, sized by #sizeSplits
 
   constructor(root) {
     this.root = root;
@@ -354,13 +354,22 @@ class App {
     else group.empty.querySelector("button")?.focus();
   }
 
-  /** Makes `group` the focused one: its current document is the workspace's. */
-  #focusGroup(group) {
-    if (group === this.activeGroup || !this.groups.includes(group)) return;
+  // The one way the focused group changes: its current document becomes the workspace's.
+  #activate(group) {
     this.activeGroup = group;
     this.workspace.currentId = group.currentId;
     this.#watchMode();
-    this.renderAll();
+  }
+
+  /** Makes `group` the focused one, and draws what follows the focused group. */
+  #focusGroup(group) {
+    if (group === this.activeGroup || !this.groups.includes(group)) return;
+    this.#activate(group);
+    this.renderTabs();
+    this.renderEditor();
+    this.renderSide();
+    this.renderStatus();
+    this.renderTitle();
   }
 
   /**
@@ -368,31 +377,24 @@ class App {
    * (`dir` "row") or below ("column"), which takes focus. A reference stays in its group (one element each).
    */
   splitEditor(dir = "row") {
+    if (!this.commandEnabled("splitEditor")) return;
     const from = this.activeGroup;
-    const doc = this.workspace.current;
     const page = this.page.current;
-    if (!page && (!doc || doc.reference)) return;
     const group = this.#makeGroup();
-    if (!page) {
-      group.docIds = [doc.id];
-      group.currentId = doc.id;
-    }
-    this.#place(from, group, dir);
-    this.activeGroup = group;
     if (page) {
       Object.assign(this.page, { group, shown: true });
-      from.currentId = from.docIds.includes(from.currentId) ? from.currentId : from.docIds.at(-1) ?? null;
+    } else {
+      group.docIds = [this.workspace.currentId];
+      group.currentId = this.workspace.currentId;
     }
-    this.workspace.currentId = group.currentId;
-    this.#watchMode();
-    this.#layoutGroups();
+    this.#place(from, group, dir);
+    this.#activate(group);
     this.renderAll();
-    if (page) group.tabs.querySelector(".page-tab")?.focus();
-    else group.view.focus();
+    this.#focusInGroup(group);
   }
 
-  // Puts `group` beside `target` in the split tree: in its row or column when the split goes that way, else in a new
-  // split of the two. The two share `target`'s room.
+  // Puts `group` beside `target` in the split tree, and draws it: in its row or column when the split goes that way,
+  // else in a new split of the two. The two share `target`'s room.
   #place(target, group, dir, before = false) {
     const place = (node) => {
       if (node === target) return { dir, children: before ? [group, target] : [target, group], sizes: [1, 1] };
@@ -409,10 +411,20 @@ class App {
     };
     this.splitTree = place(this.splitTree);
     this.groups = this.#leaves(this.splitTree);
+    this.#layoutGroups();
   }
 
   #leaves(node) {
     return node.children ? node.children.flatMap((c) => this.#leaves(c)) : [node];
+  }
+
+  // Takes document `id`'s tab out of `group`; the group's current tab goes to its neighbour.
+  #removeTab(group, id) {
+    const i = group.docIds.indexOf(id);
+    if (i < 0) return;
+    group.docIds.splice(i, 1);
+    group.mirrors.delete(id);
+    if (group.currentId === id) group.currentId = group.docIds[Math.min(i, group.docIds.length - 1)] ?? null;
   }
 
   /**
@@ -425,22 +437,13 @@ class App {
     } else {
       if (!to.docIds.includes(id)) to.docIds.push(id);
       to.currentId = id;
-      if (from !== to) {
-        const i = from.docIds.indexOf(id);
-        if (i >= 0) from.docIds.splice(i, 1);
-        from.mirrors.delete(id);
-        if (from.currentId === id) from.currentId = from.docIds[Math.min(i, from.docIds.length - 1)] ?? null;
-      }
+      if (from !== to) this.#removeTab(from, id);
     }
     if (from !== to && from.currentId === null && this.page.group === from && id !== "page") this.page.shown = true;
-    this.activeGroup = to;
-    this.workspace.currentId = to.currentId;
+    this.#activate(to);
     this.#closeEmptyGroups();
-    this.#layoutGroups();
-    this.#watchMode();
     this.renderAll();
-    if (id === "page") to.tabs.querySelector(".page-tab")?.focus();
-    else to.view.focus();
+    this.#focusInGroup(to);
   }
 
   /** Move Editor into Next Group (`step` 1) or Previous Group (-1): a new group there when there is none. */
@@ -463,13 +466,10 @@ class App {
     if (!to) {
       to = this.#makeGroup();
       this.#place(from, to, "row");
-      this.#layoutGroups();
     }
-    this.activeGroup = to;
-    this.workspace.currentId = to.currentId;
+    this.#activate(to);
     const opened = await this.openFile(path);
     if (!opened) this.#closeEmptyGroups();
-    this.#layoutGroups();
     this.renderAll();
     return opened;
   }
@@ -501,10 +501,7 @@ class App {
       if (group !== this.activeGroup) this.#focusGroup(group);
       return this.close(id);
     }
-    const i = group.docIds.indexOf(id);
-    group.docIds.splice(i, 1);
-    group.mirrors.delete(id);
-    if (group.currentId === id) group.currentId = group.docIds[Math.min(i, group.docIds.length - 1)] ?? null;
+    this.#removeTab(group, id);
     if (group === this.activeGroup) this.workspace.currentId = group.currentId;
     this.#closeEmptyGroups();
     this.renderAll();
@@ -532,19 +529,17 @@ class App {
       this.splitTree = remove(this.splitTree);
       this.groups = this.#leaves(this.splitTree);
       group.view.destroy();
-      if (this.activeGroup === group) {
-        this.activeGroup = this.groups[Math.max(0, i - 1)];
-        this.workspace.currentId = this.activeGroup.currentId;
-        this.#watchMode();
-      }
+      if (this.activeGroup === group) this.#activate(this.groups[Math.max(0, i - 1)]);
       changed = true;
     }
     if (changed) this.#layoutGroups();
   }
 
-  // Draws the split tree: each split a grid of its children, a divider between two, sized by the split's sizes.
+  // Draws the split tree: each split a grid of its children, a divider between two, sized by the split's sizes when
+  // it is in the window, and again whenever the window's room changes.
   #layoutGroups() {
     const focused = document.activeElement;
+    const splits = [];
     const build = (node) => {
       if (!node.children) return node.el;
       const el = h("div", { class: `group-split ${node.dir}` });
@@ -552,30 +547,26 @@ class App {
         if (i) el.append(this.#divider(node, i, el));
         el.append(build(child));
       });
-      this.#sizeSplit(node, el);
+      splits.push([node, el]);
       return el;
     };
-    const splits = [];
-    const collect = (node, el) => {
-      if (!node.children) return;
-      splits.push([node, el]);
-      node.children.forEach((child, i) => collect(child, el.children[i * 2]));
-    };
-    const root = build(this.splitTree);
-    this.groupsArea.replaceChildren(root);
-    collect(this.splitTree, root);
-    // Sized once in the window, then whenever its room changes.
-    const size = () => splits.forEach(([node, el]) => this.#sizeSplit(node, el));
-    size();
-    this.#splitObserver?.disconnect();
-    this.#splitObserver = new ResizeObserver(size);
-    this.#splitObserver.observe(this.groupsArea);
+    this.groupsArea.replaceChildren(build(this.splitTree));
+    this.#splits = splits;
+    this.#sizeSplits();
+    if (!this.#splitObserver) {
+      this.#splitObserver = new ResizeObserver(() => this.#sizeSplits());
+      this.#splitObserver.observe(this.groupsArea);
+    }
     this.groupsArea.classList.toggle("split-up", this.groups.length > 1);
     if (focused?.isConnected && focused !== document.activeElement) focusBack(focused);
   }
 
+  #sizeSplits() {
+    for (const [node, el] of this.#splits) this.#sizeSplit(node, el);
+  }
+
   // A split's tracks in whole pixels (design-guide.md §4: every bar starts on a pixel), the last taking the rest; the
-  // shares are the split's sizes. Sized again when the window's room changes (#layoutGroups' observer).
+  // shares are the split's sizes.
   #sizeSplit(node, el) {
     const across = node.dir === "row";
     const room = (across ? el.clientWidth : el.clientHeight) - (node.sizes.length - 1);
@@ -606,6 +597,7 @@ class App {
         move(by);
       },
       onpointerdown: (e) => {
+        if (e.button !== 0) return;
         e.preventDefault();
         divider.setPointerCapture(e.pointerId);
         let last = across ? e.clientX : e.clientY;
@@ -622,8 +614,8 @@ class App {
     return divider;
   }
 
-  // ---- One document in two groups (split-editor.md): its state holds the history; another group's view holds a
-  // mirror; an edit in either is applied to the other.
+  // ---- One document in two groups (split-editor.md): its state holds the history, in the focused group's view;
+  // another group's view holds a mirror; an edit in either is applied to the other.
 
   // The group whose view shows the document's own state: the first that shows it, kept while it does.
   #primaryOf(doc) {
@@ -666,30 +658,19 @@ class App {
     }
   }
 
+  // Applies `spec` to `group`'s mirror of `doc`: through its view while it shows the mirror, else to the mirror kept.
+  #applyToMirror(group, doc, spec) {
+    const mirror = group.mirrors.get(doc.id);
+    if (group.view.state === mirror) group.view.dispatch(spec);
+    else group.mirrors.set(doc.id, mirror.update(spec).state);
+  }
+
   // Applies `changes` to the mirrors of `doc` in every group but `origin`.
   #mirror(doc, changes, origin) {
-    const primary = this.#primaryOf(doc);
     for (const group of this.groups) {
-      const mirror = group.mirrors.get(doc.id);
-      if (group === origin || group === primary || !mirror) continue;
-      const spec = { changes, annotations: synced.of(true) };
-      if (group.view.state === mirror) group.view.dispatch(spec);
-      else group.mirrors.set(doc.id, mirror.update(spec).state);
+      if (group !== origin && group.mirrors.has(doc.id)) this.#applyToMirror(group, doc, { changes, annotations: synced.of(true) });
     }
   }
-
-  // Applies a transaction made from the document's own state (an Undo in a mirror's group) to it and its views.
-  #applyToDocument(doc, tr) {
-    const primary = this.#primaryOf(doc);
-    if (primary && primary.view.state === doc.state) {
-      primary.view.dispatch(tr);  // its update passes the changes to the mirrors (#edited)
-      return;
-    }
-    this.workspace.update(doc.id, tr.state);
-    this.#mirror(doc, tr.changes, null);
-  }
-
-  // After the picker: focus goes back where it was before the chosen row runs,
 
   /** The focused group's code view, tab strip, and places: the ones commands act on. */
   get view() { return this.activeGroup.view; }
@@ -2162,13 +2143,6 @@ class App {
   // ---- Editing commands (editing.js) and the clipboard.
 
   #edit(command) {
-    const doc = this.workspace.current;
-    if ((command === editing.undo || command === editing.redo) && doc && !doc.reference && this.#primaryOf(doc) !== this.activeGroup) {
-      // One history for the document, whichever group shows it (VS Code's).
-      const applied = command({ state: doc.state, dispatch: (tr) => this.#applyToDocument(doc, tr) });
-      this.view.focus();
-      return applied;
-    }
     const applied = command(this.view);
     this.view.focus();
     return applied;
@@ -2670,39 +2644,48 @@ class App {
   // The page's tab pulled out of the tab strip opens the page in a window of its own, as a browser's tab does.
   /**
    * A tab dragged (VS Code's): onto a group's tab strip or the middle of its editor, it moves to that group; to an
-   * editor's edge, a new group splits there with it. The page's tab dragged out of the window opens the page in a
-   * window of its own (#dragPageTab).
+   * editor's edge, a new group splits there with it. The page's tab dragged off its strip, onto no other group, opens
+   * the page in a window of its own.
    */
   #dragTab(down, from, id) {
     if (down.button !== 0 || down.target.closest(".close")) return;
-    if (id === "page") this.#dragPageTab(down);
     const tab = down.currentTarget;
+    const page = id === "page";
+    const strip = from.tabs.getBoundingClientRect();
     let ghost = null;
     let drop = null;
+    let tearing = false;
     const hint = h("div", { class: "drop-hint", "aria-hidden": "true" });
+    try {
+      tab.setPointerCapture(down.pointerId);  // the pointer is followed past the window's edge
+    } catch {
+      // A pointer the page did not see go down: the window's listeners follow it anyway.
+    }
     const targetAt = (x, y) => {
-      const el = document.elementFromPoint(x, y)?.closest?.(".group");
-      const to = this.groups.find((g) => g.el === el);
-      // The page's tab dragged out over its own group opens the page in a window (#dragPageTab), as before groups.
-      if (!to || (id === "page" && to === from)) return null;
-      if (to.tabs.contains(document.elementFromPoint(x, y))) return { to, edge: null, box: to.host.getBoundingClientRect() };
+      const under = document.elementFromPoint(x, y);
+      const to = this.groups.find((g) => g.el === under?.closest?.(".group"));
+      // The page's tab over its own group tears off instead (below).
+      if (!to || (page && to === from)) return null;
       const box = to.host.getBoundingClientRect();
+      if (to.tabs.contains(under)) return { to, edge: null, box };
       const fx = (x - box.left) / box.width;
       const fy = (y - box.top) / box.height;
       const edge = fx < 0.25 ? "left" : fx > 0.75 ? "right" : fy < 0.25 ? "top" : fy > 0.75 ? "bottom" : null;
-      if (!edge && to === from) return null;
-      return { to, edge, box };
+      return !edge && to === from ? null : { to, edge, box };
     };
     const move = (e) => {
       if (!ghost && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < dragThreshold) return;
-      if (!ghost) {  // the page's tab draws its own (#dragPageTab)
-        ghost = id === "page" ? h("span") : h("div", { class: "tab-ghost", "aria-hidden": "true" }, h("span", {}, tab.textContent));
+      if (!ghost) {
+        ghost = h("div", { class: "tab-ghost", "aria-hidden": "true" }, page ? icon("globe") : null,
+          h("span", {}, tab.textContent));
         this.window.append(ghost, hint);
         tab.classList.add("dragging");
       }
-      ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
       drop = targetAt(e.clientX, e.clientY);
-      this.#tabDrop = drop;
+      tearing = page && !drop && Boolean(this.pageUrl) && (e.clientY < strip.top - tearDistance
+        || e.clientY > strip.bottom + tearDistance || e.clientX < 0 || e.clientX > window.innerWidth);
+      ghost.classList.toggle("tearing", tearing);
+      ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
       hint.hidden = !drop;
       if (drop) {
         const { box, edge } = drop;
@@ -2717,11 +2700,15 @@ class App {
         window.removeEventListener(type, type === "pointermove" ? move : end, true);
       }
       hint.remove();
-      setTimeout(() => { this.#tabDrop = null; });  // after the page's own end has read it
       if (!ghost) return;
       ghost.remove();
       tab.classList.remove("dragging");
-      if (e.type !== "pointerup" || !drop) return;
+      if (e.type !== "pointerup") return;
+      if (tearing) {
+        this.tearOffPage({ x: e.screenX - 40, y: e.screenY - 14 });
+        return;
+      }
+      if (!drop) return;
       let { to } = drop;
       if (drop.edge) {
         const group = this.#makeGroup();
@@ -2730,44 +2717,6 @@ class App {
         to = group;
       }
       this.#moveEditor(id, from, to);
-    };
-    window.addEventListener("pointermove", move, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
-  }
-
-  #dragPageTab(down) {
-    if (down.button !== 0 || down.target.closest(".close")) return;
-    const tab = down.currentTarget;
-    const strip = this.tabs.getBoundingClientRect();
-    let ghost = null;
-    let tearing = false;
-    try {
-      tab.setPointerCapture(down.pointerId);  // the pointer is followed past the window's edge
-    } catch {
-      // A pointer the page did not see go down: the window's listeners follow it anyway.
-    }
-    const move = (e) => {
-      if (!ghost && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < dragThreshold) return;
-      if (!ghost) {
-        ghost = h("div", { class: "tab-ghost", "aria-hidden": "true" }, icon("globe"), h("span", {}, tab.textContent));
-        this.window.append(ghost);
-        tab.classList.add("dragging");
-      }
-      tearing = Boolean(this.pageUrl) && (e.clientY < strip.top - tearDistance || e.clientY > strip.bottom + tearDistance ||
-        e.clientX < 0 || e.clientX > window.innerWidth);
-      ghost.classList.toggle("tearing", tearing && !this.#tabDrop);
-      ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
-    };
-    const end = (e) => {
-      for (const type of ["pointermove", "pointerup", "pointercancel"]) {
-        window.removeEventListener(type, type === "pointermove" ? move : end, true);
-      }
-      if (!ghost) return;
-      ghost.remove();
-      tab.classList.remove("dragging");
-      // Dropped on a group, the page moves there (#dragTab); elsewhere off the strip, it opens in a window.
-      if (tearing && !this.#tabDrop && e.type === "pointerup") this.tearOffPage({ x: e.screenX - 40, y: e.screenY - 14 });
     };
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", end, true);
@@ -3167,6 +3116,9 @@ class App {
     const project = this.workspace.root !== null;
     const documents = this.workspace.documents.length;
     const lisp = doc && this.workspace.current.path.endsWith(".lisp");
+    // The editor groups' commands (split-editor.md): a reference is one element, and stays in its group.
+    const splittable = this.page.current || (doc && !this.workspace.current.reference);
+    const movable = this.page.current || doc;
     const needs = {
       save: doc, closeBuffer: doc || this.page.current, searchForward: doc, replace: doc, searchNext: doc, searchPrevious: doc,
       goToLine: doc, goToDefinition: doc, lookUp: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
@@ -3184,11 +3136,8 @@ class App {
       showMarks: project,
       saveAs: doc, saveAll: this.workspace.dirtyDocuments.length > 0, closeFolder: project, findInFiles: project,
       reopenClosed: this.#closed.length > 0, openRecent: this.#recentProjects().length > 0,
-      splitEditor: this.page.current || Boolean(this.workspace.current && !this.workspace.current.reference),
-      splitEditorDown: this.page.current || Boolean(this.workspace.current && !this.workspace.current.reference),
-      closeGroup: this.groups.length > 1,
-      moveEditorToNextGroup: this.page.current || this.workspace.current !== null,
-      moveEditorToPreviousGroup: this.page.current || this.workspace.current !== null,
+      splitEditor: splittable, splitEditorDown: splittable, closeGroup: this.groups.length > 1,
+      moveEditorToNextGroup: movable, moveEditorToPreviousGroup: movable,
       // Lisp's own: Rename Symbol and Format Document act on a .lisp file.
       renameSymbol: lisp, formatDocument: lisp,
     };
@@ -3425,26 +3374,25 @@ class App {
   // ---- The workspace's changes.
 
   #edited(state, update) {
-    const group = this.groups.find((g) => g.view === update?.view) ?? this.activeGroup;
-    const doc = this.workspace.document(group.currentId);
+    const group = this.groups.find((g) => g.view === update.view);
+    const doc = group && this.workspace.document(group.currentId);
     if (!doc) return;
-    const fromOther = update?.transactions.some((tr) => tr.annotation(synced));
-    const changes = update?.changes;
-    if (this.#primaryOf(doc) !== group && !doc.reference) {
+    const passOn = !update.changes.empty && !update.transactions.some((tr) => tr.annotation(synced));
+    const primary = this.#primaryOf(doc);
+    if (primary !== group && !doc.reference) {
       // A mirror's edit: into the document, with its history, and the other mirrors.
       group.mirrors.set(doc.id, state);
-      if (fromOther || !changes || changes.empty) return;
-      const primary = this.#primaryOf(doc);
-      const spec = { changes, annotations: synced.of(true) };
+      if (!passOn) return;
+      const spec = { changes: update.changes, annotations: synced.of(true) };
       if (primary && primary.view.state === doc.state) primary.view.dispatch(spec);
       else this.workspace.update(doc.id, doc.state.update(spec).state);
-      this.#mirror(doc, changes, group);
+      this.#mirror(doc, update.changes, group);
       return;
     }
     const marked = doc.state.field(marksField, false) !== state.field(marksField, false);
     this.workspace.update(doc.id, state);
     if (marked) this.#keepMarks(doc.path, state);
-    if (!fromOther && changes && !changes.empty) this.#mirror(doc, changes, group);
+    if (passOn) this.#mirror(doc, update.changes, group);
   }
 
   // ---- Preferences (patterns.md §23.5): applied at once, kept by the webview.
@@ -3730,12 +3678,7 @@ class App {
     const ws = this.workspace;
     const open = new Set(ws.documents.map((d) => d.id));
     for (const group of this.groups) {
-      const at = group.docIds.indexOf(group.currentId);
-      group.docIds = group.docIds.filter((id) => open.has(id));
-      for (const id of [...group.mirrors.keys()]) if (!open.has(id)) group.mirrors.delete(id);
-      if (group.currentId !== null && !open.has(group.currentId)) {
-        group.currentId = group.docIds[Math.min(Math.max(at, 0), group.docIds.length - 1)] ?? null;
-      }
+      for (const id of group.docIds.filter((i) => !open.has(i))) this.#removeTab(group, id);
     }
     const held = new Set(this.groups.flatMap((g) => g.docIds));
     const active = this.activeGroup;
@@ -3746,10 +3689,7 @@ class App {
       if (what === "current") active.docIds.push(chosen);
       else ws.currentId = active.currentId;
     }
-    if (active.docIds.includes(ws.currentId) || ws.currentId === null) active.currentId = ws.currentId;
-    if (what === "project") {
-      for (const group of this.groups) group.docIds = group.docIds.filter((id) => open.has(id));
-    }
+    active.currentId = ws.currentId;
     this.#closeEmptyGroups();
   }
 
@@ -3943,6 +3883,12 @@ class App {
     const counts = new Map();
     for (const d of ws.documents) counts.set(baseName(d.path), (counts.get(baseName(d.path)) ?? 0) + 1);
     for (const group of this.groups) this.#renderStrip(group, counts);
+    // Then each strip's current tab in view, and a cue at its end when more tabs than fit are open: the reads after
+    // all the writes, so the window lays out once.
+    for (const { tabs } of this.groups) {
+      tabs.querySelector(".tab.current")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      tabs.classList.toggle("overflows", tabs.scrollWidth > tabs.clientWidth + 1);
+    }
   }
 
   // One group's tab strip: its documents, then the page's tab when the page is in this group.
@@ -3988,9 +3934,6 @@ class App {
     });
     if (pageHere) tabs.push(this.#pageTab(pageShown));
     this.#keepingFocus(group.tabs, ".tab", (tab) => tab.dataset.id ?? "page", () => group.tabs.replaceChildren(...tabs));
-    // The current tab in view, and a cue at the strip's end when more tabs than fit are open.
-    group.tabs.querySelector(".tab.current")?.scrollIntoView({ inline: "nearest", block: "nearest" });
-    group.tabs.classList.toggle("overflows", group.tabs.scrollWidth > group.tabs.clientWidth + 1);
   }
 
   // The tab strip's keys, the page's tab among the files' (the APG's tabs): the arrows show the next tab,

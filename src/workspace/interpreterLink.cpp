@@ -389,6 +389,15 @@ std::optional<sourceLocation> locateNode(std::string_view id,
     return std::nullopt;
 }
 
+// Whether `folder` stays inside `root` once the symbolic links of its existing part resolve: a save into a
+// project does not follow a link out of it.
+bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& folder) {
+    std::error_code error;
+    const auto base = std::filesystem::canonical(root, error);
+    const auto real = error ? std::filesystem::path() : std::filesystem::weakly_canonical(folder, error);
+    return !error && std::ranges::mismatch(base, real).in1 == base.end();
+}
+
 // @p path from a project's root, `/`-separated and normal, or none when it is empty, absolute, or leaves
 // the root.
 std::optional<std::string> projectPath(const std::filesystem::path& path) {
@@ -509,14 +518,6 @@ void interpreterLink::sendPlan(const runRequest& request, const metadata::graphS
 // removes one it removed.
 void interpreterLink::saveFile(const runRequest& request, runReply& reply) {
     namespace fs = std::filesystem;
-    // The folder stays inside the project once the symbolic links of its existing part resolve: a save does
-    // not follow a link in the project out of it.
-    const auto insideRoot = [](const fs::path& root, const fs::path& folder) {
-        std::error_code error;
-        const fs::path base = fs::canonical(root, error);
-        const fs::path real = error ? fs::path() : fs::weakly_canonical(folder, error);
-        return !error && std::ranges::mismatch(base, real).in1 == base.end();
-    };
     const auto path = projectPath(request.file);
     if (!path) {
         add(reply, consoleKind::error,
@@ -547,8 +548,7 @@ void interpreterLink::saveFile(const runRequest& request, runReply& reply) {
         return;
     }
     const fs::path part = file.string() + ".part";
-    std::error_code ignored;
-    fs::remove(part, ignored);  // a link at the part's name is replaced, not followed
+    fs::remove(part, error);  // a link at the part's name is replaced, not followed
     fs::create_directories(file.parent_path(), error);
     {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);

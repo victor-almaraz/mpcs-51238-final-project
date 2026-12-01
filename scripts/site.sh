@@ -68,6 +68,14 @@ if [ -z "$python" ] && command -v dnf >/dev/null && [ "$(id -u)" = 0 ]; then
 fi
 [ -n "$python" ] || die "Python 3.13 or later not found"
 
+# Sphinx sets the environment's locale and stops when the system lacks it,
+# as on Vercel's build machine: fall back to C.UTF-8, else C.
+locale_works() { "$python" -I -c 'import locale; locale.setlocale(locale.LC_ALL, "")' 2>/dev/null; }
+if ! locale_works; then
+    export LC_ALL=C.UTF-8
+    locale_works || export LC_ALL=C
+fi
+
 # Doxygen: the PATH's, else the pinned release, unpacked by Python.
 doxygen=$(command -v doxygen || true)
 if [ -z "$doxygen" ]; then

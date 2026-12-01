@@ -82,7 +82,7 @@ and replace `main.lisp` with:
 - `(keys "Keys" :low 48 :high 71)` adds a keyboard to the page and returns the event pipe of its notes. `midi-in` writes to the same pipe. Writers to an event pipe merge, so the MIDI keyboard and the page keyboard play the same voices.
 - `(synth-panel "pedals" synth ...)` draws the instrument's `:control` slots as knobs: Cutoff, Env amt, Resonance, Level, Attack, Decay, Sustain, and Release. Each knob starts at its slot's value. `synth-panel` sets each slot to its knob's pipe. It therefore comes before `play`, which builds the voices from those pipes. `:voices` and `:wave` are fixed when the voices are built, and they have no knob. The section that contains the keys becomes the panel's keybed, below the knobs.
 - `(import "std/effects")` loads the [effects](../library.md#stdeffects).
-- `(chain dry out ...)` runs the effects in series from `dry` to `out` and returns a pedalboard. Each effect becomes a pedal with its `:control` slots and a footswitch that bypasses it ([Pedals and chains](../library.md#pedals-and-chains)). The echo's `:time` is in beats. It follows the tempo and has no knob. A time in seconds, such as `400ms`, has a Time knob instead.
+- `(chain dry out ...)` runs the effects in series from `dry` to `out` and returns a pedalboard. Each effect becomes a pedal with its `:control` slots and a footswitch that switches it off: an echo's or reverb's tail rings out, and the dry signal passes ([Pedals and chains](../library.md#pedals-and-chains)). The echo's `:time` is in beats. It follows the tempo and has no knob. A time in seconds, such as `400ms`, has a Time knob instead.
 - `(page panel board)` places the synth panel and the pedalboard on the page.
 
 The keyboard, the knobs, and the pedals are page controls, so the piece needs `:page-port` in `project.lisp`. Without it, the compile fails at the first control.
@@ -183,7 +183,7 @@ An effect is a class. A subclass of `effect` whose slots have `:control` options
 
 - `(defclass tremolo (effect) ...)` defines the effect. The `:control` option of the `rate` slot specifies the knob that the pedal draws. The knob is labelled Rate after the slot and starts at the slot's value, 6 Hz here. The class inherits the `mix` slot of `effect` and that slot's knob. The accessor `rate` is a generic function. Other classes with a slot of that name, such as `chorus` and `lfo-mod`, share it.
 - `process` writes the wet signal. The `lfo` primitive swings from 0 to 1 at the knob's rate, and `gain` scales the input by it. The `:around` method on `effect` crossfades the dry input and the wet signal by the mix. The Mix knob therefore sets the tremolo's depth. At a mix of 0.6, the level falls to 40% at the bottom of each cycle.
-- `(make tremolo :rate 6hz :mix 0.6)` in `chain` puts the tremolo first on the pedalboard. Its pedal is labelled Tremolo and has a Rate knob, a Mix knob, and a footswitch. The footswitch scales the mix, so a bypassed tremolo passes its dry input.
+- `(make tremolo :rate 6hz :mix 0.6)` in `chain` puts the tremolo first on the pedalboard. Its pedal is labelled Tremolo and has a Rate knob, a Mix knob, and a footswitch. The footswitch switches it off, so the tremolo then passes its dry input.
 
 [Classes and generic functions](../language.md#classes-and-generic-functions) describes `defclass`, `defmethod`, and the order in which methods run.
 

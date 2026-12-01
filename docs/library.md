@@ -166,7 +166,7 @@ The effects process the audio of a piece. The library has an echo, a chorus, a r
     (audio-out :in out :channel 0)))
 ```
 
-An effect is an instance of a subclass of `effect`. `(process effect in out)` processes the audio pipe `in` and writes the result to the audio pipe `out`. Each effect's primary method writes its wet signal. An `:around` method on `effect` passes the primary method a pipe for the wet signal. It then crossfades the dry input and the wet signal linearly into `out`, by the effect's `mix`. To write your own effect, define a subclass with a `process` method that writes the wet signal. The subclass inherits the mix.
+An effect is an instance of a subclass of `effect`. `(process effect in out)` processes the audio pipe `in` and writes the result to the audio pipe `out`. Each effect's primary method writes its wet signal. An `:around` method on `effect` passes the primary method a pipe for the wet signal. It then mixes the dry input and the wet signal into `out`: the wet signal at the effect's `mix`, the dry input at `1 - mix`. An effect's `:engaged` is 1 while it is on and 0 while it is off, or a control pipe between them. While an effect is off, its wet signal receives no input and the dry input passes at full level. The repeats of `echo`, `spectral-delay`, and `granular-delay`, and the reverberation of `reverb`, ring out and fade; when the effect is on again, it repeats only what it has received since. A `freeze` holding a spectrum, or a `granular-delay` with `:record` 0, keeps sounding what it holds. To write your own effect, define a subclass with a `process` method that writes the wet signal. The subclass inherits the mix and `:engaged`.
 
 The effects sound as follows:
 
@@ -195,6 +195,7 @@ Each effect takes these initargs:
 | Class | Initarg | Default | Meaning |
 |---|---|---|---|
 | `effect` | `:mix` | 0.5 | Wet proportion, 0 (dry) to 1 (wet) |
+| | `:engaged` | 1 | 1 while the effect is on, 0 while it is off, or a control pipe between them |
 | `echo` | `:time` | 250 ms | Time between repeats, at most 4 s. A time in beats follows the tempo |
 | | `:feedback` | 0.4 | Level of each repeat relative to the one before, -1 to 1 |
 | | `:damping` | 0.3 | How much darker each repeat is, 0 to 1 |
@@ -235,7 +236,7 @@ Use `chain` to build a pedalboard: effects in series that you switch on and off 
     (audio-out :in out :channel 0)))
 ```
 
-`(stomp effect in out)` draws the effect as a `pedal` that shows its `:control` slots and a `footswitch` labelled On. It scales the effect's mix by the footswitch, eased over 20 ms so that pressing the footswitch does not click. It processes the effect from `in` to `out` and returns the pedal. A bypassed effect passes its dry input. If you write an effect class with `:control` slots, it appears as a pedal on the board, as the library's effects do:
+`(stomp effect in out)` draws the effect as a `pedal` that shows its `:control` slots and a `footswitch` labelled On. It sets the effect's `:engaged` to the footswitch, eased over 20 ms so that pressing the footswitch does not click. It processes the effect from `in` to `out` and returns the pedal. A switched-off effect takes no new input, and passes its dry input while its repeats or reverberation ring out. If you write an effect class with `:control` slots, it appears as a pedal on the board, as the library's effects do:
 
 ```lisp
 (defclass fuzz (effect)

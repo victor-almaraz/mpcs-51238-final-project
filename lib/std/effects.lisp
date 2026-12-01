@@ -11,8 +11,12 @@
 ;; accessor is wet-mix, as mix is a primitive; other effects' accessors
 ;; are named after their slots. A slot's :control is the knob a pedal
 ;; draws it as (pedal, chain); slots a pipe cannot set have none.
+;; engaged is 1 while the effect is on and 0 while it is off, or a pipe
+;; between them: a pedal's footswitch (stomp). Off, the effect takes no
+;; new input, its tail rings out, and the dry signal passes whole.
 (defclass effect ()
   ((mix         :initarg :mix :initform 0.5 :accessor wet-mix :control (knob :unit :percent))
+   (engaged     :initarg :engaged :initform 1 :accessor engaged)
    (modulations :initform [])))
 
 ;; (process effect in out) writes the audio pipe in, processed, to the
@@ -33,13 +37,36 @@
   (apply-modulations e))
 
 ;; The primary methods write the wet signal; this mixes it with the dry
-;; input in proportion to the effect's mix.
+;; input in proportion to the effect's mix. The wet path reads the input
+;; only while the effect is engaged, so switched off its tail rings out
+;; (a pedal's trails) and, switched on again, it repeats nothing it was
+;; not given. The dry share is 1 - mix while on and 1 while off.
 (defmethod process :around ((e effect) in out)
   ;; The pipes it reads and writes, for the routing a page's tabs show.
   (route e in out)
-  (let ((wet (pipe :audio :channels (channel-count out))))
-    (call-next-method e in wet)
-    (crossfade :a in :b wet :position (wet-mix e) :law :linear :out out)))
+  (let ((wet (pipe :audio :channels (channel-count out)))
+        (on (engaged e)))
+    ;; Engaged for good (a constant 1), the wet path reads the input itself.
+    (if (if (pipe? on) #f (= on 1))
+        (call-next-method e in wet)
+        (let ((fed (pipe :audio :channels (channel-count in))))
+          (gain :in in :amount on :out fed)
+          (call-next-method e fed wet)))
+    (gain :in in :amount (dry-share (wet-mix e) on) :out out)
+    (gain :in wet :amount (wet-mix e) :out out)))
+
+;; The dry signal's share of an effect's output: 1 - mix x engaged, a
+;; number or a control pipe as its parts are.
+(define (dry-share mix on)
+  (if (pipe? mix)
+      (if (pipe? on)
+          (let ((both (pipe :control)))
+            (multiply :in [mix on] :out both)
+            (mapper both (fn (x) (- 1 x))))
+          (mapper mix (fn (m) (- 1 (* m on)))))
+      (if (pipe? on)
+          (mapper on (fn (o) (- 1 (* mix o))))
+          (- 1 (* mix on)))))
 
 ;; A time slot's value as a time parameter takes it: a pipe (a knob's,
 ;; or a modulated knob's) as it is, and a constant as a plain number of
@@ -191,18 +218,16 @@
     (ifft :in held :out out)))
 
 ;; One effect from in to out as a pedal on the page: its :control slots as
-;; its knobs, and a footswitch that bypasses it, leaving the dry signal.
+;; its knobs, and a footswitch that switches it off: it takes no new
+;; input, its tail rings out, and the dry signal passes.
 ;; Returns the pedal.
 (define (stomp effect in out)
-  (let ((engaged (footswitch "On")) (eased (pipe :control)))
-    ;; The bypass eases over 20 ms, so a stomp does not click.
-    (smoother :in engaged :time 20ms :out eased)
-    (let ((drawn (pedal effect engaged)))
-      ;; The knobs move by their modulations before the footswitch scales
-      ;; the mix's.
-      (apply-modulations effect)
-      (let ((mix (wet-mix effect)))
-        (set! (wet-mix effect) (mapper eased (fn (on) (* on mix)))))
+  (let ((on (footswitch "On")) (eased (pipe :control)))
+    ;; The switch eases over 20 ms, so a stomp does not click.
+    (smoother :in on :time 20ms :out eased)
+    (let ((drawn (pedal effect on)))
+      ;; Off, the effect takes no input and its tail rings out (process).
+      (set! (engaged effect) eased)
       (process effect in out)
       drawn)))
 

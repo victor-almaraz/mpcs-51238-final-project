@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -148,12 +149,21 @@ TEST_CASE("each instrument builds one voice per voice count") {
 TEST_CASE("an effect's :around method mixes its wet signal with the dry input") {
     const auto g = ok(
         withLibrary("(play (make pluck) notes dry) (process (make echo :time 0.5beat :mix 0.25) dry wet)"));
-    const auto& mix = find(g, "crossfade");
-    CHECK(std::get<double>(mix.params.at("position")) == 0.25);
-    // a is the dry pipe, which the pluck plays into; b is the echo's comb, after the pluck's 8.
-    CHECK(mix.inputs.at("a") == std::vector{audio(0)});
-    CHECK(mix.inputs.at("b") == find(g, "comb", 8).outputs.at("out"));
-    CHECK(mix.outputs.at("out") == std::vector{audio(1)});
+    // Two gains into the output, which sum: the dry pipe, which the pluck plays into, at 1 - mix, and the
+    // echo's comb, after the pluck's 8, at the mix. The effect is engaged (a constant 1), so the comb reads
+    // the dry pipe.
+    const auto gainFrom = [&](const auto& in) {
+        return std::ranges::find_if(g.nodes, [&](const metadata::nodeSpec& n) {
+            return n.type == "gain" && n.inputs.at("in") == in &&
+                   n.outputs.at("out") == std::vector{audio(1)};
+        });
+    };
+    const auto dryGain = gainFrom(std::vector{audio(0)});
+    const auto wetGain = gainFrom(find(g, "comb", 8).outputs.at("out"));
+    REQUIRE(dryGain != g.nodes.end());
+    REQUIRE(wetGain != g.nodes.end());
+    CHECK(std::get<double>(dryGain->params.at("amount")) == 0.75);
+    CHECK(std::get<double>(wetGain->params.at("amount")) == 0.25);
     // The notes' length and the echo's time are in beats, so they follow the tempo.
     CHECK(count(g, "beatsToSeconds") == 2);
     // Each effect's own nodes, after an instrument that has none of them.
@@ -162,12 +172,11 @@ TEST_CASE("an effect's :around method mixes its wet signal with the dry input") 
             withLibrary("(play (make fm :voices 1) notes dry) (process (make " + effect + ") dry wet)"));
     };
     const auto chorus = with("chorus");
-    CHECK((count(chorus, "lfo") == 1 && count(chorus, "delayLine") == 1 && count(chorus, "crossfade") == 1));
+    CHECK((count(chorus, "lfo") == 1 && count(chorus, "delayLine") == 1));
     const auto reverb = with("reverb");
-    CHECK((count(reverb, "comb") == 4 && count(reverb, "allpass") == 2 && count(reverb, "crossfade") == 1));
+    CHECK((count(reverb, "comb") == 4 && count(reverb, "allpass") == 2));
     const auto overdrive = with("overdrive");
-    CHECK((count(overdrive, "tanh") == 1 && count(overdrive, "biquad") == 1 &&
-           count(overdrive, "crossfade") == 1));
+    CHECK((count(overdrive, "tanh") == 1 && count(overdrive, "biquad") == 1));
 }
 
 TEST_CASE("a sampler of a stereo buffer plays and sums its voices in two channels") {

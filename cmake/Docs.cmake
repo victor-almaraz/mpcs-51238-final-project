@@ -63,7 +63,10 @@ if(DOXYGEN_FOUND AND SPHINX_EXECUTABLE)
     doxygen_add_docs(manual-xml "${PROJECT_SOURCE_DIR}/include"
         COMMENT "Building the C++ API's XML for the manual with Doxygen")
 
+    # From an empty folder: Sphinx leaves the pages of removed documents, and the
+    # navigation of pages it does not rebuild, as they were.
     add_custom_target(manual
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${PROJECT_BINARY_DIR}/docs/html"
         COMMAND "${SPHINX_EXECUTABLE}" -b html -W --keep-going -q
                 -D "version=${PROJECT_VERSION}" -D "release=${PROJECT_VERSION}"
                 -D "breathe_projects.espresso=${PROJECT_BINARY_DIR}/docs/doxygen-xml/xml"

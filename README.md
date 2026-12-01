@@ -73,6 +73,14 @@ The web site is the landing page in `site/`, styled like the GUI editor, with th
 cmake --build build --target site
 ```
 
+`scripts/site.sh` builds the same site without CMake or the C++ build. It needs Python 3.13 or later. It takes Doxygen from the `PATH`, or downloads Doxygen 1.18.0 for Linux x86_64 and checks its SHA-256, and it installs the versions of `docs/requirements.txt` in a virtual environment under `build/site-tools/`:
+
+```bash
+scripts/site.sh
+```
+
+Vercel builds the site with that script. `vercel.json` sets the build command to `scripts/site.sh`, the output directory to `build/site`, no framework, and no install command. Vercel's build image is Amazon Linux 2023. When the script runs as root on a system with `dnf` and finds no Python 3.13 or later, it installs `python3.13` and `python3.13-pip` with `dnf`.
+
 ## License
 
 AGPLv3. See `LICENSE`.

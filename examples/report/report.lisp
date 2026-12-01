@@ -57,6 +57,8 @@
       (synth-panel "report"
         (section "Oscillators" sine-1 sine-2 sine-3)
         (section "Swell" (screen "Swell trace" :span [9 3]) rate center depth :columns 9)
-        (section "Report" (screen "Last report" :span [11 4]) (meter "Loudness" (mapper loudness (fn (l) (quantize l 0.001))) :max 0.25
-                                     :orientation :vertical)))
+        ;; The meter three units wide, as wide as its label.
+        (section "Report" (screen "Last report" :span [11 4])
+                 (meter "Loudness" (mapper loudness (fn (l) (quantize l 0.001))) :max 0.25
+                        :orientation :vertical :span [3 6])))
       :accent "#8fd16a")))

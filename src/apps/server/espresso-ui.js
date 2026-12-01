@@ -125,7 +125,8 @@
     }
     .control { outline: none; }
     .control:focus-visible .focus { stroke: var(--focus); }
-    .label { color: var(--muted); }
+    /* One line, cut short with an ellipsis where it does not fit its control's place; its whole text is the tooltip. */
+    .label { color: var(--muted); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .value { font-variant-numeric: tabular-nums; }
     svg { display: block; overflow: visible; }
   `;
@@ -260,6 +261,7 @@
     label() {
       const label = div("label", "label");
       label.textContent = this.getAttribute("label") || "";
+      if (label.textContent) label.title = label.textContent;
       return label;
     }
 
@@ -645,7 +647,7 @@
     styles() {
       return `
         select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
-                 border-radius: 3px; padding: 3px 6px; }
+                 border-radius: 3px; padding: 3px 6px; max-width: 100%; }
         select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
       `;
     }
@@ -691,7 +693,8 @@
     styles() {
       return `
         .control { padding: 6px 14px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface);
-                   cursor: pointer; outline-offset: 2px; }
+                   cursor: pointer; outline-offset: 2px; max-width: 100%; box-sizing: border-box; overflow: hidden;
+                   white-space: nowrap; text-overflow: ellipsis; }
         .control:focus-visible { outline: 2px solid var(--focus); }
         .control.down { background: var(--accent); border-color: var(--accent); color: var(--surface); }
       `;
@@ -1285,6 +1288,12 @@
           width = 0;
           for (let n = low; n <= high; ++n) if (whites.includes(((n % 12) + 12) % 12)) ++width;
         }
+        // A control is no wider than its place, so a long label is cut short (its .label's ellipsis) and never
+        // reaches the next control, which the layout may place right beside it.
+        // The most specific footprint (a big knob's, not a knob's); a keyboard spans what it plays, or its keybed.
+        const footprint = footprints.filter(([selector]) => child.matches(selector)).at(-1);
+        const across = child.localName === "es-keys" ? null : width ?? footprint?.[1];
+        child.style.maxWidth = across ? `calc(${across} * var(--es-u, 24px))` : "";
         child.style.gridColumnEnd = width ? `span ${width}` : "";
         child.style.gridRowEnd = span ? `span ${span[1]}` : "";
         child.style.gridColumnStart = at ? String(at[0]) : "";

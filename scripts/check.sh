@@ -21,6 +21,9 @@ Runs every check, in order, and prints a summary:
   controls    the control audit (scripts/audit-controls.py)
   sound       the sound audit (scripts/audit-sound.py)
   pages       the page audit (scripts/audit-pages.py)
+  layout      the layout audit of the pages and the web site, with long
+              labels (cmake --build build --target site, then
+              scripts/audit-layout.py)
   package     with --package: builds the app (scripts/macos-app.sh on
               macOS, scripts/appimage.sh on Linux) and audits it
               (scripts/audit-package.sh)
@@ -30,7 +33,7 @@ without one, committed or not. A check that fails does not stop the
 ones after it; the details are in build/audit/check/, one log a check.
 
 options:
-  --quick     skip the control, sound, and page audits (minutes each)
+  --quick     skip the control, sound, page, and layout audits (minutes each)
   --package   build and audit the package too
   -j N        parallel jobs (default: the number of CPUs)
   -h, --help  show this help
@@ -134,10 +137,12 @@ if $quick; then
     skip controls "--quick"
     skip sound "--quick"
     skip pages "--quick"
+    skip layout "--quick"
 else
     run controls python3 -I scripts/audit-controls.py -j "$jobs"
     run sound python3 -I scripts/audit-sound.py -j "$jobs"
     run pages python3 -I scripts/audit-pages.py
+    run layout sh -c "cmake --build build --target site && python3 -I scripts/audit-layout.py"
 fi
 
 if $package; then

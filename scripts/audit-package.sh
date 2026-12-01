@@ -25,6 +25,8 @@ macOS (build-package/espresso.app):
 
 Linux (build-package-linux/espresso-*.AppImage):
   - the AppImage and its programs are ELF for this machine's architecture
+  - it carries no accessibility bridge (libatk-bridge, libatspi), which
+    must match the system's accessibility service
   - no program needs a glibc symbol newer than 2.35
   - its desktop file is in the Audio category
   - run headless, its server prints its version
@@ -229,6 +231,13 @@ audit_linux() {
     work=$(mktemp -d)
     (cd "$work" && "$image" --appimage-extract >/dev/null 2>&1) || { fail "the AppImage does not extract"; return 0; }
     local root="$work/squashfs-root"
+    local bridge
+    bridge=$(ls "$root"/usr/lib/libatk-bridge-2.0.so* "$root"/usr/lib/libatspi.so* 2>/dev/null || true)
+    if [ -z "$bridge" ]; then
+        pass "it leaves the accessibility bridge to the system (no libatk-bridge or libatspi)"
+    else
+        fail "it carries the accessibility bridge, which must match the system's: $(basename -a $bridge | tr '\n' ' ')"
+    fi
     check_glibc "$root/usr/bin"
     check_desktop "$(ls "$root"/*.desktop 2>/dev/null | head -n 1)"
     if APPIMAGE_EXTRACT_AND_RUN=1 "$image" --headless --version 2>/dev/null | grep -q '^espresso-server [0-9]'; then

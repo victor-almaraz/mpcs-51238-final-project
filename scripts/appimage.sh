@@ -132,6 +132,11 @@ with_progress cmake --build "$tree" --target editor_sidecar -j "$jobs"
 # In a container, it builds in the container's own space: linuxdeploy cannot
 # copy files into the AppImage's folder on a Mac VM's shared folder.
 export CARGO_TARGET_DIR="${ESPRESSO_CARGO_TARGET:-$tree/cargo}"
+# The accessibility bridge (at-spi2-atk) comes from the system, not the
+# AppImage: it must match the system's accessibility service, and one from
+# the build's Ubuntu 22.04 does not match a newer one ("atk-bridge:
+# get_device_events_reply: unknown signature"). linuxdeploy leaves these out.
+export LINUXDEPLOY_EXCLUDED_LIBRARIES="libatk-bridge-2.0.so*;libatspi.so*"
 # Bundling is off in tauri.conf.json, for development builds.
 # The .deb lists the packages it needs: Tauri adds the editor's (GTK and
 # WebKitGTK); the server links ALSA, OpenSSL, and GCC 12's libstdc++, and

@@ -112,5 +112,5 @@ A render is repeatable: [Playing](playing.md#seeds-and-determinism) states what 
 ## Next
 
 - The [standard library](../library.md) contains instruments, effects, and modulators written in the language. The GUI editor's `midi-instrument` template plays one of these instruments from a MIDI keyboard.
-- The examples in `examples/` are complete pieces, ranging from drones to a band of clip loops. `examples/README.md` describes each example and how to run it. In the GUI editor, File → Open Example… copies an example to its own folder.
+- The examples in `examples/` are complete pieces, ranging from drones to a band of clip loops. `examples/README.md` describes each example and how to run it. In the GUI editor, File → Open Example… offers every example in `examples/`, with a package too, and copies the one chosen to its own folder.
 - [Playing](playing.md) describes the compiler's and the server's options.

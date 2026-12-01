@@ -95,7 +95,7 @@ Play the project, then change the code and update it while it plays.
 |---|---|
 | Play (Ctrl+Shift+Space) | Compiles the project, with the unsaved text of every open `.lisp` file, and plays it |
 | Update (Ctrl+Shift+Space) | Play, while a piece plays. The server swaps in the new graph |
-| Stop (F6) | Stops the piece, fading it out over the crossfade |
+| Stop (F6) | Stops the piece, fading it out over the crossfade. With No Crossfade, it stops the sound at once |
 | Evaluate Form | Checks the syntax of the top-level form at the cursor, then compiles and updates the whole project, as Play does. The form's lines flash |
 | Evaluate Last Form | Evaluate Form, for the form that ends at or before the cursor |
 | Update on Save | A check item. Each save while a piece plays updates it |

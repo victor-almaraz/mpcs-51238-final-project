@@ -8,7 +8,7 @@ The tutorial builds the piece in four stages: the sample on the beat, the cloud 
 
 This stage plays the sound file every two beats at 80 BPM. Each hit plays at the next of four speeds, so its pitch changes.
 
-Create a folder `grains` that contains `main.lisp` and the sound file `samples/glass.wav`. The file `examples/grain-cloud/samples/glass.wav` works. Any WAV, AIFF, FLAC, MP3, or Ogg Vorbis file can be used instead. The server resamples the file to its own sample rate, and a mono buffer takes the average of the file's channels.
+Create a folder `grains` that contains `main.lisp` and the sound file `samples/glass.wav`. The grain-cloud example's `samples/glass.wav` works. It is `examples/grain-cloud/samples/glass.wav` in the source; with a package, File → Open Example… → `grain-cloud` copies the example, with the file, to a folder of its own. Any WAV, AIFF, FLAC, MP3, or Ogg Vorbis file can be used instead. The server resamples the file to its own sample rate, and a mono buffer takes the average of the file's channels.
 
 ```lisp
 ;; Struck glass, played from a buffer every two beats at four speeds.

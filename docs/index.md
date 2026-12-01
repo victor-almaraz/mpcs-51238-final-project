@@ -13,6 +13,7 @@ guide/playing
 guide/io
 guide/performance
 guide/troubleshooting
+guide/packaging
 ```
 
 ```{toctree}

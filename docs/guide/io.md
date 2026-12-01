@@ -26,7 +26,7 @@ Select MIDI devices by name. They can be plugged in while a piece plays.
 
 Use OSC to connect a piece to another program on the same machine.
 
-`osc-in` and `osc-out` receive and send OSC over UDP on `127.0.0.1`, on the ports that a piece specifies. Another program, such as a controller application, communicates with a piece through them.
+`osc-in` and `osc-out` receive and send OSC over UDP on `127.0.0.1`, on the ports that a piece specifies. Another program, such as a controller application, communicates with a piece through them. `osc-in` does not unpack OSC bundles, such as the timestamped bundles that TidalCycles sends: no message inside a bundle reaches an `:address` or the `:value` output. An `osc-in` without `:address` passes a bundle on, unchanged, as one event of `:out`. Its default port, 57120, is also SuperCollider's language port, so give `osc-in` another `:port` when sclang runs on the same machine.
 
 ## Serial devices
 

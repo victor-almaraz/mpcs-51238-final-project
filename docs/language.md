@@ -80,6 +80,8 @@ These forms bind names, define functions, choose between branches, and assign va
 | `(set! (accessor object) value)`, `(set! (slot-value object 'slot) value)` | Assigns to a slot |
 | `(quote datum)`, `'datum` | The datum, unevaluated |
 
+At the top level of a file, `define` binds a name in the file. Inside a body, it binds the name in the innermost enclosing `let`, function, or method call, from the `define` on, and the name is not visible outside that body.
+
 Parameter lists accept required parameters, followed by `&optional`, `&rest`, and `&key` sections. Calls pass positional arguments first, then keyword arguments: `(voice 220hz out :level 0.5)`.
 
 `[a b c]` is a vector of the evaluated elements.
@@ -696,7 +698,7 @@ A keyword argument given twice in one call, including `:key` and the options of 
 
 ## Errors
 
-Errors stop the compilation and leave the running piece unchanged. Each error gives the file, line, and column of the value or innermost form at fault, and the calls that led to it. Parameter values are checked at the call against their dimension, their range, and the pipe types they accept. A value out of range is reported in its dimension's unit, whatever unit it was written in: hertz, seconds (milliseconds below 1 s), decibels (a level of 0 or below as a plain number), semitones, or beats. Ports are checked for their pipe types and required bindings.
+Errors stop the compilation and leave the running piece unchanged. Each error gives the file, line, and column of the value or innermost form at fault, and the calls that led to it. A plan that the server refuses, such as one with a sound file that cannot be read or one that exceeds the buffer memory limit, also leaves the playing plan running, and the console shows the server's message. Parameter values are checked at the call against their dimension, their range, and the pipe types they accept. A value out of range is reported in its dimension's unit, whatever unit it was written in: hertz, seconds (milliseconds below 1 s), decibels (a level of 0 or below as a plain number), semitones, or beats. Ports are checked for their pipe types and required bindings.
 
 ```text
 main.lisp:2:19: parameter :freq expects a frequency, got a time

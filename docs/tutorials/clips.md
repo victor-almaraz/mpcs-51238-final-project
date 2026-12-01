@@ -16,7 +16,7 @@ Create a project folder `band` that contains a `project.lisp`:
 (project :name "band" :page-port 8000)
 ```
 
-and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in E-flat major. The bass, pad, and lead clips in slots 1 and 2 play one chord progression, those in slots 3 and 4 another, and those in 5 and 6 a third, so clips of one slot number play together.
+and copy the `clips/` folder of the autoband example into it: `examples/autoband/clips/` in the source, or, with a package, the `clips/` folder of the copy that File → Open Example… → `autoband` makes. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in E-flat major. The bass, pad, and lead clips in slots 1 and 2 play one chord progression, those in slots 3 and 4 another, and those in 5 and 6 a third, so clips of one slot number play together.
 
 A clip can be any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips as format 0 files with 96 ticks per quarter note, with the drums on channel 10.
 

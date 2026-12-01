@@ -28,13 +28,14 @@ The build produces `build/bin/espresso-server` and `build/bin/espresso-client`. 
 
 | Document | Contents |
 |---|---|
-| [Installing](docs/guide/installing.md) | Requirements for each platform, building, the GUI editor, and the tests |
+| [Installing](docs/guide/installing.md) | Downloads, the requirements for each platform, and building Espresso and the GUI editor |
 | [A first piece](docs/guide/first-piece.md) | Create a project, play a sine tone, change it while it plays, add a control on a page, and render it offline |
 | [The GUI editor](docs/guide/gui-editor.md) | The desktop editor, and the client's sidecar mode that it uses |
 | [Playing](docs/guide/playing.md) | Compiling, running the server with and without devices, seeds, and offline rendering |
 | [Inputs and outputs](docs/guide/io.md) | What audio and MIDI devices, OSC, serial devices, web data, and pages need from the machine |
 | [Performance](docs/guide/performance.md) | Threads, the Linux settings that decide whether blocks meet their deadlines, load, and the load test |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Symptoms, their messages, and their fixes |
+| [Packaging and testing](docs/guide/packaging.md) | Building the AppImage, the Debian package, and the macOS application; the test suite and the LLVM tools |
 | [Tutorials](docs/tutorials/instrument.md) | Four pieces built in stages: [a MIDI instrument with pedals](docs/tutorials/instrument.md), [live web data](docs/tutorials/web-data.md), [samples and grains](docs/tutorials/samples.md), and [clip loops](docs/tutorials/clips.md) |
 | [Language reference](docs/language.md) | The Lisp dialect |
 | [Standard library](docs/library.md) | Voices, instruments, effects, and modulators |

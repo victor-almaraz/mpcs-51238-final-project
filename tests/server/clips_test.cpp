@@ -92,6 +92,26 @@ TEST_CASE("a saved clip replaces its slot's files and is listed by slot", "[clip
     CHECK(clipFilesOf(disk, "bass").size() == 1);
 }
 
+TEST_CASE("a save or removal through a symbolic link out of the project touches nothing outside it",
+          "[clips]") {
+    const support::tempDir root;
+    const support::tempDir outside;
+    write(outside / "kept.mid", oneNote());
+    std::filesystem::create_directories(root / "clips");
+    std::filesystem::create_directory_symlink(outside.path(), root / "clips/drums");
+    projectFiles disk(nullptr, root.path());
+    CHECK_THAT(saveClip(disk, "drums", 0, "beat", oneNote()).value_or(""),
+               ContainsSubstring("outside the project"));
+    CHECK_THAT(disk.remove("clips/drums/kept.mid").value_or(""), ContainsSubstring("outside the project"));
+    CHECK(std::filesystem::exists(outside / "kept.mid"));
+    CHECK_FALSE(std::filesystem::exists(outside / "1 beat.mid"));
+    // A link at a part file's name is replaced, not written through.
+    std::filesystem::create_directories(root / "clips/bass");
+    std::filesystem::create_symlink(outside / "kept.mid", root / "clips/bass/1 walk.mid.part");
+    REQUIRE_FALSE(saveClip(disk, "bass", 0, "walk", oneNote(48)));
+    CHECK(std::filesystem::file_size(outside / "kept.mid") == oneNote().size());
+}
+
 TEST_CASE("the engine's banks take the files of their folders that changed", "[clips]") {
     const support::tempDir root;
     projectFiles disk(nullptr, root.path());

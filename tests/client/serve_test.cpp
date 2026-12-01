@@ -451,6 +451,23 @@ TEST_CASE("a plan sends its clips and page files, and files the server saves are
     link.waitIdle();
     CHECK(slurp(p / "clips/bass/2 new.mid") == saved);
     CHECK_FALSE(fs::exists(p.path().parent_path() / "escape.mid"));
+    // Nor does a folder of the project that links out of it.
+    const support::tempDir outside;
+    {
+        std::ofstream(outside / "kept.mid") << "MThd kept";
+    }
+    fs::create_directory_symlink(outside.path(), p / "clips/out");
+    server.broadcast({.address = std::string(protocol::address::fileSaved),
+                      .args = {std::string("clips/out/2 new.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    server.broadcast({.address = std::string(protocol::address::fileRemoved),
+                      .args = {std::string("clips/out/kept.mid")}});
+    // A save after them, in order: once it is written, they were handled.
+    server.broadcast(
+        {.address = std::string(protocol::address::fileSaved),
+         .args = {std::string("clips/bass/3 after.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    REQUIRE(support::waitUntil([&] { return fs::exists(p / "clips/bass/3 after.mid"); }));
+    CHECK(fs::exists(outside / "kept.mid"));
+    CHECK_FALSE(fs::exists(outside / "2 new.mid"));
     // The next plan forgets what is gone, and names what the server saved.
     link.submit(play);
     link.waitIdle();

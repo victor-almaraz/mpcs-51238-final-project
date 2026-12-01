@@ -31,6 +31,19 @@ std::optional<std::string> projectPath(std::string_view path) {
     return p.generic_string();
 }
 
+namespace {
+
+// Whether `folder` stays inside `root` once the symbolic links of its existing part resolve: a save into a
+// project does not follow a link out of it.
+bool insideRoot(const fs::path& root, const fs::path& folder) {
+    std::error_code error;
+    const fs::path base = fs::canonical(root, error);
+    const fs::path real = error ? fs::path() : fs::weakly_canonical(folder, error);
+    return !error && std::ranges::mismatch(base, real).in1 == base.end();
+}
+
+}  // namespace
+
 projectFiles::projectFiles(std::shared_ptr<protocol::resourceStore> resources, fs::path root)
     : resources_(std::move(resources)), root_(std::move(root)) {}
 
@@ -96,8 +109,11 @@ std::optional<std::string> projectFiles::write(const std::string& path, std::str
         const fs::path file = root_ / path;
         const fs::path part = file.string() + ".part";
         std::error_code error;
+        if (!insideRoot(root_, file.parent_path()))
+            return "will not write " + path + ": its folder is outside the project";
         fs::create_directories(file.parent_path(), error);
         if (error) return "cannot make " + fs::path(path).parent_path().string() + ": " + error.message();
+        fs::remove(part, error);  // a link at the part's name is replaced, not followed
         {
             std::ofstream out(part, std::ios::binary | std::ios::trunc);
             out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -126,6 +142,8 @@ std::optional<std::string> projectFiles::write(const std::string& path, std::str
 std::optional<std::string> projectFiles::remove(const std::string& path) {
     if (!root_.empty()) {
         std::error_code error;
+        if (!insideRoot(root_, (root_ / path).parent_path()))
+            return "will not remove " + path + ": its folder is outside the project";
         if (!fs::remove(root_ / path, error) && error)
             return "cannot remove " + path + ": " + error.message();
     }

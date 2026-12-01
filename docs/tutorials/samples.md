@@ -157,12 +157,12 @@ The `freeze` and `spectral-delay` effects of [std/effects](../library.md#stdeffe
 
 ## Record live input into a ring
 
-This stage records audio input 1 into a ring buffer and plays grains of it. You hear grains of the input from 0.2 s to 0.5 s after it is played, and the Freeze toggle also stops the recording.
+This stage records the first audio input (channel 0) into a ring buffer and plays grains of it. You hear grains of the input from 0.2 s to 0.5 s after it is played, and the Freeze toggle also stops the recording.
 
 `buffer-write` records into a buffer, and a reader that follows some time behind its head plays back what it recorded. The `granular-delay` effect in `examples/freeze-pedal` works this way. Replace `main.lisp` with:
 
 ```lisp
-;; Glass, its spectral cloud, and grains of audio input 1 half a second late;
+;; Glass, its spectral cloud, and grains of the first audio input 0.2 s to 0.5 s late;
 ;; Freeze also stops recording the input.
 
 (module main)
@@ -215,10 +215,16 @@ This stage records audio input 1 into a ring buffer and plays grains of it. You 
 - `buffer-write` also writes the position of its head, in seconds, to `head`.
 - `subtract` takes 0.5 s off the head's position. Each grain then adds a random offset of up to `:jitter`, 300 ms, so it starts between 0.5 s and 0.2 s behind the head.
 
-An offline render opens no device, so the ring records silence. Play the piece with an input device:
+Play the piece with an input device:
 
 ```bash
 build/bin/espresso-client --compile grains/main.lisp | build/bin/espresso-server --root grains --play -
+```
+
+To render it, give the input as a sound file, which the server plays into the render's inputs, one channel each:
+
+```bash
+build/bin/espresso-client --compile grains/main.lisp | build/bin/espresso-server --root grains --render - --out grains.wav --input take.wav
 ```
 
 The `granular-delay` effect of std/effects records a ring and reads grains from it in the same way. Its grains play at the center of the stereo field unless `:spread` pans them. The following call replaces the `buffer-write`, `subtract`, and second `grains` calls:

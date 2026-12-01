@@ -18,7 +18,7 @@ Create a project folder `band` that contains a `project.lisp`:
 
 and copy the `clips/` folder of `examples/autoband/` into it. Its banks are `bass`, `pad`, `lead`, and `drums`. Each clip is four bars of 4/4, and the pitched clips are in E-flat major. The bass, pad, and lead clips in slots 1 and 2 play one chord progression, those in slots 3 and 4 another, and those in 5 and 6 a third, so clips of one slot number play together.
 
-A clip can be any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips. When run from `examples/`, it rewrites `autoband/clips/` byte for byte. It writes format 0 files with 96 ticks per quarter note, with the drums on channel 10.
+A clip can be any Standard MIDI File of format 0 or 1. The player merges its tracks, reads a quarter note as a beat, and ignores its tempo and meter events, so a clip follows the piece's tempo. `examples/make-clips.py` writes autoband's clips as format 0 files with 96 ticks per quarter note, with the drums on channel 10.
 
 ## Loop a drum machine
 
@@ -43,7 +43,7 @@ Save as `main.lisp`:
     (audio-out :in out :channel 1)))
 ```
 
-- `(tempo 112bpm)` sets the beat clock's tempo when the piece starts. Clips play in beats, so every clip follows the tempo.
+- `(tempo 112bpm)` sets the beat clock's tempo when the piece plays, and again at each Update. Clips play in beats, so every clip follows the tempo.
 - `clip-player` plays the clips of bank `drums`, in `clips/drums/`, as notes on the event pipe `notes`.
 - `:select` chooses the slot that plays, counting from 0. `:select 0` plays the file of slot 1, `1 heartbeat.mid`. `-1` plays nothing, and so does a slot without a file.
 - `:grid` sets the grid on which the slot changes. Here the grid lines fall on multiples of 16 beats on the beat clock, which is every four bars of four beats. A change of `:select` waits for the next grid line. The current clip plays until that line, its held notes end there, and the chosen clip starts on the line.

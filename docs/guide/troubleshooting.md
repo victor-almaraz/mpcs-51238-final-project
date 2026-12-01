@@ -34,8 +34,8 @@ The GUI editor's status bar shows `Not connected` or `espresso-server · No repl
 
 - **No device opens.** The server reports `espresso-server: cannot open an audio device: …` and exits. Run `espresso-server --list-devices` to list the devices. Select one with `--device NAME`, or run the server without a device with `--no-audio`.
 - **An output muted itself.** An `audio-out` that receives infinite or NaN samples mutes itself until the next swap. The console reports the node: `server: node ID: non-finite audio samples; this output is muted until the next swap`. Correct the cause in the piece, such as a division by a signal that reaches 0 or a feedback loop that grows, and play it again.
-- **No channel is written.** A piece produces sound only through its `audio-out` nodes. Each `audio-out` writes to the device outputs starting at its `:channel`, counted from 0. Check the plan in the status bar to see whether a plan is playing.
-- **No input on macOS.** The server runs with no inputs when the terminal application lacks microphone permission. Grant the permission in System Settings › Privacy & Security › Microphone.
+- **No channel is written.** A piece produces sound only through its `audio-out` nodes. Each `audio-out` writes to the device outputs starting at its `:channel`, counted from 0. The status bar shows `No Plan` when no plan is playing, and `Plan N` while one plays.
+- **No input on macOS.** The server runs with no inputs when the application that started it lacks microphone permission: Espresso, or the terminal for a server started from one. Grant the permission in System Settings › Privacy & Security › Microphone.
 
 ## Clicks, dropouts, and missed deadlines
 

@@ -1,17 +1,18 @@
 # A first piece
 
-After this chapter, you can write a piece, play it, change it while it plays, and control it from knobs on a page. The piece is a sine tone at 440 Hz. It assumes a build from [Installing](installing.md) and an audio output.
+This chapter shows how to write a piece, play it, change it while it plays, and control it from knobs on a page. The piece is a sine tone at 440 Hz. It needs Espresso, installed from a package or built from source ([Installing](installing.md)), and an audio output.
 
 ## Create a project
 
-Create a project to hold the piece's files. A project is a folder. Its entry file defines the piece that the editor plays. When a project contains `main.lisp`, the editor uses it as the entry file.
+Create a project to hold the piece's files. A project is a folder. Its entry file defines the piece that the editor plays. When a project contains `main.lisp`, the editor uses it as the entry file ([The GUI editor](gui-editor.md) gives the full rule).
 
-In the GUI editor, File → New Project… → `sine-tone` creates a project in a new folder and opens it. By default, the new folder is created in the location that New Project or Open Example used last, or in `~/Projects`.
+In the GUI editor, choose File → New Project…, select the `sine-tone` template, and name the project `drift`. The editor creates the folder and opens it. By default, the folder is created in the location that New Project or Open Example used last, or in `~/Projects`.
 
 To create the project by hand, create a folder named `drift` that contains `main.lisp`:
 
 ```lisp
-;; A sine tone of 440 Hz at -18 dB on both channels.
+;; A sine tone of 440 Hz at -18 dB on both channels. Change the frequency
+;; or the level and press Play again to update the playing piece.
 
 (module main)
 
@@ -31,40 +32,40 @@ To create the project by hand, create a folder named `drift` that contains `main
 - `gain` scales the signal on `:in` by `:amount` and writes the result into `out`. Here `:amount` is a level in decibels.
 - `audio-out` plays `out` on one output channel of the audio device. Channel 0 is the left channel and channel 1 is the right.
 
-The piece builds a graph of four primitives connected by two pipes. The [language reference](../language.md) describes every form and primitive.
+A primitive is a built-in unit of sound processing, like a module of a modular synthesizer. The piece builds a graph of four primitives, its nodes, connected by two pipes. The [language reference](../language.md) describes every form and primitive.
 
 ## Play the piece
 
 Play the piece from the editor, or from the command line without it.
 
-In the editor, Play compiles the project and plays it. Play is in the top bar and the Play menu. Its shortcut is Ctrl+Shift+Space in every key scheme. Stop stops the piece, and its shortcut is F6 in every key scheme. The editor starts its own server.
+In the editor, Play compiles the project and plays it. Play is in the top bar and the Play menu. Its shortcut is Ctrl+Shift+Space (⌘⇧Space on macOS) in every key scheme. Space types a space: Play compiles the piece and sends it to the server, and is not a transport. Stop stops the piece, and its shortcut is F6 in every key scheme. The editor starts its own server.
 
-Without an editor, the client compiles the piece to its intermediate representation (IR), and the server plays it. Press Ctrl+C to stop it:
+Without an editor, the client compiles the piece to its intermediate representation (IR), the form the server plays, and the server plays it. Press Ctrl+C to stop it:
 
 ```bash
 build/bin/espresso-client --compile drift/main.lisp | build/bin/espresso-server --root drift --play -
 ```
+
+The commands in this manual run the programs of a source build, in `build/bin/`. The `.deb` installs the same programs in `/usr/bin`, and the macOS application holds them in `Espresso.app/Contents/MacOS/`. With a package, `espresso-editor --headless --play drift` compiles and plays the project in one command; run the AppImage file itself, or `Espresso.app/Contents/MacOS/espresso-editor` on macOS, in place of `espresso-editor` ([The GUI editor](gui-editor.md#the-command-line)).
 
 You hear a 440 Hz tone at -18 dB on both channels.
 
 A compile error shows the file, line, and column of the form that caused it. The editor's console shows the file's path within the project. Standard error shows the path as given on the command line. For example, if `:freq` is misspelled as `:frequency`, the console shows:
 
 ```text
-main.lisp:8:15: sine-osc has no parameter or port :frequency
-  called from main.lisp:5:1
+main.lisp:9:15: sine-osc has no parameter or port :frequency
+  called from main.lisp:6:1
 ```
 
-Standard error shows `drift/main.lisp:8:15: …` and `called from drift/main.lisp:5:1`.
+Standard error shows `drift/main.lisp:9:15: …` and `called from drift/main.lisp:6:1`.
 
 ## Change the piece while it plays
 
 Edit the piece and play it again to change the sound without stopping it.
 
-While the piece plays, change `440hz` to `330hz` and play the piece again. In the editor, use Play, which is labeled Update while a piece plays. The client compiles the edited project, including unsaved edits. The server swaps in the new graph without stopping the sound.
+While the piece plays, change `440hz` to `330hz` and play the piece again. In the editor, use Play, which is labeled Update while a piece plays. The client compiles the edited project, including unsaved edits. The server builds the new graph into a plan and swaps it in without stopping the sound.
 
-A node that is unchanged in the new graph keeps its state and continues to play. A changed node crossfades from its old version to its new one. The crossfade lasts 50 ms by default. In the GUI editor, Preferences → Crossfade sets it. If the compile fails, the playing piece does not change.
-
-Every node has an ID derived from its position in the source. A node therefore keeps its ID, and its state, when other parts of the file change. An update can also wait for the next beat or bar of the server's beat clock (Preferences → Quantize, `:quant`).
+Every node has an ID derived from the position of its call in the source. A node in the new plan with the ID of a node in the old one, and the same type and connections, adopts the old node's state and continues to play; a changed constant, such as `330hz`, takes effect at the swap. Any other node crossfades: the old version fades out as the new one fades in. The crossfade lasts 50 ms by default. In the GUI editor, Preferences → Crossfade sets it. An edit that moves a call, such as a line added above it, gives its nodes new IDs, so they crossfade. If the compile fails, the playing piece does not change. An update can also wait for the next beat or bar of the server's beat clock (Preferences → Quantize). [Node IDs](../language.md#node-ids) gives the full rule.
 
 ## Add a control
 
@@ -106,7 +107,7 @@ Render the piece to a WAV file to produce its audio without an audio device. The
 build/bin/espresso-client --compile drift/main.lisp | build/bin/espresso-server --render - --out drift.wav --seconds 5
 ```
 
-The same IR and seed always render the same file. [Playing](playing.md#render-offline) lists the options for rendering.
+A render is repeatable: [Playing](playing.md#seeds-and-determinism) states what must match. [Playing](playing.md#render-offline) lists the options for rendering.
 
 ## Next
 

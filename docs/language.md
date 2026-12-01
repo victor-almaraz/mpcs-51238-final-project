@@ -133,7 +133,7 @@ The builtins compute with numbers and quantities, work with vectors, and query o
 | `(route instance in out)` | Records that the instance reads pipe `in` (or `#f`) and writes pipe `out`, for the tabs of a page. An instance that no group drew records nothing. `effect`'s `process` and `instrument`'s `play` call it |
 | `(string-append s ...)` | Joins the strings in order, for example to build an address from parts: `(string-append "/cable/" name)`. With no arguments, it returns the empty string |
 | `(unit-value q 'unit)` | Converts quantity `q` to a plain number in `unit`: `(unit-value 250ms 's)` is 0.25 |
-| `(tempo 96bpm)` | Sets the tempo when the piece starts |
+| `(tempo 96bpm)` | Sets the tempo of the server's beat clock each time a plan built from the piece is swapped in, so an Update to another tempo changes it at the swap. A plan without `tempo` keeps the tempo playing, which is 120 BPM when the server starts |
 | `neg abs exp log sin cos tanh floor round` | Take one argument |
 | `pow min max quantize` | Take two arguments: `(quantize x step)` |
 | `clamp` | `(clamp x low high)` |
@@ -180,7 +180,7 @@ A `clip-player` plays the MIDI files of a clip bank as notes on `:out`. The bank
 
 A `clip-player` that is new to the running plan does not wait for a grid line. In its first block, it immediately plays the slot that `:select` contains. It starts from the point the clip would have reached if it had started on the last grid line, so it stays in time with the clips already playing. If that slot's file has not been read yet, the player starts the same way once the file is read, across plan swaps that keep its state. Choosing another slot before then waits for the grid.
 
-A clip loops at its length rounded up to whole bars of the meter it started in, counted from the line it started on. A change of meter therefore takes effect at the clip's next start. A slot without a clip plays nothing, like −1. The control pipe on `:playing` contains the slot playing, or −1. The control pipe on `:queued` contains the slot that the player changes to at the next grid line; when no change is waiting, it contains the slot playing. A bank has one `clip-player`. A `clip-player` of the same bank that adopts another's state across a plan swap keeps its clip, its position in the clip, and the notes it holds. A `clip-player` of a different bank adopts nothing.
+A clip loops at its length rounded up to whole bars, counted from the line it started on. A compiled piece has 4 beats to a bar. A slot without a clip plays nothing, like −1. The control pipe on `:playing` contains the slot playing, or −1. The control pipe on `:queued` contains the slot that the player changes to at the next grid line; when no change is waiting, it contains the slot playing. A bank has one `clip-player`. A `clip-player` of the same bank that adopts another's state across a plan swap keeps its clip, its position in the clip, and the notes it holds. A `clip-player` of a different bank adopts nothing.
 
 ```lisp
 (clip-player :bank "bass" :select slot :grid 16beat :out notes :playing now :queued next)
@@ -686,11 +686,11 @@ A call to a generic function adds one step to the instance path, named after the
 
 ## Node IDs
 
-A node's ID lets the next plan find the same node after an edit. A node with the same ID and the same type and parameters keeps its state across the swap.
+A node's ID lets the next plan find the same node after an edit. A node of the new plan adopts the state of the old plan's node with the same ID when the two have the same shape: the same type, the same parameters bound to pipes of the same kinds, list parameters of the same lengths, the same `:bank` for a `clip-player`, ports with the same pipe kinds and channel counts, and audio inputs fed by the same nodes. A changed constant does not change the shape: the node adopts the state and takes the new value at the swap. Every other node of the new plan fades in over the crossfade, and every node of the old plan that no new node adopts fades out.
 
 A node's ID consists of its file, the entry piece, and its instance path. The instance path is the chain of named function calls from the piece to the primitive call, each written `callee@line:column#n`. `n` counts calls from the same place under the same parent, so the eight voices that one `map` builds are numbered 0 to 7. Calls to anonymous functions add no step.
 
-The reserved argument `:key` replaces the count: `(voice f out :key 'bass)`. Give the calls in a `map` keys so that each node keeps its ID, and therefore its state across swaps, when the items are reordered. A keyed call to an anonymous function adds a step named `fn`. Two calls to the same function under the same parent with the same key are an error. A key is a symbol, string, keyword, or integer. `:key` identifies what a call creates. It is accepted on calls to functions, generic functions, primitives, `mapper`, `buffer`, and the page functions, and on a call to any other builtin that is given a pipe argument. On any other builtin call, or on a call made outside a piece build, it is an error.
+The reserved argument `:key` replaces the count: `(voice f out :key 'bass)`. Give the calls in a `map` keys so that each node keeps its ID, and therefore its state across swaps, when the items are reordered. A key does not replace the position: an edit that moves a call's start, such as a line added above it, re-indenting, or Format Document, gives its nodes new IDs. A keyed call to an anonymous function adds a step named `fn`. Two calls to the same function under the same parent with the same key are an error. A key is a symbol, string, keyword, or integer. `:key` identifies what a call creates. It is accepted on calls to functions, generic functions, primitives, `mapper`, `buffer`, and the page functions, and on a call to any other builtin that is given a pipe argument. On any other builtin call, or on a call made outside a piece build, it is an error.
 
 A keyword argument given twice in one call, including `:key` and the options of `pipe`, is an error at its second occurrence.
 

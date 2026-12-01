@@ -1,10 +1,36 @@
 # Installing
 
-This chapter shows how to build the Espresso server and client from source, build the GUI editor, and run the test suite.
+This chapter shows how to download Espresso, build the server and client from source, build the GUI editor, and run the test suite.
 
-Espresso is built from source with CMake. The build produces two programs in `build/bin/`: the server, `espresso-server`, and the client, `espresso-client`. It also prepares the GUI editor, which Cargo builds. The programs run from the build directory. The build has no install step.
+From source, Espresso builds with CMake. The build produces two programs in `build/bin/`: the server, `espresso-server`, and the client, `espresso-client`. It also prepares the GUI editor, which Cargo builds. The programs run from the build directory. The build has no install step.
 
 Linux is the release platform. On macOS, the same programs build and run from the build directory. `scripts/macos-app.sh` packages them as a signed application bundle ([Package the editor](#package-the-editor)).
+
+## Download
+
+Each release on the [releases page](https://github.com/victor-almaraz/mpcs-51238-final-project/releases/latest) holds the packages for x86_64 computers and a `SHA256SUMS` file:
+
+| Package | System | Install |
+|---|---|---|
+| `espresso-VERSION-x86_64.dmg` | macOS 13 or later | Open the disk image and drag Espresso to Applications |
+| `espresso-VERSION-x86_64.AppImage` | Linux with glibc 2.35 or later | Make it executable with `chmod +x`, and run it |
+| `espresso_VERSION_amd64.deb` | Ubuntu 22.04 or later, Debian 12 or later | `sudo apt install ./espresso_VERSION_amd64.deb` |
+
+Check a download against `SHA256SUMS` in the folder that holds both. On Linux:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+On macOS:
+
+```bash
+shasum -a 256 -c --ignore-missing SHA256SUMS
+```
+
+The macOS application is signed ad hoc, so macOS asks before opening it the first time ([Package the editor](#package-the-editor)).
+
+After installing, start Espresso from the applications menu or Launchpad, or run the AppImage. The `.deb` installs `espresso-editor`, `espresso-server`, and `espresso-client` in `/usr/bin`, and the macOS application holds them in `Espresso.app/Contents/MacOS/`. With a package installed, continue at [A first piece](first-piece.md). The rest of this chapter builds Espresso from source.
 
 ## Requirements
 
@@ -60,7 +86,7 @@ Install these tools to build on macOS.
 - CMake, Ninja, and OpenSSL from Homebrew: `brew install cmake ninja openssl@3`
 - Optional: Homebrew LLVM (`brew install llvm`) for clang-format, clang-tidy, and RealtimeSanitizer, which Apple's toolchain does not include
 
-CMake finds Homebrew's `openssl@3` in `/opt/homebrew` or `/usr/local`. To use an OpenSSL in another location, set `-DOPENSSL_ROOT_DIR=DIR`. The server uses Core Audio through JUCE and does not use JACK or ALSA. Audio input needs microphone permission for the terminal application (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
+CMake finds Homebrew's `openssl@3` in `/opt/homebrew` or `/usr/local`. To use an OpenSSL in another location, set `-DOPENSSL_ROOT_DIR=DIR`. The server uses Core Audio through JUCE and does not use JACK or ALSA. Audio input needs microphone permission for the application that started the server: Espresso, or the terminal for a server started from one (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
 
 ## Build Espresso
 
@@ -120,9 +146,9 @@ Build the Linux packages, an AppImage and a Debian package:
 scripts/appimage.sh
 ```
 
-With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file` and `patchelf`. `--native` builds on the host even when Docker is installed. The script prints the packages' paths, `build-package-linux/espresso-VERSION-ARCH.AppImage` and `build-package-linux/espresso_VERSION_DEBARCH.deb`, where ARCH is the machine's architecture, such as `x86_64`, and DEBARCH is its Debian name, such as `amd64`.
+With Docker installed, on Linux or macOS, the script builds in an Ubuntu 22.04 container that it prepares, and the host needs nothing else. Without Docker, on Linux, the script builds with the host's tools: the requirements of the C++ build and of the GUI editor, and `file`, `patchelf`, and binutils. The glibc of that host sets the oldest glibc the packages run on, and the package audit fails a build that needs one newer than 2.35. `--native` builds on the host even when Docker is installed. The script prints the packages' paths, `build-package-linux/espresso-VERSION-ARCH.AppImage` and `build-package-linux/espresso_VERSION_DEBARCH.deb`, where ARCH is the machine's architecture, such as `x86_64`, and DEBARCH is its Debian name, such as `amd64`.
 
-The AppImage carries the editor's libraries and runs on distributions with glibc 2.35 or later. The Debian package installs the editor, the server, and the client in `/usr/bin`, and the editor in the desktop's application list. It names the libraries it needs as packages, which `apt` installs with it, and installs on Ubuntu 22.04 and later, and Debian 12 and later:
+The AppImage carries the editor's libraries, except the accessibility bridge (`libatk-bridge` and `libatspi`), which must match the system's and comes from it. Built with Docker, it runs on distributions with glibc 2.35 or later. The Debian package installs the editor, the server, and the client in `/usr/bin`, and the editor in the desktop's application list. It names the libraries it needs as packages, which `apt` installs with it, and installs on Ubuntu 22.04 and later, and Debian 12 and later:
 
 ```bash
 sudo apt install ./build-package-linux/espresso_VERSION_DEBARCH.deb
@@ -130,7 +156,7 @@ sudo apt install ./build-package-linux/espresso_VERSION_DEBARCH.deb
 
 The package recommends PipeWire's JACK interface (`pipewire-jack`) or JACK's library (`libjack-jackd2-0`), through which the server opens audio devices ([Playing](playing.md#the-server)).
 
-`scripts/appimage.sh` checks both packages with `scripts/audit-package.sh`: their architecture, the newest glibc they need, their desktop files, a headless run, and, for the Debian package, the packages it depends on. A failed check fails the build. The script then writes the SHA-256 of both packages to `build-package-linux/SHA256SUMS`. Check a download against it in the folder that holds both:
+`scripts/appimage.sh` checks both packages with `scripts/audit-package.sh`: their architecture, the newest glibc they need, their desktop files, and a headless run; that the AppImage carries no accessibility bridge; and that the Debian package installs the three programs in `/usr/bin` and depends on the packages they need. A failed check fails the build. The script then writes the SHA-256 of both packages to `build-package-linux/SHA256SUMS`. Check a download against it in the folder that holds both:
 
 ```bash
 sha256sum -c SHA256SUMS

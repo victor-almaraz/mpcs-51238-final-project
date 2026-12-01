@@ -9,7 +9,7 @@
 ;;
 ;; Its page, drawn from the layout below, is the string synthesizer's
 ;; panel and its reverb pedal: the strings' volume, and the reverb's size, damping,
-;; and mix and a footswitch that bypasses it; the panel shows the velocity the last
+;; and mix and a footswitch that switches it off; the panel shows the velocity the last
 ;; edit played and the output's level, and the stream's screen
 ;; (ui/script.js and ui/style.css) the edits a second and the last edit's
 ;; size. Without the page, the knobs keep the values written here.

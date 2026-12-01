@@ -84,7 +84,7 @@ The server runs the engine on a timer. It answers the client-server protocol as 
 
 Keep a seed to repeat a piece's random choices, or change it to hear another performance.
 
-Every random generator in a piece, such as `noise`, `chance`, or the jitter of `grains`, is seeded from the project's seed and from its node's ID. The project's seed is `:seed` in `project.lisp`, or `--seed`. The same IR and seed therefore always render the same file, at every `--threads` count. A different seed produces another performance of the same piece.
+Every random generator in a piece, such as `noise`, `chance`, or the jitter of `grains`, is seeded from the project's seed and from its node's ID. The project's seed is `:seed` in `project.lisp`, or `--seed`. The seed is part of the IR. A render of the same IR and project files, with the same sample rate, block size, output count, length, `--events` file, and `--input` file, is therefore the same file, bit for bit, at every `--threads` count. The sample rate and block size count because feedback pipes delay by one block and events land at block boundaries. A live performance can differ from a render: its input arrives as played, and its device may choose another sample rate or block size. A different seed produces another performance of the same piece.
 
 ## Render offline
 
@@ -96,7 +96,7 @@ build/bin/espresso-server --render piece.ir.json --out piece.wav [--seconds S] [
                       [--threads N] [--events FILE] [--input AUDIO_FILE]
 ```
 
-The server plays an IR file without a device and writes a 32-bit float WAV file. `-` reads the IR from standard input. By default, the file is 10 seconds long, at 48 kHz, with 2 channels. The same IR and seed produce identical files at every `--threads` count.
+The server plays an IR file without a device and writes a 32-bit float WAV file. `-` reads the IR from standard input. By default, the file is 10 seconds long, at 48 kHz, with 2 channels. `--seconds` must cover a piece's tail, which is otherwise cut off. Each `audio-out` limits its signal to its `:ceiling`, full scale by default, and the server clamps every output channel to full scale, so the file has no sample above full scale. [Seeds and determinism](#seeds-and-determinism) states when two renders are identical.
 
 With `--profile`, the server prints to standard error the time the nodes took in their blocks. It prints the total time as a share of the audio's length, the time for each primitive type, and the ten slowest nodes by ID. With several threads, the total is the sum of the time on every thread.
 

@@ -7,7 +7,7 @@
 ;; bend; the filter's cutoff, the brightness, which adds to the modulation
 ;; wheel, and the resonance; the envelope; the volume; the output's level; and a keyboard
 ;; that plays the voices as the MIDI keyboard does. The pedal, the chain's,
-;; holds the reverb's size, damping, and mix and a footswitch that bypasses it; the
+;; holds the reverb's size, damping, and mix and a footswitch that switches it off; the
 ;; reverb runs on both sides of the instrument at once. Its screen
 ;; (ui/script.js and ui/style.css) draws the hundred oscillators' detuning.
 ;; Without the page, the knobs keep the values written here.

@@ -1,12 +1,12 @@
 # The GUI editor
 
-The GUI editor lets you write a piece, play it, and change it while it plays, all in one desktop window. You can also open the piece's page beside the code and read the language reference without leaving the editor.
+The GUI editor is a desktop window in which to write a piece, play it, and change it while it plays. It also shows the piece's page beside the code, and the language reference.
 
 The editor is a desktop application built with Tauri. Its interface is a web page shown in the system's webview. Behind the interface, the editor runs the client as its sidecar. The sidecar reads and writes the project's files, compiles the project, and talks to the server. [Installing](installing.md#build-the-gui-editor) describes how to build the editor.
 
 The editor opens the project given on its command line (`espresso-editor PROJECT`). Without one, the window opens with no folder and offers Open Folder, New Project, Open Example, and the recent folders. The editor starts the bundled `espresso-server` and stops it when the window closes. The server reads no project from disk: with each piece, the editor sends it the samples, clips, and page files the piece uses, and writes the files the piece saves, such as a page's clips and saved buffers, into the project. When another `espresso-server` is already listening on the port, the editor plays on that server and leaves it running. Closing the window while a piece plays there stops the piece with the Play options' crossfade first.
 
-This page writes keys as they are on Linux. On macOS, ⌘ replaces Ctrl in the keys that every scheme shares and in the CUA scheme's keys. Ctrl+Tab and Ctrl+Shift+Tab are exceptions and keep Ctrl. The Emacs, Vim, and nano schemes' own keys also keep Ctrl. On macOS, the CUA scheme uses different keys for five commands: Ctrl+- and Ctrl+Shift+- for Back and Forward, Ctrl+⌘F for Fullscreen, and Ctrl+Shift+Right and Ctrl+Shift+Left for Expand Selection and Shrink Selection.
+This page writes keys as they are on Linux. On macOS, ⌘ replaces Ctrl in the keys that every scheme shares and in the CUA scheme's keys. Ctrl+Tab, Ctrl+Shift+Tab, and Ctrl+1 through Ctrl+9 are exceptions and keep Ctrl. The Emacs, Vim, and nano schemes' own keys also keep Ctrl. On macOS, the CUA scheme uses different keys for five commands: Ctrl+- and Ctrl+Shift+- for Back and Forward, Ctrl+⌘F for Fullscreen, and Ctrl+Shift+Right and Ctrl+Shift+Left for Expand Selection and Shrink Selection.
 
 ## The window
 
@@ -26,7 +26,7 @@ In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the 
 
 The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux it is a bar inside the window. On macOS it is the system's menu bar, which adds the Espresso and Window menus. A menu item shows its key in the current scheme when that key is a single chord.
 
-Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file or a folder in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
+Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file or a folder in the side bar, the side bar's empty space, a tab, the page's tab, a reference opened from Help, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
 
 - In a file's context menu: Open to the Side, Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
 - In the code's context menu: Rename Symbol….
@@ -76,7 +76,7 @@ Quitting, or opening another project, asks once about all files with unsaved cha
 
 Show files side by side, or one above another, in editor groups. Each group has its own tab bar, and the group with the focus is the one that commands and newly opened files use. Its current tab is drawn with a line along its top.
 
-- **Split Editor** (Ctrl+\\ in the CUA scheme, or the Split Editor button at the end of the top bar) opens the current file in a new group to the right. **Split Editor Down** opens it in a new group below. Both are in View → Editor Layout. A tab's context menu has Split Right and Split Down for that tab's file.
+- **Split Editor** (Ctrl+\\ in the CUA scheme, or the Split Editor button in the top bar, before Side Bar and Panel) opens the current file in a new group to the right. **Split Editor Down** opens it in a new group below. Both are in View → Editor Layout. A tab's context menu has Split Right and Split Down for that tab's file.
 - **Open to the Side** (in a file's context menu, Alt+click, or Ctrl+Enter in the side bar) opens a file in the next group after the focused one, or in a new group to its right.
 - A file open in two groups is one document: an edit in one group shows in the other, and Undo in either takes back the last edit, wherever it was made.
 - Click in a group to give it the focus. Ctrl+1 through Ctrl+9 focus the first nine groups, with Ctrl on macOS too. While a file or the page is open in the focused group, the number after the last group opens a new group to the right. The Emacs scheme keeps Ctrl with a digit as its numeric argument.
@@ -96,14 +96,14 @@ Play the project, then change the code and update it while it plays.
 | Play (Ctrl+Shift+Space) | Compiles the project, with the unsaved text of every open `.lisp` file, and plays it |
 | Update (Ctrl+Shift+Space) | Play, while a piece plays. The server swaps in the new graph |
 | Stop (F6) | Stops the piece, fading it out over the crossfade |
-| Evaluate Form | Checks the syntax of the top-level form at the cursor, then plays as Play does. The form's lines flash |
+| Evaluate Form | Checks the syntax of the top-level form at the cursor, then compiles and updates the whole project, as Play does. The form's lines flash |
 | Evaluate Last Form | Evaluate Form, for the form that ends at or before the cursor |
 | Update on Save | A check item. Each save while a piece plays updates it |
 
 The top bar's ▾ Play Options menu contains three settings:
 
 - The crossfade: No Crossfade, 50 ms, 250 ms, or 1 s.
-- The quantize grid: None, Beat, or Bar. Beat and Bar delay a swap to the next beat or bar of the server's beat clock.
+- The quantize grid: None, Beat, or Bar. Beat and Bar delay a swap to the next beat or bar of the server's beat clock. A compiled piece has 4 beats to a bar.
 - Update on Save.
 
 Preferences contains the same settings.
@@ -152,7 +152,7 @@ Complete names, fold forms, search, and jump to definitions as you write.
 
 - **Completion.** As you type a word, the editor offers completions. They come from the names bound around the cursor, the definitions in the open files and the standard library, and the language's forms, builtins, and primitives. After a `:`, it offers the keywords that the call accepts. These are a primitive's parameters and ports, the `:initarg`s of the class that a `make` call specifies, or a function's `&key` parameters. After a choice parameter, it offers that parameter's choices. In the CUA and Vim schemes, Ctrl+Space opens the completions.
 - **Folding.** A list, a vector, or a `#| |#` comment that spans several lines can be folded. Use the chevron beside its first line, or View → Folding: Fold, Unfold, Fold All, and Unfold All.
-- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… opens the side bar's Search view. A selection on one line goes into its field and is searched at once. Otherwise the search runs as you type, with Match Case, Match Whole Word, and Regular Expression options. It searches open files as they are in the editor, including unsaved changes. The matches are listed under their files; a click on a file's row folds or unfolds its matches, and a click on a match opens it. View → Show Files and Show Search switch the side bar's view. The arrow before the field shows the Replace field: Replace All puts the replacement in place of every match in the project. With Regular Expression, `$1` and the like in the replacement stand for the match's groups. A file that is not open opens in a tab, and every changed file stays unsaved until it is saved, so Undo takes a file's replacements back.
+- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… opens the side bar's Search view. A selection on one line goes into its field and is searched at once. Otherwise the search runs as you type, with Match Case, Match Whole Word, and Regular Expression options. It searches every text file of the project, and open files as they are in the editor, including unsaved changes. The matches are listed under their files; a click on a file's row folds or unfolds its matches, and a click on a match opens it. View → Show Files and Show Search switch the side bar's view. The arrow before the field shows the Replace field: Replace All puts the replacement in place of every match in the project. With Regular Expression, `$1` and the like in the replacement stand for the match's groups. A file that is not open opens in a tab, and every changed file stays unsaved until it is saved, so Undo takes a file's replacements back.
 - **Go to File…** (the command center) finds a file by name. In its field, `name:12` opens the file at line 12, `:12` goes to line 12 of the current file, `@` lists the current file's definitions, and `>` lists the commands.
 - **Go to Definition** (F12) goes to the definition of the name at the cursor. It searches the open files first, then the rest of the project. A name defined by the standard library opens the library file's source, read-only, at its definition. For a name built into the language, a toast says so. Back and Forward move through the places visited.
 - **Look Up** (Shift+F1, the code's context menu, or Help → Look Up) shows the reference entry of the name at the cursor, or of the selected name, in a box at the name. For a form, a builtin, or a primitive, the box shows its signature and meaning from the language reference, or, for a primitive that the reference does not list, a signature from the primitive's parameters. For a function or class of the standard library, it shows the library reference's entry, or else the line that defines it. For one of the project, it shows the line that defines it. Every form and builtin has an example in the box. The box's buttons open the reference at the entry's section, copy the example, and go to the definition. Escape, an edit, or moving the cursor off the name closes it.

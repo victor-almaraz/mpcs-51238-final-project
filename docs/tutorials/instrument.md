@@ -2,7 +2,7 @@
 
 The finished piece is an eight-voice synthesizer that you play from a MIDI keyboard or from a keyboard on a page. Its sound passes through tremolo, chorus, echo, and reverb pedals, and an LFO sweeps its filter once every five seconds.
 
-The tutorial builds the piece in four stages. It starts with a standard-library synthesizer played from a MIDI keyboard. It then adds a page with a keyboard and a pedalboard of effects. Next, a modulator moves the filter. Last, you write an effect of your own. The tutorial assumes [A first piece](../guide/first-piece.md) and a MIDI keyboard connected to the machine.
+The tutorial builds the piece in four stages. It starts with a standard-library synthesizer played from a MIDI keyboard. It then adds a page with a keyboard and a pedalboard of effects. Next, a modulator moves the filter. Last, it adds an effect of its own. The tutorial assumes [A first piece](../guide/first-piece.md). The first stage plays only from a MIDI keyboard and is silent without one; the second stage adds a keyboard on the page.
 
 ## Play a synthesizer from a MIDI keyboard
 
@@ -39,7 +39,7 @@ Play the piece as [Play the piece](../guide/first-piece.md#play-the-piece) in A 
 build/bin/espresso-client --compile pedals/main.lisp | build/bin/espresso-server --root pedals --play -
 ```
 
-If you plug in a keyboard while the piece plays, the server opens it within 2 seconds. The synthesizer's settings are the constants written in `make`. An offline render of the piece is silent, because its only notes come from the keyboard.
+A keyboard connected while the piece plays opens within 2 seconds. The synthesizer's settings are the constants written in `make`. An offline render of the piece is silent, because its only notes come from the keyboard.
 
 ## Add a page and pedals
 
@@ -126,8 +126,8 @@ Replace `main.lisp` with:
     (page panel board)))
 ```
 
-- `(make lfo-mod :rate 0.2hz :shape ':triangle)` creates a [modulator](../library.md#stdmodulators). It produces a triangle wave from 0 to 1, one cycle every five seconds. The shape is a keyword value, so it is quoted.
-- `(modulate synth 'cutoff wobble 0.3)` records that the LFO moves the Cutoff knob by 0.3 of its travel. An LFO is bipolar, so the cutoff sweeps half that amount to either side of the knob's value. The Cutoff knob runs from 50 Hz to 8 kHz on an exponential scale. Around 800 Hz, the cutoff therefore sweeps from about 370 Hz to 1.7 kHz. `play` applies the modulation, so `synth-panel` draws the slot and `modulate` modulates it before `play`.
+- `(make lfo-mod :rate 0.2hz :shape ':triangle)` creates a [modulator](../library.md#stdmodulators). Its signal is a triangle wave, one cycle every five seconds. The shape is a keyword value, so it is quoted.
+- `(modulate synth 'cutoff wobble 0.3)` records that the LFO moves the Cutoff knob by 0.3 of its travel. An LFO is bipolar by default, so the cutoff sweeps half that amount to either side of the knob's value. The Cutoff knob runs from 50 Hz to 8 kHz on an exponential scale. Around 800 Hz, the cutoff therefore sweeps from about 370 Hz to 1.7 kHz. The modulation takes effect when `play` builds the synthesizer, so `modulate` must come before `play`, and `synth-panel` draws the modulated knob.
 - `(section "LFO" wobble)` draws the modulator's Rate and Depth knobs in the synth panel. The modulator's shape is fixed when its signal is built, and it has no knob.
 - `modulate` returns the instance, so it can stand in place of `make`. Here the chorus's mix follows the same LFO, by 0.2 of its travel.
 
@@ -182,7 +182,7 @@ An effect is a class. A subclass of `effect` whose slots have `:control` options
 ```
 
 - `(defclass tremolo (effect) ...)` defines the effect. The `:control` option of the `rate` slot specifies the knob that the pedal draws. The knob is labelled Rate after the slot and starts at the slot's value, 6 Hz here. The class inherits the `mix` slot of `effect` and that slot's knob. The accessor `rate` is a generic function. Other classes with a slot of that name, such as `chorus` and `lfo-mod`, share it.
-- `process` writes the wet signal. The `lfo` primitive swings from 0 to 1 at the knob's rate, and `gain` scales the input by it. The `:around` method on `effect` crossfades the dry input and the wet signal by the mix. The Mix knob therefore sets the tremolo's depth. At a mix of 0.6, the level falls to 40% at the bottom of each cycle.
+- `process` writes the wet signal. The `lfo` primitive swings from 0 to 1 at the knob's rate, and `gain` scales the input by it. The `:around` method on `effect` mixes the dry input at 1 - mix with the wet signal at the mix while the pedal is on. The Mix knob therefore sets the tremolo's depth. At a mix of 0.6, the level falls to 40% at the bottom of each cycle.
 - `(make tremolo :rate 6hz :mix 0.6)` in `chain` puts the tremolo first on the pedalboard. Its pedal is labelled Tremolo and has a Rate knob, a Mix knob, and a footswitch. The footswitch switches it off, so the tremolo then passes its dry input.
 
 [Classes and generic functions](../language.md#classes-and-generic-functions) describes `defclass`, `defmethod`, and the order in which methods run.

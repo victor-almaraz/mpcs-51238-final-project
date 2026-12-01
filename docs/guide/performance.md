@@ -1,8 +1,8 @@
 # Performance
 
-This chapter shows how to set up a Linux system so that the server meets its deadlines, and how to watch its load while a piece plays.
+This chapter shows how to set up a Linux system so that the server meets its deadlines, how to watch its load while a piece plays, and how the server spreads a block across processors.
 
-A block of audio is due once every block period. At 48 kHz, a block of 256 samples has a period of 5.3 ms. The server must compute each block within its period. Otherwise, the device plays a gap, called an xrun. This chapter also describes how the server spreads a block across processors.
+A block of audio is due once every block period. At 48 kHz, a block of 256 samples has a period of 5.3 ms. The engine must compute each block within its period. A block that it does not finish in time is a missed deadline. A gap that the device reports is an xrun.
 
 ## Threads
 

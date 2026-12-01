@@ -129,7 +129,7 @@ plutil -replace LSMinimumSystemVersion -string "$minimum" "$plist"
 # only when its Info.plist says why.
 plutil -remove NSMicrophoneUsageDescription "$plist" >/dev/null 2>&1 || true
 plutil -insert NSMicrophoneUsageDescription -string \
-    "espresso records from audio inputs when a piece reads them." "$plist"
+    "Espresso records from audio inputs when a piece reads them." "$plist"
 # The hardened runtime grants the audio inputs only by this entitlement.
 entitlements="$tree/entitlements.plist"
 cat >"$entitlements" <<'PLIST'

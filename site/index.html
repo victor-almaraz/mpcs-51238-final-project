@@ -24,7 +24,8 @@
     <h1>A music workstation<br><em>you program in Lisp</em></h1>
     <p>Espresso runs on Linux first, and on macOS. Build synthesizers and effect chains from oscillators, filters, and delays. Play them from a MIDI keyboard, sound files, live web data, chance, or a sequencer. Change the code while it plays, and hear the change without stopping the sound.</p>
     <div class="actions">
-      <a class="button primary" href="docs/guide/first-piece.html">Write your first piece</a>
+      <a class="button primary" href="https://github.com/victor-almaraz/mpcs-51238-final-project/releases/latest">Download for macOS and Linux</a>
+      <a class="button" href="docs/guide/first-piece.html">Write your first piece</a>
       <a class="button" href="docs/index.html">Read the manual</a>
       <a class="button" href="https://github.com/victor-almaraz/mpcs-51238-final-project">Get the source</a>
     </div>
@@ -34,15 +35,15 @@
         <source media="(max-width: 560px)" srcset="images/editor-narrow.png" width="720" height="540">
         <img src="images/editor.png" width="1920" height="1200" alt="The Espresso editor while a piece plays, with the Update and Stop buttons, a project's files, and a Lisp file.">
       </picture>
-      <figcaption>The editor while a piece plays. Update swaps in a change without stopping the sound.</figcaption>
+      <figcaption>The editor while a piece plays.</figcaption>
     </figure>
   </div>
 
   <section>
     <h2>Build instruments and effects</h2>
-    <p>An instrument or an effect is a class that connects primitives. Give a slot a control, and it appears on the piece's page as a knob, a slider, or a toggle. Instruments draw as synthesizer panels, and effect chains as pedalboards.</p>
+    <p>Write an instrument or an effect as a class that connects building blocks. Give one of its settings a control, and it appears as a knob, a slider, or a toggle on the piece's page, which opens in the editor or a browser while the piece plays. Instruments draw as synthesizer panels, and effect chains as pedalboards.</p>
     <ul class="specs">
-      <li><strong>Primitives</strong> 80, from oscillators, filters, and envelopes to sample buffers and FFT processors</li>
+      <li><strong>Building blocks</strong> <a href="docs/reference/primitives.html">80 primitives</a>, from oscillators, filters, and envelopes to sample buffers and FFT processors</li>
       <li><strong>Instruments</strong> Subtractive, FM, plucked string, sampler, and drum kit</li>
       <li><strong>Effects</strong> Echo, chorus, reverb, overdrive, granular delay, spectral delay, and freeze</li>
       <li><strong>Modulators</strong> LFO, random, envelope, envelope follower, and step</li>
@@ -87,19 +88,19 @@
 
   <section>
     <h2>Decide how it plays</h2>
-    <p>Mix three kinds of music in one piece.</p>
+    <p>Combine recordings, chance, and sequencing in one piece.</p>
     <div class="cards">
       <div class="card">
         <h3>Acousmatic</h3>
-        <p>Load recordings, then play, granulate, delay, or freeze them. Play live or render to a file.</p>
+        <p>Play and transform recordings: granulate, delay, or freeze them, live or rendered to a file.</p>
       </div>
       <div class="card">
         <h3>Aleatory</h3>
-        <p>Leave choices to seeded chance, random sequences, or live data: the weather, Wikimedia edits, Bluesky posts.</p>
+        <p>Let chance or live data choose: seeded random values and sequences, or the weather, Wikimedia edits, and Bluesky posts.</p>
       </div>
       <div class="card">
         <h3>Automatic</h3>
-        <p>Run sequencers, metronomes, and MIDI clip loops on a beat clock at the piece's tempo, and let modulators turn the knobs.</p>
+        <p>Run sequencers, metronomes, and MIDI clip loops on one beat clock at the piece's tempo, and let modulators turn the knobs.</p>
       </div>
     </div>
   </section>
@@ -108,7 +109,7 @@
     <h2>Edit while it plays</h2>
     <div class="split">
       <div>
-        <p>Press Play to start a piece. Change the code and press Update. Parts you didn't touch keep their state, and changed parts crossfade in. Errors and warnings show at the line that caused them.</p>
+        <p>Press Play to start a piece. Change the code and press Update. Each part of a piece is identified by where its code is, so the parts you didn't change keep their state. Changed parts crossfade in, over 50 ms by default, and an update can wait for the next beat or bar. Errors and warnings show at the line that caused them.</p>
         <ul class="specs">
           <li><strong>Completion</strong> Forms, primitives, and the keywords of each call</li>
           <li><strong>Key schemes</strong> CUA, Emacs, Vim, and nano</li>
@@ -125,8 +126,8 @@
   </section>
 
   <section>
-    <h2>Make music on the computer you have</h2>
-    <p>Espresso is made for Linux first: it is what its author runs, and it is often the only way to keep an old computer useful. Espresso runs well on a nine-year-old laptop running Debian. You don't need an expensive synthesizer or a new computer. Espresso and Audacity on an old Linux laptop are enough to make music.</p>
+    <h2>Run it on an older computer</h2>
+    <p>With Audacity for recording and editing, an old Linux laptop is enough to make music, with no synthesizer or new computer to buy.</p>
   </section>
 
   <section>
@@ -134,15 +135,15 @@
     <div class="cards">
       <div class="card">
         <h3>Native engine</h3>
-        <p>C++, on PipeWire through JACK on Linux and Core Audio on macOS. The audio thread never allocates memory or takes a lock. New plans reach it through lock-free queues.</p>
+        <p>As in SuperCollider, a client compiles the code and a separate audio server plays it. The server is C++, on PipeWire through JACK on Linux and Core Audio on macOS, and its audio thread never allocates memory or takes a lock.</p>
       </div>
       <div class="card">
         <h3>Multicore</h3>
-        <p>Independent parts of a piece run on worker threads. The output is bit-identical at any thread count.</p>
+        <p>Independent parts of a piece run on worker threads, and the output is the same, bit for bit, at any thread count.</p>
       </div>
       <div class="card">
         <h3>Repeatable</h3>
-        <p>The same piece and seed render the same file every time. Change the seed for a different performance.</p>
+        <p>A piece without live input, such as MIDI, audio, or web data, renders the same file every time for the same seed. Change the seed for a different performance.</p>
       </div>
     </div>
   </section>
@@ -150,7 +151,7 @@
   <section>
     <h2>Get started</h2>
     <div class="start">
-      <a href="docs/guide/installing.html"><strong>Install</strong><span>Build from source on Linux or macOS</span></a>
+      <a href="docs/guide/installing.html"><strong>Install</strong><span>Download for macOS and Linux, or build from source</span></a>
       <a href="docs/guide/first-piece.html"><strong>Your first piece</strong><span>Play a tone, add a knob, change it while it plays</span></a>
       <a href="docs/tutorials/instrument.html"><strong>Tutorials</strong><span>Pedals, web data, samples, and clip loops</span></a>
       <a href="docs/language.html"><strong>Language reference</strong><span>Forms, pipes, units, and page controls, with a link to the primitive reference</span></a>

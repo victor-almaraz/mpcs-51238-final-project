@@ -12,7 +12,7 @@ The server opens one audio device at startup. The device is the system's default
 
 On Linux, the server opens its audio device through JACK, using either PipeWire's JACK interface (`pipewire-jack`) or a JACK server. JACK runs the device callback on a real-time thread. When no JACK server lists a device, the server reports this and opens the device through ALSA instead. ALSA's callback thread runs without real-time priority. A `--device` name that JACK does not list selects an ALSA device. JACK and PipeWire list the server as the client `espresso-server`, so `pw-top` shows its load and xruns.
 
-On macOS, the server uses Core Audio. Audio input needs microphone permission for the terminal application (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
+On macOS, the server uses Core Audio. Audio input needs microphone permission for the application that started the server: Espresso, or the terminal for a server started from one (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
 
 `audio-in` reads device inputs into its pipe, and `audio-out` writes its pipe to device outputs. Each channel of the pipe uses one device channel, starting at `:channel`. Channels are counted from 0, so a stereo pipe on `:channel 0` plays on outputs 0 and 1. Every `audio-out` limits its signal to its `:ceiling`, which is full scale by default. If an `audio-out` receives infinite or NaN samples, it mutes itself and reports the node in the editor's console.
 

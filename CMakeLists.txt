@@ -18,11 +18,11 @@ endif()
 # The oldest compilers the project is built and tested with
 # (docs/guide/installing.md). Ubuntu 22.04's default compiler is GCC 11.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 12)
-    message(FATAL_ERROR "espresso needs GCC 12 or later; ${CMAKE_CXX_COMPILER} is GCC ${CMAKE_CXX_COMPILER_VERSION}. "
+    message(FATAL_ERROR "Espresso needs GCC 12 or later; ${CMAKE_CXX_COMPILER} is GCC ${CMAKE_CXX_COMPILER_VERSION}. "
                         "On Ubuntu 22.04: sudo apt install g++-12, then configure a new build tree with "
                         "CC=gcc-12 CXX=g++-12 cmake -B build -S .")
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
-    message(FATAL_ERROR "espresso needs Clang 15 or later; ${CMAKE_CXX_COMPILER} is Clang ${CMAKE_CXX_COMPILER_VERSION}.")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    message(FATAL_ERROR "Espresso needs Clang 15 or later; ${CMAKE_CXX_COMPILER} is ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)

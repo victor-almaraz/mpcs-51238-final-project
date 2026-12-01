@@ -3,15 +3,13 @@
 ![tests](docs/badges/tests.svg)
 ![coverage](docs/badges/coverage.svg)
 
-Espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, then write how they play: acousmatic, aleatory, or automatic music. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
-
-Espresso targets Linux first: it is what its author runs, and it is often the only way to keep an old computer useful. Espresso runs well on a nine-year-old laptop running Debian. With Espresso and Audacity, an old Linux laptop is enough to make music, without an expensive synthesizer.
+Espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, and compose acousmatic, aleatory, or automatic music with them. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
 
 ## Requirements
 
 - CMake 3.25 or later, a C++20 compiler (GCC 12 or later, Clang 15 or later), and Git
 - OpenSSL
-- Linux: `pkg-config` and the ALSA and JACK development packages
+- Linux: `pkg-config` and the development packages for ALSA, JACK, FreeType, and Fontconfig
 - macOS: the Xcode Command Line Tools
 
 [Installing](docs/guide/installing.md) lists the packages for each platform and the extra requirements of the GUI editor.

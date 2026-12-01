@@ -9,7 +9,7 @@
 ;; Its page, drawn from the layout below, is the FM synthesizer's panel
 ;; and its reverb pedal: the modulation index, the notes' velocity, the
 ;; envelope's attack, decay, sustain, and release, the volume, and the reverb's
-;; controls and a footswitch that bypasses it; the panel shows the output's
+;; controls and a footswitch that switches it off; the panel shows the output's
 ;; level, and the stream's screen (ui/script.js and ui/style.css) the posts
 ;; a second and the last post's note. Without the page, the knobs keep the
 ;; values written here.

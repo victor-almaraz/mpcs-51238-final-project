@@ -1,4 +1,9 @@
 {
+  "spectral-audioscape": {
+    "automated": {
+      "/freeze/hold": "every 16 beats the coin may turn the freeze over; the footswitch takes the new state"
+    }
+  },
   "rack": {
     "probes": [
       {"set": {"/cable/lfo-tri/vco1-fm": 1}, "probe": "document.querySelectorAll('#cables path').length"}

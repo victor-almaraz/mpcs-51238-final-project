@@ -20,7 +20,7 @@
 <script type="module">
   const states = ["empty", "editor", "files", "commands", "find", "lost", "server", "schemes", "page", "shortcuts",
                   "complete", "fold", "vim", "eval", "tear", "marks", "preferences", "search", "context", "treemenu",
-                  "tabmenu", "rename", "newfile", "toast", "reference", "newproject"];
+                  "tabmenu", "rename", "newfile", "toast", "reference", "newproject", "bare", "split"];
   const frame = document.getElementById("frame");
   const failures = [];
   const check = (ok, what) => { if (!ok) failures.push(what); };
@@ -72,7 +72,7 @@
     const fail = (ok, what) => check(ok, `${state}: ${what}`);
 
     // Bars, by role.
-    const bars = { ".top": u.bar, ".side .title": u.bar, ".tabs": u.bar, ".panel .bar": u.bar, ".page .bar": u.bar,
+    const bars = { ".top": u.bar, ".side .bar": u.bar, ".side .title": u.row, ".tabs": u.bar, ".panel .bar": u.bar, ".page .bar": u.bar,
                    ".banner": u.bar, ".status": u.statusHeight };
     for (const [selector, height] of Object.entries(bars)) {
       for (const bar of all(selector)) {
@@ -130,8 +130,14 @@
       }
     };
     inset(".top");
+    inset(".side .bar");
     inset(".side .title");
-    inset(".tree .row");
+    // A tree row is indented an inset more for each folder above it (aria-level).
+    for (const e of all(".tree .row")) {
+      const level = Number(e.getAttribute("aria-level") || 1) - 1;
+      const left = contentLeft(e) - e.getBoundingClientRect().left;
+      fail(near(left, u.inset * (1 + level)), `.tree .row ${name(e)} starts ${left} px in, not ${u.inset * (1 + level)}`);
+    }
     inset(".tab");
     inset(".panel .bar");
     inset(".log .msg");

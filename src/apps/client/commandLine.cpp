@@ -21,7 +21,6 @@
 #include <espresso/ir/ir.h>
 #include <espresso/page/render.h>
 #include <espresso/protocol/messages.h>
-#include <espresso/tui/app.h>
 #include <espresso/workspace/fileStore.h>
 
 #include "../arguments.h"
@@ -161,70 +160,30 @@ outcome sidecarOptions(std::span<const std::string_view> args, std::ostream& err
     return options;
 }
 
-// The editor's options, or the exit status of --help, --version, or a
-// refused argument.
-outcome editorOptions(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
-    tui::appOptions options;
-    options.link.clientVersion = ESPRESSO_VERSION;
-    bool haveRoot = false;
+// The exit status of --help, --version, or a command line without a mode.
+int otherOptions(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
     for (std::size_t i = 1; i < args.size(); ++i) {
-        const std::string_view arg = args[i];
-        if (arg == "--help" || arg == "-h") {
+        if (args[i] == "--help" || args[i] == "-h") {
             usage(out);
             return 0;
         }
-        if (arg == "--version") {
+        if (args[i] == "--version") {
             out << "espresso-client " << ESPRESSO_VERSION << '\n';
             return 0;
         }
-        if (arg == "--settings") {
-            const auto value = apps::nextValue(args, i);
-            if (!value) {
-                usage(err);
-                return 2;
-            }
-            options.settingsFile = *value;
-            continue;
-        }
-        if (arg == "--port") {
-            const auto port = portOption(args, i, err);
-            if (!port) return 2;
-            options.link.server.serverPort = *port;
-            continue;
-        }
-        if (!arg.empty() && arg[0] == '-') {
-            err << "espresso-client: unknown option " << arg << '\n';
-            usage(err);
-            return 2;
-        }
-        if (!haveRoot) {
-            options.projectRoot = args[i];
-            haveRoot = true;
-        } else {
-            options.files.emplace_back(args[i]);
-        }
     }
-    std::error_code ec;
-    if (!std::filesystem::is_directory(options.projectRoot, ec)) {
-        err << "espresso-client: " << options.projectRoot.string() << " is not a directory\n";
-        return 2;
-    }
-    return options;
+    if (args.size() > 1) err << "espresso-client: unknown option " << args[1] << '\n';
+    usage(err);
+    return 2;
 }
 
 }  // namespace
 
 void usage(std::ostream& out) {
-    out << "usage: espresso-client [--settings FILE] [--port N] [PROJECT_DIR [FILE...]]\n"
-           "       espresso-client --compile FILE [--root DIR] [--entry NAME] [--seed N]\n"
+    out << "usage: espresso-client --compile FILE [--root DIR] [--entry NAME] [--seed N]\n"
            "       espresso-client --page FILE [--root DIR] [--entry NAME] [--seed N]\n"
            "       espresso-client --serve [--port N]\n"
            "\n"
-           "Opens the editor on PROJECT_DIR (default: the current directory).\n"
-           "FILEs are opened relative to PROJECT_DIR. The server is expected on\n"
-           "127.0.0.1:N (default "
-        << protocol::defaultServerPort
-        << ").\n"
            "--compile writes the IR of FILE's piece (default main) to standard output.\n"
            "DIR's project.lisp, when there is one, names the piece, the seed, and\n"
            "the page port; --entry and --seed override it.\n"
@@ -233,15 +192,17 @@ void usage(std::ostream& out) {
            "--page writes the page drawn from the piece's layout, the page the server\n"
            "serves without ui/index.html, to standard output: written to\n"
            "DIR/ui/index.html, it is the project's own page to edit.\n"
-           "--serve answers an editor's requests, JSON-RPC 2.0 messages one a line,\n"
-           "on standard input and output, in place of the terminal editor.\n";
+           "--serve answers the GUI editor's requests, JSON-RPC 2.0 messages one a\n"
+           "line, on standard input and output, with the server on\n"
+           "127.0.0.1:N (default "
+        << protocol::defaultServerPort << ").\n";
 }
 
 outcome run(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
     if (std::ranges::find(args, "--compile") != args.end()) return compileFile(args, out, err, false);
     if (std::ranges::find(args, "--page") != args.end()) return compileFile(args, out, err, true);
     if (std::ranges::find(args, "--serve") != args.end()) return sidecarOptions(args, err);
-    return editorOptions(args, out, err);
+    return otherOptions(args, out, err);
 }
 
 }  // namespace client

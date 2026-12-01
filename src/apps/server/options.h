@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -13,6 +14,7 @@
 
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 
 #include "cores.h"
 
@@ -22,6 +24,7 @@ namespace server {
 struct options {
     std::uint16_t port = protocol::defaultServerPort;  ///< `--port`: the protocol's UDP port
     std::string device;                                ///< `--device`: the audio device's name
+    std::string inputDevice;  ///< `--input-device`: the input device's name; empty: `--device`'s
     double sampleRate = 48000.0;                       ///< `--sample-rate`, in hertz
     int blockSize = 256;                               ///< `--block-size`, in samples
     int inputs = 2;                                    ///< `--inputs`: device input channels
@@ -40,7 +43,9 @@ struct options {
     std::string input;  ///< `--input`: an audio file a render takes as its device input; empty: silence
     double seconds = 10.0;     ///< `--seconds`: a render's length
     bool profile = false;      ///< `--profile`: a render prints where the nodes' time went
-    /// `--root`: the project root, against which sample paths resolve.
+    /// `--root`: the project of `--play` or `--render`, whose files they
+    /// read and under which their saves are written. A server without
+    /// `--play` reads only the files clients send (m10.md §3.2.5).
     std::string root = ".";
     /// `--buffer-memory`: the bound on live buffers, in MiB (samples.md
     /// §5.6).
@@ -65,9 +70,11 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
                          std::ostream& out, std::ostream& errors);
 
 /// The engine's options for @p o at @p sampleRate and @p blockSize:
-/// samples under `--root`, the buffer memory bound, and the threads.
-/// Workers are given real-time priority in a live engine, not in an
-/// offline render.
-primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize);
+/// samples from @p resources, the files the client sent, when given, else
+/// under `--root`; the buffer memory bound; and the threads. Workers are
+/// given real-time priority in a live engine, not in an offline render.
+primitives::engineOptions
+engineOptionsFor(const options& o, double sampleRate, int blockSize,
+                 std::shared_ptr<const protocol::resourceStore> resources = nullptr);
 
 }  // namespace server

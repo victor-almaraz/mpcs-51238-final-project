@@ -1,6 +1,6 @@
-// The client's command line without a terminal: its usage, `--compile`,
-// `--help`, `--version`, and the editor's options. main() runs the editor
-// on the options; everything before it is here, under test.
+// The client's command line: its usage, `--compile`, `--page`, `--help`,
+// `--version`, and the sidecar's options. main() runs the sidecar on the
+// options; everything before it is here, under test.
 
 #pragma once
 
@@ -9,8 +9,6 @@
 #include <string_view>
 #include <variant>
 
-#include <espresso/tui/app.h>
-
 #include "serve.h"
 
 namespace client {
@@ -18,10 +16,10 @@ namespace client {
 /// Writes the client's usage to @p out.
 void usage(std::ostream& out);
 
-/// What a command line leaves to do: open the editor with these options,
-/// serve an editor's requests with these (serve.h), or exit with this
-/// status, the command having run.
-using outcome = std::variant<tui::appOptions, serveOptions, int>;
+/// What a command line leaves to do: serve the GUI editor's requests with
+/// these options (serve.h), or exit with this status, the command having
+/// run.
+using outcome = std::variant<serveOptions, int>;
 
 /// Runs the command line @p args, the program's name first, up to the
 /// editor. With `--compile FILE [--root DIR] [--entry NAME] [--seed N]`,
@@ -32,8 +30,8 @@ using outcome = std::variant<tui::appOptions, serveOptions, int>;
 /// piece has none. `--help` and `--version` write to @p out and give 0. A refused
 /// argument, or a project root that is not a directory, is reported on
 /// @p err and gives 2. `--serve [--port N]` gives the sidecar's options
-/// (tauri-editor.md §4). Any other command line gives the editor's
-/// options: `[--settings FILE] [--port N] [PROJECT_DIR [FILE...]]`.
+/// (tauri-editor.md §4). Any other command line writes the usage to @p err
+/// and gives 2.
 outcome run(std::span<const std::string_view> args, std::ostream& out, std::ostream& err);
 
 }  // namespace client

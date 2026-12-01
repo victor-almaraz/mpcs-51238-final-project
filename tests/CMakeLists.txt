@@ -37,7 +37,7 @@ function(espresso_add_tests module)
     set_property(GLOBAL APPEND PROPERTY ESPRESSO_TEST_TARGETS ${target})
 endfunction()
 
-foreach(module metadata ir page protocol primitives interpreter workspace tui server client)
+foreach(module metadata ir page protocol primitives interpreter workspace server client)
     espresso_add_tests(${module})
 endforeach()
 # The server suite also renders pieces written with the standard library,
@@ -158,6 +158,18 @@ if(ESPRESSO_CHROME)
         set(EDITOR_WEB "file://${PROJECT_SOURCE_DIR}/src/apps/editor/web")
         set(EXAMPLES "${PROJECT_SOURCE_DIR}/examples")
         set(editorPages "${CMAKE_CURRENT_BINARY_DIR}/editor")
+        # The window's connect-src, from the app's content security policy (tauri.conf.json): what the app may fetch,
+        # the page may fetch, so a fetch the app's policy blocks (its own docs/, say) fails here too. The app's own
+        # files ('self') are the editor's folder, here a file: URL. Only connect-src: the page's own scripts are inline.
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/tauri.conf.json")
+        file(READ "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/tauri.conf.json" tauriConfig)
+        string(JSON appPolicy GET "${tauriConfig}" app security csp)
+        string(REGEX MATCH "connect-src[^;]*" EDITOR_CONNECT_SRC "${appPolicy}")
+        if(NOT EDITOR_CONNECT_SRC)
+            message(FATAL_ERROR "tauri.conf.json's content security policy has no connect-src")
+        endif()
+        string(REPLACE "'self'" "'self' file:" EDITOR_CONNECT_SRC "${EDITOR_CONNECT_SRC}")
         configure_file(editor/editor_test.html.in "${editorPages}/editor_test.html" @ONLY)
         espresso_add_browser_test("editor: the window opens, edits, saves, plays, and keys each scheme (tauri-editor.md 5.2, 5.3)"
             "${editorPages}/editor_test.html" editor WINDOW 1280,800 BUDGET 20000)
@@ -174,6 +186,13 @@ if(ESPRESSO_CHROME)
         configure_file(editor/narrow_test.html.in "${editorPages}/narrow_test.html" @ONLY)
         espresso_add_browser_test("editor: the window holds at 375 px in every state (design-guide.md 4.3)"
             "${editorPages}/narrow_test.html" narrow WINDOW 800,800 BUDGET 60000)
+
+        # The worst case of the content a user has (lessons.md): every state with long
+        # names and messages, at two sizes; no text over text, none cut off without an
+        # ellipsis, no rows over rows, and nothing over a selection.
+        configure_file(editor/overflow_test.html.in "${editorPages}/overflow_test.html" @ONLY)
+        espresso_add_browser_test("editor: long names and messages neither overlap nor cut off, and a selection shows"
+            "${editorPages}/overflow_test.html" overflow WINDOW 1300,820 BUDGET 120000)
 
         # The layout's system (design-guide.md §4.1, §4.4): bars, controls, rows, and
         # insets in every screenshot state, measured against the stylesheet's units.
@@ -290,6 +309,19 @@ if(ESPRESSO_BUILD_SERVER AND ESPRESSO_BUILD_CLIENT)
             add_test(NAME "${name}"
                 COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-controls.py"
                         --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit/${folder}" -j 1
+                        --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
+            set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
+                TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})
+        endforeach()
+        # The sound audit (scripts/audit-sound.py) passes a piece at -18 LUFS
+        # with two sides and flags one that holds audio-out at its ceiling.
+        foreach(piece "level-piece;every piece passes" "hot-piece;samples at audio-out's ceiling")
+            list(GET piece 0 folder)
+            list(GET piece 1 expected)
+            set(name "apps: the sound audit on ${folder}")
+            add_test(NAME "${name}"
+                COMMAND "${ESPRESSO_PYTHON}" -I "${PROJECT_SOURCE_DIR}/scripts/audit-sound.py"
+                        --pieces "${CMAKE_CURRENT_SOURCE_DIR}/audit" --only "${folder}" -j 1
                         --server $<TARGET_FILE:espresso_server> --client $<TARGET_FILE:espresso_client>)
             set_tests_properties("${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}"
                 TIMEOUT ${ESPRESSO_CLI_TEST_TIMEOUT})

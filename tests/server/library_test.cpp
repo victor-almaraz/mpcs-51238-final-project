@@ -232,6 +232,40 @@ TEST_CASE("freeze sustains the spectrum it holds after the input stops") {
     CHECK(pitch(x, static_cast<std::size_t>(1.3 * rate), 2 * second) == Approx(1000.0).epsilon(0.01));
 }
 
+TEST_CASE(
+    "an effect switched off takes no new input: its tail rings out, and switched on it repeats only what it "
+    "was given") {
+    // At 60 BPM: on for the first beat (second), off for the second, on from the third.
+    std::vector<float> clicks(second * 3, 0.0f);
+    clicks[second / 10] = 1.0f;         // 0.1 s, while on
+    clicks[second * 135 / 100] = 1.0f;  // 1.35 s, while off
+    const auto x = render(R"(
+  (tempo 60bpm)
+  (let ((in (pipe :audio)) (out (pipe :audio)) (tick (pipe :event)) (on (pipe :control)))
+    (metro :every 1beat :out tick)
+    (sequencer :in tick :values [1 0 1] :out on)
+    (audio-in :channel 0 :out in)
+    (process (make echo :time 0.5beat :feedback 0.5 :damping 0 :mix 1 :engaged on) in out)
+    (audio-out :in out :channel 0)))",
+                          3.0, clicks);
+    const auto at = [&](double s) {
+        const auto centre = static_cast<std::size_t>(s * rate);
+        return peak(x, centre - 200, centre + 200);
+    };
+    CHECK(at(0.6) > 0.5);                                   // the first click's repeat, while on
+    CHECK(at(1.1) == Approx(0.5 * at(0.6)).epsilon(0.05));  // and its tail, rings on while off
+    CHECK(at(1.35) == Approx(1.0).epsilon(0.02));           // off: the dry click passes whole
+    CHECK(at(1.85) < 1e-3);                                 // the click it was not given is never repeated,
+    CHECK(at(2.35) < 1e-3);                                 // not even once it is on again
+    // Off for good (a constant 0): the dry input alone, at full level.
+    std::vector<float> click(second, 0.0f);
+    click[second / 10] = 1.0f;
+    const auto off =
+        render(effect("(make echo :time 0.25s :feedback 0.5 :damping 0 :mix 0.5 :engaged 0)"), 1.0, click);
+    CHECK(peak(off, second / 10 - 100, second / 10 + 100) == Approx(1.0).epsilon(0.02));
+    CHECK(peak(off, second / 10 + 1000, second) < 1e-3);
+}
+
 TEST_CASE("an effect with a mix of 0 passes its input unchanged") {
     const auto in = sine(440.0, 0.5);
     const auto x = render(effect("(make reverb :mix 0)"), 0.5, in);

@@ -1,9 +1,29 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(espresso
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Workstation for acousmatic, aleatory, and automatic music"
     LANGUAGES C CXX)
+
+# The version is written here. The GUI editor's Cargo.toml must carry the
+# same (Cargo reads no other file); its tauri.conf.json takes Cargo's, and
+# the packaging scripts read Cargo.toml.
+file(STRINGS "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/Cargo.toml" editorVersion
+     REGEX "^version = \"[^\"]+\"$" LIMIT_COUNT 1)
+if(NOT editorVersion STREQUAL "version = \"${PROJECT_VERSION}\"")
+    message(FATAL_ERROR "src/apps/editor/src-tauri/Cargo.toml says ${editorVersion}; "
+                        "CMakeLists.txt says ${PROJECT_VERSION}")
+endif()
+
+# The oldest compilers the project is built and tested with
+# (docs/guide/installing.md). Ubuntu 22.04's default compiler is GCC 11.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 12)
+    message(FATAL_ERROR "Espresso needs GCC 12 or later; ${CMAKE_CXX_COMPILER} is GCC ${CMAKE_CXX_COMPILER_VERSION}. "
+                        "On Ubuntu 22.04: sudo apt install g++-12, then configure a new build tree with "
+                        "CC=gcc-12 CXX=g++-12 cmake -B build -S .")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    message(FATAL_ERROR "Espresso needs Clang 15 or later; ${CMAKE_CXX_COMPILER} is ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

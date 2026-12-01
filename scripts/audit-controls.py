@@ -28,7 +28,10 @@ render, as a page of its own sends them when it connects, and "keys": true
 plays the chord to a piece whose page keys the audit cannot see. "input"
 names an audio file, from the repository's root, played into the piece's
 audio inputs. "ranges" gives a page of its own's control ranges, which the
-IR does not hold, as {"/address": [low, high]}; others take 0 to 1. The report goes to standard output and, in full,
+IR does not hold, as {"/address": [low, high]}; others take 0 to 1. "web"
+stands in for a piece's web source in every render, as {"url": URL,
+"every": seconds, "data": [documents], "event": name}: the documents, in
+turn, from 0.1 s on, at that interval (m10.md §4.3). The report goes to standard output and, in full,
 to build/audit/controls.json. Exits 1 when a flag is not excused.
 """
 import argparse
@@ -158,6 +161,21 @@ def render(args, piece, ir_path, name, events, seconds, sound=None):
     return read_wav(wav)[0], None
 
 
+def web_events(settings, seconds):
+    """The web data of a piece's settings ("web"), as --events lines over @p seconds."""
+    web = settings.get("web")
+    if not web:
+        return []
+    events, t, i = [], 0.1, 0
+    while t < seconds:
+        line = {"t": round(t, 3), "web": web["url"], "data": web["data"][i % len(web["data"])]}
+        if web.get("event"):
+            line["event"] = web["event"]
+        events.append(line)
+        t, i = t + web["every"], i + 1
+    return events
+
+
 def excused(allow, piece_name, address):
     for pattern, reason in allow.get(piece_name, {}).get("excused", {}).items():
         if fnmatch.fnmatchcase(address, pattern):
@@ -184,10 +202,11 @@ def audit_piece(args, allow, folder, pool):
     settings = allow.get(name, {})
     keys = [{"t": t, "address": "/note", "args": [n, v]} for t, n, v in CHORD] \
         if has_keys(ir) or settings.get("keys") else []
+    seconds = allow.get(name, {}).get("seconds", args.seconds)
     start = [{"t": 0, "address": a, "args": [v]} for a, v in settings.get("start", {}).items()]
+    start += web_events(settings, seconds)
     sound = os.path.join(ROOT, settings["input"]) if settings.get("input") else None
     controls = [(a, l, *settings.get("ranges", {}).get(a, (lo, hi)), n) for a, l, lo, hi, n in controls_of(ir)]
-    seconds = allow.get(name, {}).get("seconds", args.seconds)
     result["seconds"] = seconds
     jobs = {}
     for address, label, low, high, count in controls:

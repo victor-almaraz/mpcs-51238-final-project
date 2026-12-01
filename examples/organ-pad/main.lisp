@@ -17,9 +17,9 @@
 ;; soft flute; the registration, which morphs from them to the full chorus
 ;; and adds to wheel A, the sum kept within 0 to 1; the drawbars' drift;
 ;; the attack, the release, and the volume; the output's level; and a
-;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its mix, the tape loop its
+;; keyboard that plays the voices as the MIDI keyboard does. The rotary pedal holds its Fast switch and mix, the tape loop its
 ;; repeats, which add to wheel B as the registration adds to wheel A, its
-;; damping, and its mix, and the reverb its damping and mix; each pedal's
+;; damping, and its mix, and the reverb its size, damping, and mix; each pedal's
 ;; footswitch bypasses it. The pedals are the chain's, drawn from the
 ;; effects' :control slots. ui/script.js names the registration's and the
 ;; repeats' units, and ui/style.css colors the drawbars. Without the page,
@@ -65,7 +65,8 @@
         (drift        (knob "Drift" :initial drawbar-drift :unit :percent))
         (attack       (knob "Attack" :min 5ms :max 5s :initial 400ms :scale :exp))
         (release      (knob "Release" :min 50ms :max 10s :initial 1.8s :scale :exp))
-        (volume       (knob "Volume" :max 0.25 :initial -24db)))
+        (volume       (knob "Volume" :min -40db :max -6db :initial -16db))
+        (chained      (pipe :audio :channels 2)))
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (play (make drawbar-organ
@@ -77,15 +78,17 @@
     ;; reverb run on both. Each is a pedal with a footswitch that bypasses
     ;; it.
     (define board
-      (chain organ master
+      (chain organ chained
              (make rotary)
              (make tape-loop :wheel (wheel notes wheel-b))
              (make reverb :size 0.9 :damping 0.3 :mix 0.35)))
-    (audio-out :in master :channel 0 :ceiling -1db)
+    ;; Every drawbar out and a full chord turned down rather than clipped.
+    (limiter :in chained :out master)
+    (audio-out :in master :channel 0)
     ;; The panel's meter: the left channel's level.
     (smoother :in (mapper master (fn (x) (abs x))) :time 100ms :out level)
     (page
-      (synth-panel "organ-pad"
+      (synth-panel "Organ pad"
         (section "Drawbars" set registration drift)
         (section "Envelope" attack release)
         (section "Output" volume

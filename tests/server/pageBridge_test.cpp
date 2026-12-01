@@ -29,13 +29,16 @@
 #include <espresso/page/render.h>
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/jthread.h>
+#include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 
 #include "engineHost.h"
 #include "pageBridge.h"
 #include "pageHelper.h"
 #include "pageMessages.h"
 #include "pagePlan.h"
+#include "projectFiles.h"
 #include "support/files.h"
 #include "support/graph.h"
 #include "support/sockets.h"
@@ -156,6 +159,33 @@ TEST_CASE("a project's style and script, which a drawn page loads, are its files
     CHECK_THAT(script, StartsWith("HTTP/1.1 200 OK\r\n"));
     CHECK_THAT(script, ContainsSubstring("Content-Type: text/javascript"));
     CHECK_THAT(script, ContainsSubstring("Content-Length: 0\r\n"));
+}
+
+TEST_CASE("without a root, pages are the ui/ files the editor sent (m10.md 3.2.5)") {
+    const auto store = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    const auto send = [&](const std::string& path, const std::string& bytes) {
+        store->put(protocol::contentHash(bytes), bytes);
+        REQUIRE(store->map(path, protocol::contentHash(bytes)));
+    };
+    send("ui/index.html", "<h1>sent</h1>");
+    send("ui/js/app.js", "app();");
+    send("secret.txt", "token");
+    auto bridge = std::make_unique<pageBridge>(
+        pageOptions{.root = {},
+                    .files = std::make_shared<projectFiles>(store, std::filesystem::path()),
+                    .helper = {},
+                    .controls = {},
+                    .report = {}});
+    bridge->listen(0);
+    REQUIRE(bridge->port() != 0);
+    client c(bridge->port());
+    c.write(get("/", bridge->port()) + get("/js/app.js", bridge->port()) +
+            get("/../secret.txt", bridge->port()));
+    CHECK_THAT(c.response(), ContainsSubstring("\r\n\r\n<h1>sent</h1>"));
+    const auto script = c.response();
+    CHECK_THAT(script, ContainsSubstring("Content-Type: text/javascript"));
+    CHECK_THAT(script, ContainsSubstring("\r\n\r\napp();"));
+    CHECK_THAT(c.response(), StartsWith("HTTP/1.1 404 "));
 }
 
 TEST_CASE("a page unlike the one served asks open pages to load it again (dsl-ui.md 7.1)") {
@@ -798,17 +828,21 @@ TEST_CASE("a page that reads too slowly loses only its own messages (io.md 12.6)
         });
         // Paced in batches smaller than a connection's queue, each heard
         // before the next, so neither the shared outbox nor the fast page's
-        // queue fills; the slow page's socket and queue do.
-        constexpr std::size_t total = 60000;
+        // queue fills; the slow page's socket buffers and queue do. Sent
+        // until the slow page loses one: how much its socket buffers hold
+        // is the system's (megabytes on Linux's loopback, far less on macOS).
+        constexpr std::size_t most = 2000000;
         constexpr std::size_t batch = 200;
         static_assert(batch < pageBridge::connectionQueue);
-        for (std::size_t sent = 0; sent < total; sent += batch) {
+        std::size_t sent = 0;
+        while (bridge->counts().dropped == 0 && sent < most) {
             for (std::size_t i = 0; i < batch; ++i)
                 bridge->send(
                     protocol::encode({.address = "/n", .args = {static_cast<std::int32_t>(sent + i)}}));
-            REQUIRE(support::waitUntil([&] { return heard.load() >= sent + batch; }));
+            sent += batch;
+            REQUIRE(support::waitUntil([&] { return heard.load() >= sent; }));
         }
-        CHECK(heard.load() == total);
+        CHECK(heard.load() == sent);
         reader.request_stop();
         bridge->listen(std::nullopt);  // closes both, ending the reader's wait
     }

@@ -25,7 +25,7 @@ v1 (November 17) establishes the core and validates its behavior. v2 (December 1
 
 | Version | Contents |
 |---|---|
-| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, TUI editor |
+| v1 | Single-threaded engine, interpreter and compiler, MIDI and OSC sources, TUI editor (removed in M10) |
 | v2 | Multithreaded engine, web data and serial sources and sinks, MIDI and OSC sinks, data directory, AppImage release |
 
 Out of scope:
@@ -43,7 +43,7 @@ Complete the milestones in order.
 
 | Milestone | Deliverable |
 |---|---|
-| M1 | Mouse-first TUI editor: syntax highlighting, files and buffers, project file list, search, undo and redo, console, run controls, and selectable key schemes (Emacs, CUA, Vim, nano) |
+| M1 | Mouse-first TUI editor: syntax highlighting, files and buffers, project file list, search, undo and redo, console, run controls, and selectable key schemes (Emacs, CUA, Vim, nano). Removed in M10: the GUI editor is the only editor |
 | M2 | Audio primitives that support audio, OSC, and MIDI input and output |
 | M3 | Image primitives: a Sketching subset (`primitives.md` §7.7). Removed on the `refocus` branch: visual output is out of scope |
 | M4 | Composition of primitives, tested by implementing basic audio synthesis and effects from primitives |
@@ -60,7 +60,6 @@ Complete the milestones in order.
 |---|---|
 | C++20 | Engine, interpreter, and application |
 | JUCE (AGPLv3) | Audio devices and MIDI. Server app only |
-| FTXUI (MIT) | TUI editor. Syntax highlighting is a custom component that renders tokens from the Lisp reader |
 | Tauri 2 (MIT or Apache-2.0) | GUI editor: a window over the system's webview, which starts the client as its sidecar (`src/apps/editor/`) |
 | CodeMirror 6 (MIT) | The GUI editor's text editor, loaded as ES modules through an import map, with Replit's Vim and Emacs keymaps (MIT) |
 | marked (MIT) | The GUI editor's references: `docs/language.md` and `docs/library.md` drawn as HTML |
@@ -87,18 +86,17 @@ The project is licensed under AGPLv3 to match JUCE.
 │   ├── primitives/
 │   ├── interpreter/
 │   ├── workspace/
-│   ├── tui/
 │   ├── ir/
 │   ├── metadata/
 │   ├── page/
 │   └── protocol/
 ├── src/
-│   ├── primitives/  interpreter/  workspace/  tui/  ir/  metadata/  page/  protocol/
+│   ├── primitives/  interpreter/  workspace/  ir/  metadata/  page/  protocol/
 │   └── apps/
 │       ├── server/          main.cpp (control loop) and devices.* (JUCE); engineHost.*,
 │       │                    offline.*, options.*, oscBridge.*, samples.* (no JUCE, tested)
-│       ├── client/          main.cpp (the editor's loop); commandLine.* and serve.*
-│       │                    (the sidecar, `--serve`) (tested)
+│       ├── client/          main.cpp; commandLine.* (--compile, --page) and serve.*
+│       │                    (the GUI editor's sidecar, `--serve`) (tested)
 │       └── editor/          the GUI editor: web/ (ES modules) and src-tauri/ (Tauri's Rust)
 ├── schema/ir.schema.json
 ├── examples/                 one folder per piece: its .lisp files, samples, and page
@@ -120,7 +118,6 @@ The project is licensed under AGPLv3 to match JUCE.
 | `primitives` | Sources, sinks, generators, pipes, `pipeTable`, per-block execution |
 | `interpreter` | Reader, evaluator, object system, units, graph building, IR emission |
 | `workspace` | The editor's core without a screen: files, settings, highlighting, the console's log, and the link to the interpreter and server |
-| `tui` | The terminal editor |
 | `ir` | IR JSON reading and writing, schema and semantic validation, data-flow sorting, hazard analysis |
 | `metadata` | Primitive parameter tables and graph description types, shared by client and server |
 | `page` | A page's layout, from the IR, drawn as the HTML the server serves when a project has no `ui/index.html`, and the client's `--page` writes |
@@ -139,9 +136,8 @@ Each module links only what its row lists:
 | `primitives` | `metadata`, PFFFT |
 | `interpreter` | `ir`, `metadata`, `protocol` |
 | `workspace` | `interpreter`, `protocol` |
-| `tui` | `workspace`, FTXUI |
 | Server app | `primitives`, `ir`, `page`, `protocol`, JUCE, stb, dr_libs, libcurl |
-| Client app | `tui`, `workspace`, `interpreter`, `page`, `protocol`, nlohmann/json |
+| Client app | `workspace`, `interpreter`, `page`, `protocol`, nlohmann/json |
 | Editor app | Tauri and `tauri-plugin-shell` (Cargo); CodeMirror 6 and the packages it imports, and marked (ES modules). It runs the client as its sidecar and links none of the C++ |
 
 - `primitives` does not depend on JUCE. It can be tested and rendered offline without devices.
@@ -165,13 +161,16 @@ scripts/badges.sh
 scripts/appimage.sh
 scripts/macos-app.sh
 scripts/audit-controls.py
+scripts/audit-sound.py
 scripts/audit-pages.py
+scripts/audit-layout.py
 scripts/audit-package.sh
 valgrind --leak-check=full --error-exitcode=1 build/tests/<module>_tests
 cmake --build build --target docs
 cmake --build build --target manual
 cmake --build build --target primitive-reference
 cmake --build build --target site
+scripts/site.sh
 build/bin/espresso-client --compile examples/wavetable/wavetable.lisp > wavetable.ir.json
 ```
 
@@ -203,7 +202,7 @@ The build produces two executables: the server and the client. `espresso-server 
 
 ## Architecture
 
-The system follows SuperCollider's client-server model. The client process runs the TUI editor and the interpreter. The server process runs the audio core and devices. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
+The system follows SuperCollider's client-server model. The client process runs the interpreter, as the GUI editor's sidecar. The server process runs the audio core and devices. The client sends validated IR to the server over UDP. Both run on the same machine, and the server binds to `127.0.0.1`. UDP leaves room for remote operation later.
 
 1. The interpreter reads a project, evaluates it, and compiles it to the IR.
 2. The IR is validated against `ir.schema.json` and a set of semantic checks.
@@ -292,7 +291,6 @@ Implementation specs live in `local-docs/`:
 | `grammar.md` | The Lisp DSL grammar |
 | `interpreter.md` | Reader, evaluator, object system, units, graph building, IR emission, submission |
 | `primitives.md` | Primitives, pipes, `pipeTable`, clock domains, plan swap, execution |
-| `tui.md` | The editor |
 | `protocol.md` | OSC-over-UDP messages between client and server |
 | `samples.md` | Audio files, buffers, sample playback, granulation, and FFT: the primitives of M5 |
 | `io.md` | Serial and web I/O: the sources, sinks, and bridges of M6 |
@@ -318,7 +316,7 @@ v2 passes when a piece of 8 instruments with 2 effects each and 8 voices per ins
 
 The user found problems by using the app after tests and reviews had passed. Each was a class of problem no check covered: a control that changed nothing, a page that reset when it opened in a window, crowded rows, a launch that reopened the last project, false claims in the docs, and reports of work that had not been checked (`local-docs/harness.md` §1). A change is done when:
 
-- `scripts/check.sh` passes without `--quick`: the build, the suite (with the editor flows), clang-format and clang-tidy on changed C++, the manual, and the control and page audits. `--package` adds the package audit, for a change to packaging.
+- `scripts/check.sh` passes without `--quick`: the build, the suite (with the editor flows), clang-format and clang-tidy on changed C++, the manual, and the control, sound, page, and layout audits. `--package` adds the package audit, for a change to packaging.
 - Every change a user can see or hear has been seen in a screenshot or measured in a render: the page audit's screenshots, `--render --events` with a measurement, or the package audit's launch.
 - Every change to prose has passed a fact-check against the code (the fact-check skill, with `local-docs/harness/fact-check.md`).
 - Every claim in a report to the user cites its evidence: the command, the test, the measurement, or the code path. Anything not checked is named as unverified, with the reason. An unchecked claim is never reported as done.
@@ -335,4 +333,4 @@ The user found problems by using the app after tests and reviews had passed. Eac
 - Write `docs/` in a formal reference-manual style: no first person, no hedging, no history or change narration, one term per concept.
 - Document public C++ APIs with Doxygen comments.
 - `cmake --build build --target docs` writes the Doxygen HTML of `include/espresso/` into `build/docs/api/`, uncommitted, with `docs/api.md` as its main page; the manual's C++ API page (`docs/reference/cpp.md`) is the published reference.
-- The manual is `docs/` and the C++ API built by Sphinx (MyST-Parser, Breathe) into `build/docs/html/`, uncommitted: `cmake --build build --target manual`, with the tool versions of `docs/requirements.txt` (README, Documentation). It fails on any warning; keep it warning-free. `docs/reference/primitives.md` is written from the primitive tables: rewrite it with the `primitive-reference` target after changing them, and commit it with the change. The web site is `site/`'s landing page with the manual under `docs/`, assembled by the `site` target in `build/site/`; the user publishes it.
+- The manual is `docs/` and the C++ API built by Sphinx (MyST-Parser, Breathe) into `build/docs/html/`, uncommitted: `cmake --build build --target manual`, with the tool versions of `docs/requirements.txt` (README, Documentation). It fails on any warning; keep it warning-free. `docs/reference/primitives.md` is written from the primitive tables: rewrite it with the `primitive-reference` target after changing them, and commit it with the change. The web site is `site/`'s landing page with the manual under `docs/`, assembled by the `site` target in `build/site/`, or by `scripts/site.sh` without CMake. Vercel builds it with `scripts/site.sh` (`vercel.json`); the user publishes it.

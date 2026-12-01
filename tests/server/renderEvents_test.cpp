@@ -12,6 +12,7 @@
 #include "pageMessages.h"
 #include "renderEvents.h"
 #include "support/unwrap.h"
+#include "webData.h"
 
 using Catch::Matchers::ContainsSubstring;
 using server::readEvents;
@@ -48,6 +49,23 @@ TEST_CASE("events are one JSON object a line, sorted by time, ties in file order
     CHECK(decoded(events[3].osc) == protocol::message{.address = "/go", .args = {}});
 }
 
+TEST_CASE("web data is a document for the nodes that read a URL, at a time (m10.md 4.3)") {
+    std::string error;
+    const auto read = readEvents(R"({"t": 2, "web": "https://example.org/now", "data": {"temp": 20}}
+{"t": 1, "web": "https://example.org/stream", "event": "edit", "data": [1, 2]}
+)",
+                                 error);
+    const auto& events = support::unwrap(read);
+    REQUIRE(events.size() == 2);
+    const auto& stream = support::unwrap(events[0].web);
+    CHECK(events[0].seconds == 1);
+    CHECK(stream.url == "https://example.org/stream");
+    CHECK(stream.event == "edit");
+    CHECK(stream.text == "[1,2]");
+    CHECK(support::unwrap(events[1].web).event == "message");  // a stream's default event
+    CHECK(events[1].address == "https://example.org/now");     // reports name the URL
+}
+
 TEST_CASE("an events line that is not a timed message is refused with its line number") {
     const std::vector<std::pair<std::string, std::string>> bad = {
         {"[1, 2]", "line 1: not a JSON object"},
@@ -57,6 +75,11 @@ TEST_CASE("an events line that is not a timed message is refused with its line n
         {R"({"t": 0, "address": "/a", "args": 3})", "line 1: \"args\" is an array"},
         {R"({"t": 0, "address": "/a", "port": 0})", "line 1: \"port\" is a port"},
         {"{\"t\": 0, \"address\": \"/a\"}\n{oops", "line 2: not a JSON object"},
+        {R"({"t": 0, "web": 3, "data": 1})", "line 1: \"web\" is a URL"},
+        {R"({"t": 0, "web": "https://a"})", "line 1: web data needs \"data\""},
+        {R"({"t": 0, "web": "https://a", "data": 1, "event": 2})", "line 1: \"event\" is an event's name"},
+        {R"({"t": 0, "web": "https://a", "data": ")" + std::string(server::maxDocumentBytes, 'x') + R"("})",
+         "line 1: the document is larger than a web source takes"},
     };
     for (const auto& [text, why] : bad) {
         INFO(text);

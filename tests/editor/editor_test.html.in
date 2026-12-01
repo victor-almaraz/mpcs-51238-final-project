@@ -9,6 +9,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- The app's connect-src (tests/CMakeLists.txt): what the window may fetch. -->
+<meta http-equiv="Content-Security-Policy" content="@EDITOR_CONNECT_SRC@">
 <title>editor</title>
 <link rel="stylesheet" href="@EDITOR_WEB@/editor.css">
 <script type="importmap">
@@ -27,11 +29,21 @@
   const flow = new URLSearchParams(location.search).get("flow");
   if (flow === "stale") {
     localStorage.setItem("espresso.project", "/projects/drone");
-    localStorage.setItem("espresso.recentProjects", JSON.stringify(["/projects/drone"]));
+    // A long folder name and a long path, as an example's folder in a project's tree has.
+    localStorage.setItem("espresso.recentProjects", JSON.stringify(["/projects/drone",
+      "/Users/someone/Desktop/a-course-project-with-a-long-name/examples/spectral-audioscape"]));
     localStorage.setItem("espresso.recent", JSON.stringify({ "/projects/drone": ["main.lisp"] }));
   }
   if (flow === "launched") window.launchProject = "/projects/drone";
-  const root = shot ? "/projects/phasing" : "/projects/drone";
+  // ?long=1: the worst case of the content a user has (overflow_test.html): a long folder, long file names, and long
+  // messages, so that a layout that holds only short text fails.
+  const long = new URLSearchParams(location.search).get("long") === "1";
+  const longRoot = "/Users/someone/Desktop/a-course-project-with-a-long-name/examples/spectral-audioscape-and-friends";
+  if (long) {
+    localStorage.setItem("espresso.recentProjects", JSON.stringify([longRoot, "/projects/phasing",
+      "/Users/someone/Desktop/another-folder-with-a-long-name/examples/hectodrone-with-four-hundred-voices"]));
+  }
+  const root = shot ? (long ? longRoot : "/projects/phasing") : "/projects/drone";
   // A file of examples/phasing, read from disk for a screenshot.
   const example = (name) => {
     const request = new XMLHttpRequest();
@@ -40,13 +52,14 @@
     return request.responseText;
   };
   window.files = shot
-    ? { "loops.lisp": example("loops.lisp"), "main.lisp": example("main.lisp"), "marimba.lisp": example("marimba.lisp") }
+    ? { "loops.lisp": example("loops.lisp"), "main.lisp": example("main.lisp"), "marimba.lisp": example("marimba.lisp"),
+        ...(long ? { "lib/a-module-whose-name-describes-everything-it-holds.lisp": "(module a)\n" } : {}) }
     : { "main.lisp": "(module main)\n(defpiece main () nil)\n", "lib/tone.lisp": "(module tone)\n",
         "latin1.lisp": null, "notes.txt": "notes\n" };
   window.requests = [];
   // The server the fake link reaches: up or not, and its status.
   window.serverUp = true;
-  window.serverStatus = { connected: true, server: "espresso-server 0.2.0", bpm: 120, beat: 34.5, beatsPerBar: 4,
+  window.serverStatus = { connected: true, server: "espresso-server 0.3.0", bpm: 120, beat: 34.5, beatsPerBar: 4,
     missed: 0, xruns: 0, drops: 0, overflows: 0, load: 0.3, threads: 2, threadLoads: [0.3, 0.45], plan: 2 };
   window.destroyed = false;
   window.closes = 0;   // the window's close(), as Quit asks for it
@@ -100,7 +113,7 @@
     lose() {
       serverUp = false;
       this.status({ connected: false });
-      this.console("server", "server: connection to 127.0.0.1:57290 lost");
+      this.console("warning", "server: connection to 127.0.0.1:57290 lost");
     }
     answer({ id, method, params }) {
       const fail = (code, message) => this.send({ id, error: { code, message } });
@@ -170,7 +183,8 @@
         return this.send({ id, result: { text: files[params.path], mtime: String(mtimes[params.path] ?? 0) } });
       }
       if (method === "language") {
-        return this.send({ id, result: { builtins: ["map"], library: [],
+        return this.send({ id, result: { builtins: ["map"],
+          library: [{ path: "std/voices.lisp", text: "(module voices)\n\n(define (voices count notes build) nil)\n" }],
           primitives: [{ name: "sine-osc", params: [{ name: "freq", dimension: "frequency", default: 440 }],
             inputs: [], outputs: [{ name: "out", required: false }] }] } });
       }
@@ -265,6 +279,9 @@
           trashedRoots.push(args.root);
           delete files[args.path];
           return null;
+        }
+        if (command === "audio_devices") {
+          return { outputs: ["MacBook Pro Speakers", "Studio 2|6"], inputs: ["MacBook Pro Microphone", "Studio 2|6"] };
         }
         if (command !== "server_start") throw new Error("no command " + command);
         serverStarts.push({ ...args, beforeSidecar: !spawned });
@@ -363,10 +380,22 @@
     paths: paths && paths.map((path) => ({ path, exists: path in files })) } });
   const written = (path) => requests.filter((r) => r.method === "file.write" && r.params.path === path);
 
+  // Every focus of the code without preventScroll, with where it came from (checked at the end).
+  const scrollingFocus = [];
+  {
+    const focusOf = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (!options?.preventScroll && this.classList.contains("cm-content")) {
+        scrollingFocus.push((new Error().stack ?? "").split("\n").slice(2, 4).map((l) => l.trim()).join(" < "));
+      }
+      return focusOf.call(this, options);
+    };
+  }
+
   async function test() {
     // No folder: the empty state offers Open Folder; the server's status arrives.
-    await until(() => text(".status").includes("espresso-server · 45%"), "the status bar to show the server");
-    check(text(".status").includes("120 BPM · 9.3"), "tempo and bar.beat: " + text(".status"));
+    await until(() => text(".status").includes("espresso-server · CPU 45%"), "the status bar to show the server");
+    check(text(".status").includes("120 BPM · Bar 9 · Beat 3"), "tempo, bar, and beat: " + text(".status"));
     check(text(".status").includes("Plan 2"), "the plan in the status bar");
     check(text(".empty h1") === "No Folder Open", "the empty state without a folder");
 
@@ -375,16 +404,33 @@
     await until(() => row("main.lisp"), "the project's files");
     check(text(".side .title") === "drone", "the navigator's title is the project");
     check(row("main.lisp").querySelector(".tag")?.textContent === "entry", "main.lisp is tagged entry");
-    check(document.querySelectorAll(".tree .row").length === 4, "every file is listed");
+    check(document.querySelectorAll(".tree .row:not([data-folder])").length === 4, "every file is listed");
+    // The files under their folders, folders first; a folder collapses and opens, by click and by key.
+    const treeRows = () => [...document.querySelectorAll(".tree .row")].map((r) => r.title);
+    check(treeRows().join() === "lib/,lib/tone.lisp,latin1.lisp,main.lisp,notes.txt",
+          "folders first, then files, each under its folder: " + treeRows());
+    check(row("lib/").getAttribute("aria-expanded") === "true" && row("lib/tone.lisp").getAttribute("aria-level") === "2"
+          && row("lib/tone.lisp").querySelector(".name").textContent === "tone.lisp", "a folder starts open, its files a level down");
+    row("lib/").click();
+    check(!row("lib/tone.lisp") && row("lib/").getAttribute("aria-expanded") === "false", "a click on a folder collapses it");
+    row("lib/").focus();
+    row("lib/").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(row("lib/tone.lisp") && row("lib/").getAttribute("aria-expanded") === "true", "Right opens it");
+    row("lib/").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(document.activeElement === row("lib/tone.lisp"), "Right again goes into it");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    check(document.activeElement === row("lib/"), "Left goes to the folder above");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    check(!row("lib/tone.lisp"), "Left on an open folder collapses it");
+    app.revealInSideBar("lib/tone.lisp");
+    check(row("lib/tone.lisp") && document.activeElement === row("lib/tone.lisp"), "Reveal in Side Bar opens the folders above the file");
     check(text(".empty h1") === "No File Open", "the empty state without a file");
-    check(document.title === "drone — espresso", "the title names the project: " + document.title);
+    check(document.title === "drone — Espresso", "the title names the project: " + document.title);
     check(localStorage.getItem("espresso.project") === null, "the project is not stored to reopen at the next start");
-    // The editor's server (editor-refactor.md §4h.2) started before the client, and again with the project's root
-    // once its files are listed.
-    await until(() => serverStarts.length === 2, "the server's start with the project's root");
-    check(serverStarts.length === 2 && serverStarts[0].beforeSidecar && serverStarts[0].root === null &&
-          serverStarts[1].root === "/projects/drone",
-          "the server starts before the client, then with the project's root: " + JSON.stringify(serverStarts));
+    // The editor's server (editor-refactor.md §4h.2) started once, before the client, with no project: it reads
+    // only the files the client sends (m10.md §3.2.5).
+    check(serverStarts.length === 1 && serverStarts[0].beforeSidecar && !("root" in serverStarts[0]),
+          "the server starts once, before the client, with no project: " + JSON.stringify(serverStarts));
 
     // Open a file: a current tab, the text, the current row, the position.
     row("main.lisp").click();
@@ -439,6 +485,29 @@
     chord("Mod-F9");
     check(!document.querySelector(".side").hidden && !document.querySelector(".panel").hidden, "both come back");
 
+    // View → Appearance hides and shows the top bar, the tab bar, and the status bar too, each remembered; a hidden
+    // part gives its row to the code.
+    const code = () => document.querySelector(".editor").getBoundingClientRect();
+    for (const [command, selector, key] of [["toggleTopBar", ".top", "top"], ["toggleTabBar", ".tabs", "tabs"],
+      ["toggleStatusBar", ".status", "status"]]) {
+      const before = code();
+      app.runCommand(command);
+      const after = code();
+      check(document.querySelector(selector).hidden, `${command} hides ${selector}`);
+      check(JSON.parse(localStorage.getItem("espresso.layout"))[key] === false, `${command}: the layout is remembered`);
+      check(after.height > before.height + 20, `${command}: the code takes the row (${before.height} → ${after.height})`);
+      check(app.menuModel(false).find((m) => m.label.replace("&", "") === "View").items[0].items
+        .find((i) => i.name === command).checked === false, `${command}: its check follows`);
+      app.runCommand(command);
+      check(!document.querySelector(selector).hidden && code().height === before.height, `${command} shows it again`);
+    }
+    // With the top bar hidden, the menus and keys still play, and a picker opens at the window's top.
+    app.runCommand("toggleTopBar");
+    app.openPicker("");
+    check(document.querySelector(".picker").getBoundingClientRect().top < 20, "the picker moves up with the top bar");
+    key("Escape");
+    app.runCommand("toggleTopBar");
+
     await running();
     await pages();
     await folding();
@@ -459,6 +528,7 @@
     await flows();
     await savedPage();
     await reviewFixes();
+    await editorGroups();
     await keySchemes();
     await keyboard();
     contrast();
@@ -500,6 +570,20 @@
     problemsItem().click();
     check(!document.querySelector('.panel [aria-label="Problems"]').hidden, "the count shows Problems");
     check(text(".problem").includes("unknown name bad") && text(".problem").includes("main.lisp:4:2"), "the problem's row");
+    // A message that wraps: its row grows, and the next row starts below it.
+    app.problems.push({ path: "main.lisp", line: 5, column: 1, severity: "error",
+      message: "server: web-out http://localhost:9999/a/very/long/endpoint/that/does/not/answer: connection refused ".repeat(3) });
+    app.problems.push({ path: "main.lisp", line: 6, column: 1, severity: "error", message: "server: another" });
+    app.renderProblems();
+    const problemRows = [...document.querySelectorAll(".problem")];
+    for (let i = 0; i + 1 < problemRows.length; i++) {
+      const row = problemRows[i];
+      check(row.scrollHeight <= row.clientHeight + 1, `problem ${i + 1}: its text fits its row`);
+      check(problemRows[i + 1].getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 0.5,
+            `problem ${i + 2} starts below problem ${i + 1}`);
+    }
+    app.problems.splice(-2);
+    app.renderProblems();
     app.view.dispatch({ selection: { anchor: 0 } });
     document.querySelector(".problem").click();
     const bad = app.view.state.doc.toString().indexOf("bad");
@@ -516,7 +600,7 @@
     await until(() => serverStatus.plan === 3 && document.querySelector(".panel .badge").hidden, "the clean play");
     check(!document.querySelector(".cm-lintRange-error"), "no problems, no squiggle");
 
-    // Mod+Enter evaluates the top-level form at the cursor and marks it; Shift+Enter the form before it.
+    // Mod+Enter evaluates the top-level form at the cursor and marks it; Mod+Shift+Enter the form before it; Shift+Enter is a line break.
     const doc = app.view.state.doc.toString();
     app.view.focus();
     app.view.dispatch({ selection: { anchor: doc.indexOf("main () nil") } });
@@ -528,10 +612,14 @@
           "Mod+Enter evaluates the form at the cursor: " + JSON.stringify(form));
     await until(() => !document.querySelector(".cm-evaluated"), "the mark to clear");
     app.view.dispatch({ selection: { anchor: doc.indexOf("(module main)") + "(module main)".length } });
-    key("Enter", { shift: true });
+    key("Enter", { mod: true, shift: true });
     await until(() => sent("run.eval").length === 2, "the second evaluation");
-    check(sent("run.eval")[1].params.text === "(module main)", "Shift+Enter evaluates the form before the cursor");
+    check(sent("run.eval")[1].params.text === "(module main)", "Mod+Shift+Enter evaluates the form before the cursor");
     check(app.view.state.doc.toString() === doc, "the evaluate keys insert nothing");
+    key("Enter", { shift: true });
+    check(app.view.state.doc.toString() !== doc && sent("run.eval").length === 2, "Shift+Enter types a line break, evaluating nothing");
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === doc, "Undo takes the line break back");
 
     // The options: a crossfade and a grid, remembered, sent with the next run.
     document.querySelector('.top [aria-label="Play Options"]').click();
@@ -578,6 +666,8 @@
     check(text(".banner").includes("No reply from espresso-server at 127.0.0.1:57290"), "the banner: " + text(".banner"));
     check(play().disabled && stop().disabled, "no server, no Play or Stop");
     check(statusItem("No reply"), "the status bar shows no reply");
+    check(document.querySelector(".log .msg.warning:last-child")?.textContent.includes("lost"),
+          "the console's lost line is a warning, as the banner is");
     document.querySelector(".banner button").click();
     await until(() => text(".log").includes("not reachable"), "Retry without a server");
     check(!document.querySelector(".banner").hidden, "the banner stays while the server is absent");
@@ -657,32 +747,38 @@
     app.runCommand("showPage");
     check(pageTab()?.classList.contains("current"), "Show Page opens it");
 
-    // The Page button beside Stop while a page is served; Play brings back a closed page, Update on Save does not.
+    // The Page button beside Stop while a page is served; Play and Update leave a closed page closed.
     const pageButton = () => document.querySelector('.top [aria-label="Show Page"]');
     check(pageButton() && !pageButton().hidden, "the Page button shows while a page is served");
     app.closePage();
     pageButton().click();
     check(pageTab()?.classList.contains("current"), "the Page button opens the closed page");
-    // Update (the piece plays): the closed page's tab comes back behind the code, which keeps the front.
+    // Update (the piece plays) leaves a closed page closed and the code in front, with focus where it was.
     tab("main.lisp").click();
     app.closePage();
     check(app.playing, "the piece plays, so Play is Update");
+    app.view.focus();
     await app.play();
-    check(pageTab() && !pageTab().classList.contains("current") && !app.view.dom.hidden,
-          "Update brings back the closed page's tab, behind the code");
+    check(!pageTab() && !app.view.dom.hidden && app.view.hasFocus, "Update leaves a closed page closed, focus in the code");
+    app.showPage();
+    tab("main.lisp").click();
     await app.play();
     check(pageTab() && !pageTab().classList.contains("current"), "Update leaves an open page's tab behind the code");
     app.closePage();
     await app.play({ onSave: true });
     check(!pageTab(), "Update on Save leaves a closed page closed");
-    // Play from stopped, of a piece whose page comes after: its tab opens in front when the port arrives.
+    // Play from stopped, of a piece whose page comes after: a page the user closed stays closed.
     await app.stop();
     sidecar.status({ plan: 0, page: null });
     await until(() => pageButton().hidden, "no Page button without a page");
+    app.view.focus();
     await app.play();
-    check(!pageTab(), "no page's tab before the piece serves its page");
     sidecar.status({ page: 8000 });
-    await until(() => pageTab()?.classList.contains("current"), "the page of the piece Play played, in front");
+    await settle();
+    check(!pageTab() && app.view.hasFocus, "Play leaves a closed page closed, focus in the code");
+    await until(() => !pageButton().hidden, "the Page button, to open it");
+    pageButton().click();
+    check(pageTab()?.classList.contains("current"), "the Page button opens it");
 
     // The page's tab pulled out of the strip opens the page in a window of its own, where it is dropped.
     webviews.length = 0;
@@ -759,6 +855,8 @@
     await until(() => document.querySelector(".cm-tooltip-autocomplete li"), "the completion list");
     check(text(".cm-tooltip-autocomplete li[aria-selected]").startsWith(":freq"), "the primitive's keyword is offered: "
       + text(".cm-tooltip-autocomplete"));
+    check(text(".cm-tooltip-autocomplete li[aria-selected]").includes("frequency · 440 Hz"), "its default with its unit: "
+      + text(".cm-tooltip-autocomplete li[aria-selected]"));
     await new Promise((resolve) => setTimeout(resolve, 120));  // the list takes keys 75 ms after it opens, as a person would
     key("Enter");
     check(app.view.state.doc.toString().endsWith("(sine-osc :freq"), "Enter takes it: " + JSON.stringify(app.view.state.doc.toString().slice(-20)));
@@ -927,11 +1025,11 @@
         check(n >= 3 && n <= 12, `${platform}: ${menu.label} holds ${n} items, not 3 to 12`);
       }
       const labels = model.map((m) => m.label.replace("&", "")).join(",");
-      check(labels === (mac ? "espresso,File,Edit,Selection,View,Go,Play,Window,Help" : "File,Edit,Selection,View,Go,Play,Help"),
+      check(labels === (mac ? "Espresso,File,Edit,Selection,View,Go,Play,Window,Help" : "File,Edit,Selection,View,Go,Play,Help"),
             `${platform}: the menus ${labels}`);
       const names = (menu) => model.find((m) => m.label.replace("&", "") === menu).items.map((i) => i.name ?? i.item);
       if (mac) {
-        check(names("espresso").includes("showAbout") && names("espresso").includes("quit") && !names("File").includes("quit"),
+        check(names("Espresso").includes("showAbout") && names("Espresso").includes("quit") && !names("File").includes("quit"),
               "macOS: About and Quit are the app menu's");
         check(names("Edit").slice(0, 2).join() === "Undo,Redo", "macOS: Edit begins with the system's Undo and Redo");
       } else {
@@ -974,7 +1072,7 @@
     app.view.focus();
     contextAt(app.view.contentDOM);
     check(labels().join(",") === "Cut,Copy,Paste,Undo,Redo,Select All,Toggle Comment,Evaluate Form,Evaluate Last Form,"
-          + "Go to Definition,Toggle Mark,Show All Commands…", "the code's context menu: " + labels());
+          + "Go to Definition,Look Up,Rename Symbol…,Toggle Mark,Show All Commands", "the code's context menu: " + labels());
     key("Escape");
     check(!document.querySelector(".menu"), "Escape closes it");
     app.view.focus();
@@ -984,9 +1082,42 @@
     check(contextAt(document.querySelector(".status")).defaultPrevented && !document.querySelector(".menu"),
           "elsewhere the webview's own menu does not open, and nothing does");
 
+    // A command from the code's menu, or the line's, acts where the code is scrolled to, and leaves it there:
+    // focus goes back to the code without scrolling it to its top.
+    {
+      const { markedLines: markedNow } = await import("@EDITOR_WEB@/marks.js");
+      const saved = app.view.state.doc.length;
+      app.view.dispatch({ changes: { from: saved, insert: "\n(filler)".repeat(300) } });
+      const scroller = app.view.scrollDOM;
+      scroller.scrollTop = scroller.scrollHeight;
+      await settle();
+      app.view.measure();  // in the runner's virtual time, frames may not come
+      const line = app.view.state.doc.lines - 3;
+      const from = app.view.state.doc.line(line).from;
+      app.view.dispatch({ selection: { anchor: from } });
+      const at = app.view.coordsAtPos(from);
+      const top = scroller.scrollTop;
+      check(top > 1000, `the code is scrolled down before the menu opens: ${top} px`);
+      // Chrome, the test's browser, does not scroll an element partly in view that takes focus; WebKit, the window's,
+      // does. The focus itself is checked at the end (scrollingFocus).
+      const box = app.view.contentDOM.getBoundingClientRect();
+      contextAt(app.view.contentDOM, at.left - box.left + 2, at.top - box.top + 4);
+      pick("Toggle Mark");
+      check(markedNow(app.view.state).join() === String(line), "Toggle Mark marks the cursor's line: " + markedNow(app.view.state));
+      check(Math.abs(scroller.scrollTop - top) < 2, `the code stays where it was scrolled (${top} px), not ${scroller.scrollTop}`);
+      const gutter = [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")]
+        .find((e) => Math.abs(e.getBoundingClientRect().top - at.top) < 4);
+      contextAt(gutter, 4, 4);
+      pick("Toggle Mark");
+      check(markedNow(app.view.state).length === 0, "the line's menu clears it: " + markedNow(app.view.state));
+      check(Math.abs(scroller.scrollTop - top) < 2, `from the line's menu too (${top} px), not ${scroller.scrollTop}`);
+      app.view.dispatch({ changes: { from: saved, to: app.view.state.doc.length } });
+      scroller.scrollTop = 0;
+    }
+
     // A file's menu: New File… in its folder, with GNOME Builder's popover.
     contextAt(row("lib/tone.lisp"));
-    check(labels().join(",") === "Open,New File…,Copy Path,Copy Relative Path,Open Containing Folder,Rename…,Move to Trash",
+    check(labels().join(",") === "Open,Open to the Side,New File…,Copy Path,Copy Relative Path,Open Containing Folder,Rename…,Move to Trash",
           "a file's context menu: " + labels());
     pick("New File…");
     check(popover()?.querySelector(".field").value === "lib/", "New File… asks for a name in the file's folder");
@@ -1027,8 +1158,8 @@
 
     // A tab's menu ends with Close; Reveal in Side Bar focuses its row; the paths go to the clipboard's caller.
     contextAt(tab("main.lisp"));
-    check(labels().join(",") === "Copy Path,Copy Relative Path,Reveal in Side Bar,Close Other Editors,"
-          + "Close Saved Editors,Close All Editors,Reopen Closed Editor,Close", "a tab's context menu: " + labels());
+    check(labels().join(",") === "Copy Path,Copy Relative Path,Reveal in Side Bar,Split Right,Split Down,Close Other Editors,"
+          + "Close Saved Editors,Close All Editors,Reopen Closed Editor,Close Editor", "a tab's context menu: " + labels());
     pick("Reveal in Side Bar");
     check(document.activeElement === row("main.lisp"), "Reveal in Side Bar focuses the file's row");
     contextAt(row("main.lisp"));
@@ -1222,19 +1353,176 @@
     // Preferences (Mod+,): rows applied as they change.
     chord("Mod-,");
     check(text(".dialog h2") === "Preferences" && [...document.querySelectorAll(".preferences .pref > span:first-child")]
-      .map((e) => e.textContent).join() === "Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save",
+      .map((e) => e.textContent).join() === "Theme,Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save,"
+        + "Output Device,Input Device,Sample Rate,Block Size",
           "Preferences lists its rows: " + [...document.querySelectorAll(".preferences .pref")].map((e) => e.textContent));
     const wrap = [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith("Word Wrap"))
       .querySelector("input");
     wrap.click();
     check(app.preferences.wrap && app.view.contentDOM.classList.contains("cm-lineWrapping"), "a switch applies at once");
     wrap.click();
+    // Theme: Carbon by default; a standard editor theme recolors the window and the code at once, and is kept.
+    const themeChoice = [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith("Theme"))
+      .querySelector("select");
+    check([...themeChoice.options].map((o) => o.textContent).join() === "Carbon,Dark Modern,Light Modern,Solarized Dark,Solarized Light,Monokai"
+          && themeChoice.value === "carbon" && !document.documentElement.dataset.theme, "Carbon is the default theme, among the standard ones");
+    const shade = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim().toLowerCase();
+    themeChoice.value = "solarized-light";
+    themeChoice.dispatchEvent(new Event("change", { bubbles: true }));
+    check(document.documentElement.dataset.theme === "solarized-light" && shade("--window") === "#fdf6e3" && shade("--codeSpecialForm") === "#859900",
+          "Solarized Light recolors the window and the code: " + shade("--window"));
+    check(JSON.parse(localStorage.getItem("espresso.preferences")).theme === "solarized-light", "and is kept");
+    themeChoice.value = "carbon";
+    themeChoice.dispatchEvent(new Event("change", { bubbles: true }));
+    check(!document.documentElement.dataset.theme && shade("--window") === "#101010", "Carbon again");
+    // Audio: the server's devices, then a choice restarts the editor's server with it.
+    const audioRow = (title) => [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith(title))
+      .querySelector("select");
+    await until(() => audioRow("Output Device").options.length === 3, "the server's output devices");
+    check([...audioRow("Output Device").options].map((o) => o.textContent).join() === "System Default,MacBook Pro Speakers,Studio 2|6",
+          "the output devices, the system's first");
+    check(audioRow("Input Device").value === "" && audioRow("Sample Rate").value === "0" && audioRow("Block Size").value === "0",
+          "each audio setting starts at its default");
+    const starts = serverStarts.length;
+    audioRow("Output Device").value = "Studio 2|6";
+    audioRow("Output Device").dispatchEvent(new Event("change", { bubbles: true }));
+    audioRow("Block Size").value = "128";
+    audioRow("Block Size").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => serverStarts.length === starts + 2, "the server started again");
+    check(JSON.stringify(serverStarts.at(-1).audio) === JSON.stringify({ output: "Studio 2|6", input: null, sampleRate: null,
+      blockSize: 128 }), "with the settings: " + JSON.stringify(serverStarts.at(-1).audio));
+    check(JSON.parse(localStorage.getItem("espresso.preferences")).audio.output === "Studio 2|6", "the settings are kept");
+    audioRow("Output Device").value = "";
+    audioRow("Output Device").dispatchEvent(new Event("change", { bubbles: true }));
+    audioRow("Block Size").value = "0";
+    audioRow("Block Size").dispatchEvent(new Event("change", { bubbles: true }));
+    await until(() => serverStarts.at(-1).audio.blockSize === null && serverStarts.at(-1).audio.output === null, "the defaults again");
     key("Escape");
     check(!document.querySelector(".scrim"), "Escape closes Preferences");
     app.view.focus();
   }
 
   // File's Save As, Save All, Reopen Closed Editor, Open Recent, Close Folder; Find in Files (patterns.md §19.8, §23.5).
+  // The split editor (split-editor.md, VS Code's editor groups): Split Editor opens the document in a new group beside
+  // the focused one; a document in two groups is one text with one undo history; each group has its own tabs; a group
+  // closes with its last tab.
+  async function editorGroups() {
+    await app.closeAll();
+    await app.openFile("main.lisp");
+    const groups = () => [...document.querySelectorAll(".groups .group")];
+    const strip = (g) => [...g.querySelectorAll(".tab")].map((t) => t.textContent.trim());
+    const first = app.activeGroup;
+    check(groups().length === 1 && !document.querySelector(".groups .group-split"), "one group to begin with");
+    app.view.dispatch({ selection: { anchor: 0 } });
+    chord("Mod-\\");
+    check(groups().length === 2 && document.querySelector(".groups > .group-split.row"), "Ctrl+\\ splits the editor to the right");
+    const second = app.activeGroup;
+    check(second !== first && groups()[1] === second.el && second.el.classList.contains("focused")
+          && !first.el.classList.contains("focused"), "the new group, on the right, has the focus");
+    check(strip(first.el)[0].startsWith("main.lisp") && strip(second.el)[0].startsWith("main.lisp"), "both show main.lisp");
+    check(first.view.state.doc.eq(second.view.state.doc), "the same text in both");
+    // One document: an edit in either group is in the other, and Undo in either takes it back.
+    second.view.dispatch({ changes: { from: 0, insert: "; right\n" }, userEvent: "input.type" });
+    check(first.view.state.doc.toString().startsWith("; right\n"), "an edit on the right shows on the left");
+    check(app.workspace.isDirty(app.workspace.current), "and the file is unsaved");
+    first.view.dispatch({ changes: { from: first.view.state.doc.length, insert: "\n; left" }, userEvent: "input.type" });
+    check(second.view.state.doc.toString().endsWith("\n; left"), "an edit on the left shows on the right");
+    app.runCommand("undo");  // in the right group, the focused one
+    check(!second.view.state.doc.toString().endsWith("; left") && second.view.state.doc.toString().startsWith("; right\n")
+          && first.view.state.doc.eq(second.view.state.doc), "Undo on the right takes back the last edit, made on the left");
+    app.runCommand("undo");
+    check(!app.workspace.isDirty(app.workspace.current) && first.view.state.doc.eq(second.view.state.doc),
+          "and again the one before: the file as saved, in both");
+    // Every scheme's Undo acts on the view (Vim's u, nano's Alt+U): the focused group holds the document's history,
+    // the right one here, where the split opened it.
+    check(app.activeGroup === second, "the right group has the focus");
+    first.view.dispatch({ changes: { from: 0, insert: "; from the left\n" }, userEvent: "input.type" });
+    check(second.view.state.doc.toString().startsWith("; from the left\n"), "an edit in the other group shows here");
+    const { undo: viewUndo } = await import("@codemirror/commands");
+    check(viewUndo(second.view) && !app.workspace.isDirty(app.workspace.current) && first.view.state.doc.eq(second.view.state.doc),
+          "CodeMirror's own Undo in the focused group takes it back, in both");
+    // Each group has its own tabs: a file opened goes to the focused group.
+    await app.openFile("lib/tone.lisp");
+    check(strip(second.el).some((t) => t.startsWith("tone.lisp")) && !strip(first.el).some((t) => t.startsWith("tone.lisp")),
+          "a file opened goes to the focused group only: " + strip(first.el) + " | " + strip(second.el));
+    // A click in the left group gives it the focus; commands act on its document.
+    first.view.contentDOM.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    first.view.focus();
+    check(app.activeGroup === first && app.workspace.current.path === "main.lisp", "a click focuses the left group, on main.lisp");
+    // Split Editor Down: a group below.
+    app.runCommand("splitEditorDown");
+    check(groups().length === 3 && document.querySelector(".groups .group-split.column"), "Split Editor Down puts a group below");
+    // The divider moves with the arrows.
+    const divider = document.querySelector(".groups > .group-split.row > .divider");
+    const left = () => groups()[0].getBoundingClientRect().width;
+    const before = left();
+    divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(left() > before, `the divider moves to the right (${before} → ${left()})`);
+    // Close Group closes the focused group; closing a group's last tab closes the group.
+    app.runCommand("closeGroup");
+    check(groups().length === 2 && !document.querySelector(".groups .group-split.column"), "Close Group closes the group below");
+    check(app.workspace.documentOf("main.lisp"), "main.lisp stays open in the other groups");
+    app.activeGroup === first || first.view.focus();
+    const tone = app.workspace.documentOf("lib/tone.lisp");
+    await app.closeIn(second, tone.id);
+    await app.closeIn(second, app.workspace.documentOf("main.lisp").id);
+    check(groups().length === 1 && app.activeGroup === first && app.workspace.documentOf("main.lisp"),
+          "closing the right group's tabs closes it; main.lisp stays open on the left");
+    check(app.commandEnabled("closeGroup") === false, "Close Group with one group left: disabled");
+
+    // Open to the Side: Alt+click and Ctrl+Enter on a file in the side bar open it in the group
+    // to the right, made when there is none.
+    row("lib/tone.lisp").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    await until(() => groups().length === 2 && tab("tone.lisp"), "Alt+click opens a file to the side");
+    check(app.activeGroup === app.groups[1] && strip(app.groups[1].el).some((t) => t.startsWith("tone.lisp"))
+          && !strip(first.el).some((t) => t.startsWith("tone.lisp")), "in a new group on the right, focused");
+    first.view.focus();
+    row("main.lisp").focus();
+    row("main.lisp").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: !isMac, metaKey: isMac,
+      bubbles: true, cancelable: true }));
+    await until(() => strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")), "Ctrl+Enter opens a file to the side");
+    check(groups().length === 2 && strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")),
+          "in the group already on the right: " + strip(app.groups[1].el));
+    // Ctrl+1 and Ctrl+2 focus the first and second group.
+    const ctrlDigit = (d) => (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: d, ctrlKey: true, bubbles: true, cancelable: true }));
+    ctrlDigit("1");
+    check(app.activeGroup === first && first.el.contains(document.activeElement), "Ctrl+1 focuses the first group");
+    ctrlDigit("2");
+    check(app.activeGroup === app.groups[1] && app.groups[1].el.contains(document.activeElement), "Ctrl+2 the second");
+    // Move Editor into Previous Group: the focused group's tab moves left; the group left empty closes.
+    app.runCommand("moveEditorToPreviousGroup");
+    check(app.activeGroup === first && !strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")), "main.lisp moves to the left group, which has it");
+    ctrlDigit("2");
+    app.runCommand("moveEditorToPreviousGroup");
+    check(groups().length === 1 && strip(first.el).some((t) => t.startsWith("tone.lisp")),
+          "the right group's last tab moved: the group closes: " + groups().length);
+    // A tab dragged to the editor's right edge splits there, taking the tab with it.
+    await app.openFile("main.lisp");
+    const dragged = tab("main.lisp");
+    const box = first.host.getBoundingClientRect();
+    const from = dragged.getBoundingClientRect();
+    dragged.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1,
+      clientX: from.left + 10, clientY: from.top + 10 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: box.right - 20, clientY: box.top + box.height / 2, pointerId: 1 }));
+    check(document.querySelector(".drop-hint:not([hidden])"), "a hint shows where it drops");
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: box.right - 20, clientY: box.top + box.height / 2, pointerId: 1 }));
+    check(groups().length === 2 && strip(app.groups[1].el)[0]?.startsWith("main.lisp")
+          && !strip(first.el).some((t) => t.startsWith("main.lisp")), "dropped at the right edge, main.lisp moves into a new group there");
+    await app.closeAll();
+    check(groups().length === 1, "Close All leaves one group");
+    // Split Editor is one button at the top bar's end, beside Side Bar and Panel; the groups have none.
+    const splitButton = document.querySelector('.top .end [aria-label="Split Editor"]');
+    check(splitButton && !document.querySelector(".group button[aria-label='Split Editor']"), "Split Editor is in the top bar only");
+    check(splitButton.disabled, "with no file open, it is disabled");
+    await app.openFile("main.lisp");
+    check(!splitButton.disabled, "with a file open, it is enabled");
+    splitButton.click();
+    check(groups().length === 2 && strip(app.groups[1].el)[0]?.startsWith("main.lisp"), "a click splits the focused group");
+    app.runCommand("closeGroup");
+    check(groups().length === 1, "and Close Group joins them again");  // main.lisp open, as the tests after these expect
+  }
+
   async function fileMenuAndSearch() {
     const { matchesIn } = await import("@EDITOR_WEB@/search.js");
     check(matchesIn("(a b)\n(A)", "a").map((m) => `${m.line}:${m.column}`).join() === "1:2,2:2", "matches ignore case");
@@ -1282,20 +1570,48 @@
     check(rows[0].startsWith("drone") && rows.at(-1).startsWith("Clear Recent Folders"), "Open Recent lists the folders: " + rows);
     key("Escape");
 
-    // Find in Files: the panel's Search view, its matches by file; a match opens where it is.
+    // Find in Files: the side bar's Search view (VS Code's), beside Files; the panel has no search. Its matches by
+    // file, searched as the field is typed in; a file's row folds its matches; a match opens where it is.
     app.view.dispatch({ selection: { anchor: 0 } });
     chord("Mod-Shift-f");
-    const search = document.querySelector(".search");
-    check(!search.hidden && document.activeElement === search.querySelector(".field"), "Mod+Shift+F opens Search, its field focused");
+    const search = document.querySelector(".side .search");
+    check(search && !search.hidden && document.activeElement === search.querySelector(".field"),
+          "Mod+Shift+F opens the side bar's Search, its field focused");
+    check(document.querySelector(".side .files").hidden && document.querySelector("#side-tab-search").getAttribute("aria-selected") === "true",
+          "Search's tab is the side bar's selected one, in place of Files");
+    check(!document.querySelector(".panel .search") && !document.querySelector('.panel [data-view="search"]'), "the panel has no Search");
+    check(search.querySelector(".replace").hidden && search.querySelector(".toggle").getAttribute("aria-expanded") === "false",
+          "the replace field is hidden until its toggle shows it");
     const sfield = search.querySelector(".field");
     sfield.value = "module";
-    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
-    await until(() => search.querySelector(".hit"), "the matches");
+    sfield.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(() => search.querySelector(".hit"), "the matches, a moment after the typing");
     check(/^\d+ results? in \d+ files?$/.test(search.querySelector(".count").textContent), "a count: " + search.querySelector(".count").textContent);
     check(search.querySelector(".hit mark")?.textContent.toLowerCase() === "module", "each match is marked");
-    const toneHit = [...search.querySelectorAll(".file")].find((f) => f.textContent.startsWith("lib/tone.lisp")).nextElementSibling;
-    toneHit.click();
+    const toneFile = () => [...search.querySelectorAll(".file")].find((f) => f.title === "lib/tone.lisp");
+    check(toneFile()?.querySelector(".name").textContent === "tone.lisp" && toneFile().querySelector(".dim").textContent === "lib",
+          "a file's row names the file, its folder dimmed: " + toneFile()?.textContent);
+    const tally = Number(toneFile().querySelector(".tally").textContent);
+    check(tally > 0 && toneFile().parentElement.querySelectorAll(".hit").length === tally, "and counts its matches, listed under it");
+    toneFile().click();
+    await until(() => toneFile()?.parentElement.querySelectorAll(".hit").length === 0, "a click on a file's row folds its matches");
+    toneFile().click();
+    await until(() => toneFile()?.parentElement.querySelectorAll(".hit").length === tally, "a second unfolds them");
+    // Match Whole Word: "modul" is in "module", but no word of the project is "modul".
+    sfield.value = "modul";
+    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    await until(() => search.querySelector(".hit"), "the matches of a part of a word");
+    search.querySelector('[aria-label="Match Whole Word"]').click();
+    await until(() => search.querySelector(".count").textContent === "No results", "Match Whole Word finds whole words only");
+    search.querySelector('[aria-label="Match Whole Word"]').click();
+    sfield.value = "module";
+    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    await until(() => toneFile(), "the matches again");
+    toneFile().nextElementSibling.click();
     await until(() => tab("tone.lisp")?.classList.contains("current"), "a match opens its file");
+    app.runCommand("showFiles");
+    check(!document.querySelector(".side .files").hidden && search.hidden && document.activeElement?.closest(".tree"),
+          "Show Files goes back to the files, a row focused");
 
     // Close Folder; then the project again, for what follows.
     await app.close(app.workspace.documentOf("copy.lisp").id);
@@ -1450,6 +1766,80 @@
     await app.goToDefinition();
     check(text(".toast").startsWith("module is built into the language"), "a built-in form has no definition to go to: " + text(".toast"));
     toast()?.querySelector('[aria-label="Close"]').click();
+    // A standard library definition: its source, read-only, at the definition.
+    const calling = app.workspace.current;
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(voices 8 n f)\n" }, selection: { anchor: 2 } });
+    check(await app.goToDefinition(), "Go to Definition reaches a library definition");
+    const shown = app.workspace.current;
+    check(shown.path === "std/voices.lisp" && shown.reference, "the library's source opens read-only: " + shown.path);
+    check(app.view.state.doc.toString().slice(app.view.state.selection.main.head).startsWith("voices count"),
+          "at the definition's name");
+    check(app.view.state.readOnly, "the library's source cannot be edited");
+    app.workspace.close(shown.id);
+    app.workspace.select(calling.id);
+    // Look Up: a builtin's entry and example, in a box at the name; Escape closes it.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(knob \"Cutoff\")\n" }, selection: { anchor: 2 } });
+    check(await app.lookUp(), "Look Up opens for a builtin");
+    let box = document.querySelector(".cm-lookUp");
+    check(box && box.querySelector(".name").textContent === "knob" && box.querySelector(".kind").textContent === "builtin",
+          "the box names the builtin: " + box?.textContent.slice(0, 80));
+    check(box?.querySelector(".example")?.textContent.startsWith("(knob \"Cutoff\""), "with its example: " + box?.querySelector(".example")?.textContent);
+    check([...box.querySelectorAll(".action")].map((b) => b.textContent).join() === "Open in Language Reference,Copy Example",
+          "its actions: " + [...box.querySelectorAll(".action")].map((b) => b.textContent).join());
+    app.view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await until(() => !document.querySelector(".cm-lookUp"), "Escape closes the box");
+    // A form, and a library function, whose box goes to its definition.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(let ((n 1)) (voices 8 n f))\n" }, selection: { anchor: 2 } });
+    await app.lookUp();
+    check(document.querySelector(".cm-lookUp .kind")?.textContent === "form", "let is a form");
+    app.view.dispatch({ selection: { anchor: 15 } });
+    await until(() => !document.querySelector(".cm-lookUp"), "moving off the name closes the box");
+    await app.lookUp();
+    box = document.querySelector(".cm-lookUp");
+    check(box?.querySelector(".kind")?.textContent.startsWith("function, std/voices"), "voices is the library's: " + box?.querySelector(".kind")?.textContent);
+    check([...box.querySelectorAll(".action")].some((b) => b.textContent === "Go to Definition"), "and goes to its definition");
+    app.view.dispatch({ effects: [] , changes: { from: 0, insert: " " } });
+    await until(() => !document.querySelector(".cm-lookUp"), "an edit closes the box");
+    // A selection shows: the current line's background, drawn over it, yields while text is selected.
+    app.view.dispatch({ selection: { anchor: 1, head: 6 } });
+    check(!document.querySelector(".cm-activeLine"), "no current-line background over a selection");
+    app.view.dispatch({ selection: { anchor: 1 } });
+    check(document.querySelectorAll(".cm-activeLine").length === 1, "the current line is marked without a selection");
+    // Format Document: re-indented by the house rules, trailing space trimmed, undone in one step.
+    const messy = "(define (f x)\n(let ((a 1)\n(b 2))   \n(+ a\nb x)))\n";
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: messy } });
+    app.runCommand("formatDocument");
+    check(app.view.state.doc.toString() === "(define (f x)\n  (let ((a 1)\n        (b 2))\n    (+ a\n       b x)))\n",
+          "Format Document re-indents: " + JSON.stringify(app.view.state.doc.toString()));
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === messy, "Undo restores the text as it was");
+    // Enter indents the new line by the same rules.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length, insert: "(define (g y)" }, selection: { anchor: 13 } });
+    app.view.focus();
+    app.view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    check(app.view.state.doc.toString() === "(define (g y)\n  ", "Enter indents a body by two: " + JSON.stringify(app.view.state.doc.toString()));
+    // Rename Symbol: a name the project defines, its uses renamed, a local of the same name left alone.
+    app.view.dispatch({ changes: { from: 0, to: app.view.state.doc.length,
+      insert: "(define (tone f) f)\n(tone 1)\n(let ((tone 2)) tone)\n; tone\n" }, selection: { anchor: 10 } });
+    app.view.focus();
+    check(await app.renameSymbol(), "Rename Symbol asks for the new name");
+    await until(() => document.querySelector(".popover .field"), "the name popover");
+    document.querySelector(".popover .field").value = "map";
+    document.querySelector(".popover .field").dispatchEvent(new Event("input"));
+    document.querySelector(".popover .btn.primary").click();
+    await until(() => text(".popover .error").includes("map is a name of the language"), "a language name is refused");
+    document.querySelector(".popover .field").value = "pitch";
+    document.querySelector(".popover .field").dispatchEvent(new Event("input"));
+    document.querySelector(".popover .btn.primary").click();
+    await until(() => !document.querySelector(".popover"), "Rename");
+    check(app.view.state.doc.toString() === "(define (pitch f) f)\n(pitch 1)\n(let ((tone 2)) tone)\n; tone\n",
+          "the uses renamed, the local and the comment kept: " + JSON.stringify(app.view.state.doc.toString()));
+    check(text(".toast").startsWith("Renamed tone to pitch: 2 uses in 1 file"), "and said: " + text(".toast"));
+    toast()?.querySelector('[aria-label="Close"]').click();
+    app.view.dispatch({ selection: { anchor: 2 } });
+    await app.renameSymbol();
+    check(text(".toast").startsWith("define is a form of the language"), "a form is not the project's: " + text(".toast"));
+    toast()?.querySelector('[aria-label="Close"]').click();
     const done = app.closeAll();
     await until(() => text("#alert-heading") === "Save Changes?", "the test's own edits");
     button("Discard").click();
@@ -1524,7 +1914,7 @@
     check(app.panelView === "problems" && document.activeElement.dataset.view === "problems", "the arrows move between the views");
     check([...document.querySelectorAll(".panel .view")].filter((t) => t.tabIndex === 0).length === 1, "the views are one Tab stop");
     app.runCommand("findInFiles");
-    const search = document.querySelector(".search");
+    const search = document.querySelector(".side .search");
     search.querySelector(".field").value = "module";
     await app.search.run();
     const hits = [...search.querySelectorAll(".hit")];
@@ -1534,6 +1924,27 @@
     hits[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     check(document.activeElement === hits[1], "ArrowDown moves to the next match");
     check(hits[0].getAttribute("aria-label").includes(", line "), "a match is named with its file and line");
+    // Replace All, with a regular expression's groups: every match in the project, as unsaved changes.
+    const before = app.view.state.doc.toString();
+    app.view.dispatch({ changes: { from: app.view.state.doc.length, insert: "\n; zzq1 zzq2\n" } });
+    search.querySelector(".field").value = "zzq(\\d)";
+    search.querySelector('[aria-label="Regular Expression"]').click();
+    search.querySelector(".toggle").click();
+    check(!search.querySelector(".replace").hidden && document.activeElement === search.querySelector('[aria-label="Replace"]'),
+          "the toggle shows the replace field, focused");
+    search.querySelector('[aria-label="Replace"]').value = "found-$1";
+    search.querySelector(".replace .btn").click();
+    await until(() => text(".toast").startsWith("Replaced"), "Replace All");
+    check(text(".toast").startsWith("Replaced 2 matches in 1 file"), "Replace All says what it did: " + text(".toast"));
+    check(app.view.state.doc.toString().endsWith("; found-1 found-2\n"), "with the groups: " + JSON.stringify(app.view.state.doc.toString().slice(-30)));
+    await until(() => search.querySelector(".count").textContent === "No results", "the search runs again");
+    search.querySelector('[aria-label="Regular Expression"]').click();
+    toast()?.querySelector('[aria-label="Close"]').click();
+    app.runCommand("undo");
+    app.runCommand("undo");
+    check(app.view.state.doc.toString() === before, "Undo takes the replacement and the test's line back");
+    search.querySelector(".toggle").click();
+    app.showSideView("files", false);
     app.showPanelView("console");
 
     // Tabs: Ctrl+Tab and Alt+1; Focus Next Part.
@@ -1649,6 +2060,7 @@
           "the templates, the first chosen: " + radios.map((r) => r.value));
     check(dialogBox().querySelector('[role="radiogroup"]') && text(".project .option").includes("A piece that builds nothing yet."),
           "each template with its description");
+    check(text(".project .option .name") === "Empty Piece", "a template by its title, not its folder's name: " + text(".project .option .name"));
     check(field().value === "untitled" && document.activeElement === field(), "the name field, focused, says untitled");
     check(text(".project .path") === "/home/test/Projects", "the location is ~/Projects: " + text(".project .path"));
     field().value = " ";
@@ -1692,7 +2104,7 @@
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await until(() => document.querySelectorAll(".picker .row").length === 1, "the search by name");
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    await until(() => text("#project-heading") === "Copy “wavetable”", "the example's dialog");
+    await until(() => text("#project-heading") === "Copy “Wavetable”", "the example's dialog");
     check(field().value === "wavetable" && !dialogBox().querySelector('input[name="template"]'),
           "it names the folder after the example and offers no template");
     button("Copy").click();
@@ -1834,7 +2246,7 @@
   // The editor's server (editor-refactor.md §4h.2): started before the client, with the project's root;
   // its lines in the console; its end in the banner, and Retry starts it again; another server is used as it is.
   async function ownServer() {
-    emitEvent("server-line", { error: false, text: "espresso-server 0.2.0 listening on 127.0.0.1:57290 (48000 Hz)" });
+    emitEvent("server-line", { error: false, text: "espresso-server 0.3.0 listening on 127.0.0.1:57290 (48000 Hz)" });
     check(text(".log").includes("listening on 127.0.0.1:57290"), "the server's lines go to the console");
 
     // It ends: the banner says why; Retry starts it again and reaches it.
@@ -1848,8 +2260,8 @@
     serverUp = true;
     document.querySelector(".banner button").click();
     await until(() => document.querySelector(".banner").hidden, "Retry to start the server and reach it");
-    check(serverStarts.length === starts + 1 && serverStarts.at(-1).root === "/projects/drone",
-          "Retry starts the server again with the project's root");
+    check(serverStarts.length === starts + 1 && !("root" in serverStarts.at(-1)),
+          "Retry starts the server again, with no project");
 
     // Another server has the port: the editor says so, uses it, and starts none of its own after.
     serverAnswer = { state: "exited", code: 1, line: "espresso-server: cannot listen on 127.0.0.1:57290: Address already in use" };
@@ -1863,6 +2275,16 @@
     const after = serverStarts.length;
     await app.openProject("/projects/drone");
     check(serverStarts.length === after, "with another server, the editor starts none of its own");
+    // Quitting while a piece plays on that server stops it, with the crossfade, before the window goes.
+    sidecar.status({ plan: 12, page: null });
+    await until(() => app.playing, "a piece playing on the other server");
+    const stops = sent("run.stop").length;
+    window.destroyed = false;
+    await app.quit({ force: true });  // Quit Without Saving; the window's close stops it the same way (#stopElsewhere)
+    check(sent("run.stop").length === stops + 1 && window.destroyed,
+          "quitting stops the piece on the other server, then closes");
+    window.destroyed = false;
+    sidecar.status({ plan: 0, page: null });
     row("main.lisp").click();  // the project opened again, with no file open
     await until(() => tab("main.lisp")?.classList.contains("current"), "main.lisp again");
   }
@@ -1877,8 +2299,8 @@
       await app.openPageWindow();
       await until(pageWindow, "the page's window");
     };
-    // Close Folder while it plays: asked first, the piece stopped, its page's window closed, the server started
-    // again with no root, and the window as at a start without a project.
+    // Close Folder while it plays: asked first, the piece stopped, its page's window closed, the server left
+    // running, and the window as at a start without a project.
     await playWithWindow(9);
     let starts = serverStarts.length;
     let stops = sent("run.stop").length;
@@ -1888,12 +2310,11 @@
     await closing;
     check(sent("run.stop").length === stops + 1, "Close Folder stops the playing piece");
     check(!pageWindow(), "Close Folder closes the page's window");
-    await until(() => serverStarts.length === starts + 1, "the server's start with no root");
-    check(serverStarts.at(-1)?.root === null, "after Close Folder the server has no root: " + JSON.stringify(serverStarts.at(-1)));
+    check(serverStarts.length === starts, "Close Folder leaves the server running: " + JSON.stringify(serverStarts));
     check(text(".empty h1") === "No Folder Open", "Close Folder ends with No Folder Open: " + text(".empty h1"));
     check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "no file stays open after Close Folder");
-    // Another project while one plays: asked first, the piece stopped, the page's window closed, the server
-    // started with the new root, and none of the last project's files open.
+    // Another project while one plays: asked first, the piece stopped, the page's window closed, the server left
+    // running, and none of the last project's files open.
     await app.openProject(root);
     await app.openFile("main.lisp");
     await playWithWindow(10);
@@ -1908,8 +2329,7 @@
     check(app.workspace.root === other, "the other project opens");
     check(sent("run.stop").length === stops + 1, "opening another project stops the playing piece");
     check(!pageWindow(), "opening another project closes the last one's page window");
-    await until(() => serverStarts.length === starts + 1, "the server's start with the other root");
-    check(serverStarts.at(-1)?.root === other, "the server starts with the other project's root");
+    check(serverStarts.length === starts, "another project plays on the same server: " + JSON.stringify(serverStarts));
     check(!tab("main.lisp"), "the last project's files do not stay open");
     // Quit while a piece plays: the window's close, after which main.rs stops the server, which fades the piece
     // out before it exits (measured: 101 ms after SIGTERM).
@@ -1935,15 +2355,25 @@
     if (name === "stale") {
       check(app.workspace.root === null, "a project remembered from an earlier run is not reopened: " + app.workspace.root);
       check(text(".empty h1") === "No Folder Open", "the window opens on No Folder Open: " + text(".empty h1"));
-      check(serverStarts.length === 1 && serverStarts[0].root === null,
-            "the server starts once, with no root: " + JSON.stringify(serverStarts));
+      check(serverStarts.length === 1 && !("root" in serverStarts[0]),
+            "the server starts once, with no project: " + JSON.stringify(serverStarts));
       check(document.querySelectorAll(".tab").length === 0, "no file opens on its own");
       check(["Open Folder…", "New Project…", "Open Example…"].every((l) => [...document.querySelectorAll(".empty button")]
         .some((b) => b.textContent === l)), "No Folder Open offers Open Folder, New Project, and Open Example");
+      // Recent Folders: one line a folder, the name whole, rows that do not overlap.
+      const recent = [...document.querySelectorAll(".empty .recent .row")];
+      check(recent.length === 2, "Recent Folders lists both folders");
+      for (const row of recent) {
+        const name = row.querySelector(".name").getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        check(name.height <= box.height && name.top >= box.top - 0.5 && name.bottom <= box.bottom + 0.5,
+              `${row.title}: its name fits its row on one line (${Math.round(name.height)} px in ${Math.round(box.height)})`);
+      }
+      check(recent[1].getBoundingClientRect().top >= recent[0].getBoundingClientRect().bottom - 0.5, "the rows do not overlap");
     }
     if (name === "launched") {
       await until(() => app.workspace.root === "/projects/drone", "the project named on the command line");
-      check(serverStarts.at(-1)?.root === "/projects/drone", "the server starts with the named project's root");
+      check(serverStarts.length === 1, "the server starts once for the named project: " + JSON.stringify(serverStarts));
       check(document.querySelectorAll(".tab:not(.page-tab)").length === 0, "the named project opens with no file open");
     }
   }
@@ -1985,7 +2415,7 @@
     check(localStorage.getItem("espresso.keys") === "emacs" && schemeItem().textContent === "Emacs", "the scheme is chosen");
     check(document.querySelector(".top .btn.primary").title.endsWith("(C-c C-c)"), "Play's tooltip names Emacs's keys");
     check(stop().title === "Stop (C-c C-s)", "Stop's tooltip names Emacs's keys: " + stop().title);
-    await table("emacs", { save: () => chords("C-x C-s"), open: () => chords("C-x C-f"), undo: () => chord("C-/"),
+    await table("emacs", { save: () => chords("C-x C-s"), open: () => chords("C-x d"), undo: () => chord("C-/"),
       quit: () => chords("C-x C-c") });
     // §8.5: motion, kill and yank, evaluation, Play and Stop.
     app.view.focus();
@@ -2030,7 +2460,7 @@
     check(schemeItem().textContent === "Vim · INSERT", "i: insert mode");
     chord("Escape");
     check(schemeItem().textContent === "Vim · NORMAL", "Escape: normal mode");
-    await table("vim", { save: () => ex("w"), open: () => ex("e"), undo: () => chord("u"), quit: () => ex("q") });
+    await table("vim", { save: () => ex("w"), open: () => ex("cd"), undo: () => chord("u"), quit: () => ex("q") });
     const vimPlays = sent("run.play").length;
     ex("play");
     await until(() => sent("run.play").length === vimPlays + 1, ":play");
@@ -2239,6 +2669,8 @@
 
   async function screenshot(state) {
     await until(() => text(".status").includes("espresso-server"), "the status");
+    const theme = new URLSearchParams(window.location.search).get("theme");  // a state in one of Preferences' themes
+    if (theme) app.setTheme(theme);
     if (state === "empty") return;
     [...document.querySelectorAll(".empty button")].find((b) => b.textContent === "Open Folder…").click();
     await until(() => row("loops.lisp"), "the files");
@@ -2249,13 +2681,26 @@
     row("loops.lisp").click();
     await until(() => tab("loops.lisp")?.classList.contains("current"), "loops.lisp");
     const doc = () => app.view.state.doc;
+    // The site's pictures ("hero", "complete"): the editor as a piece plays, with nothing staged in it.
+    const staged = state !== "hero" && state !== "complete";
     const line = doc().line(Math.min(84, doc().lines));
-    app.view.dispatch({ changes: { from: line.from, insert: " " } });
+    if (staged) app.view.dispatch({ changes: { from: line.from, insert: " " } });
     app.view.dispatch({ selection: { anchor: doc().line(84).to }, scrollIntoView: true });
-    app.addLog({ kind: "info", text: "server: connected to espresso-server 0.2.0 at 127.0.0.1:57290 (48000 Hz, 256-sample blocks)" });
+    app.addLog({ kind: "info", text: "server: connected to espresso-server 0.3.0 at 127.0.0.1:57290 (48000 Hz, 256-sample blocks)" });
     app.addLog({ kind: "info", text: "compiled main.lisp: 214 nodes, 96 pipes" });
     const location = { path: "loops.lisp", line: 82, column: 44 };
-    app.addLog({ kind: "error", text: "loops.lisp:82:44: mapper expects a pipe, got the number 50", location });
+    if (staged) app.addLog({ kind: "error", text: "loops.lisp:82:44: mapper expects a pipe, got the number 50", location });
+    if (long) {
+      app.addLog({ kind: "error", text: "server: web-out http://localhost:9999/a/very/long/endpoint/that/does/not/answer: "
+        + "could not connect to the server; the request is dropped and counted, and the node tries again in one second",
+        location: { path: "loops.lisp", line: 84, column: 5 } });
+      app.addLog({ kind: "info", text: "server: " + "a console line long enough to wrap in any window ".repeat(4) });
+    }
+    if (state === "problems") app.showPanelView("problems");
+    if (state === "select") {  // a selection on the current line, as a drag makes
+      const at = doc().line(84);
+      app.view.dispatch({ selection: { anchor: at.from + 4, head: at.to - 2 }, scrollIntoView: true });
+    }
     if (state === "eval") {
       const { formAt } = await import("@EDITOR_WEB@/lisp.js");
       const { markEvaluated } = await import("@EDITOR_WEB@/codeEditor.js");
@@ -2277,6 +2722,7 @@
     if (state === "preferences") app.runCommand("preferences");
     if (state === "alert") app.ask({ heading: "Save Changes?", body: "Unsaved changes to “loops.lisp” will be lost." });
     if (state === "sideopen") app.runCommand("toggleFileList");
+    if (state === "bare") for (const c of ["toggleTopBar", "toggleTabBar", "toggleStatusBar"]) app.runCommand(c);
     if (state === "newproject") {
       app.runCommand("newProject");
       await until(() => document.querySelector(".project"), "New Project's dialog");
@@ -2293,6 +2739,11 @@
       await app.clearMarks();
     }
     if (state === "reference") await app.showReference("language");
+    if (state === "split") {  // two groups side by side, the left one split again below (split-editor.md)
+      app.runCommand("splitEditor");
+      await app.openFile("main.lisp");
+      app.runCommand("splitEditorDown");
+    }
     if (state === "search") {
       app.runCommand("findInFiles");
       const field = document.querySelector(".search .field");
@@ -2345,6 +2796,12 @@
     else await test();
   } catch (e) {
     if (e !== stopped) failures.push("threw: " + (e.stack ?? e));
+  }
+  // The code took focus only where it is: WebKit scrolls the code focused without preventScroll to its first
+  // line (focusBack in dom.js; CodeMirror's own view.focus() passes it).
+  if (!shot && !flow) {
+    check(scrollingFocus.length === 0, "the code was focused in a way that scrolls it to its top, from: "
+      + scrollingFocus.slice(0, 3).join(" | "));
   }
   result.textContent = failures.length === 0 ? "editor: ok" : "editor: FAIL " + failures.join("; ");
 </script>

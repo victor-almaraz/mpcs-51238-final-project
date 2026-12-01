@@ -35,9 +35,9 @@ message chunkMessage(std::int32_t planId, std::int32_t index, std::string_view c
             .args = {planId, index, blob{{chunk.begin(), chunk.end()}}}};
 }
 
-bool irAssembler::begin(std::int32_t planId, std::int64_t totalBytes, std::int32_t chunkCount,
-                        std::uint32_t crc) {
-    if (totalBytes < 0 || std::cmp_greater(totalBytes, maxIrBytes) || chunkCount < 0) {
+bool chunkAssembler::begin(std::int64_t key, std::int64_t totalBytes, std::int32_t chunkCount,
+                           std::uint32_t crc) {
+    if (totalBytes < 0 || std::cmp_greater(totalBytes, maxBytes_) || chunkCount < 0) {
         return false;
     }
     const auto expected = static_cast<std::int64_t>((static_cast<std::size_t>(totalBytes) +
@@ -45,15 +45,15 @@ bool irAssembler::begin(std::int32_t planId, std::int64_t totalBytes, std::int32
     if (chunkCount < expected || chunkCount > expected + 1) return false;
 
     // Make room: abandon the oldest transfers until the new one fits the
-    // count and byte limits. totalBytes <= maxIrBytes, so this ends.
-    transfers_.erase(planId);  // replaced, not abandoned
+    // count and byte limits. totalBytes <= maxBytes_, so this ends.
+    transfers_.erase(key);  // replaced, not abandoned
     const auto announced = [this] {
         std::uint64_t sum = 0;
         for (const auto& [id, t] : transfers_) sum += static_cast<std::uint64_t>(t.totalBytes);
         return sum;
     };
-    while (!transfers_.empty() && (transfers_.size() + 1 > maxPendingTransfers ||
-                                   announced() + static_cast<std::uint64_t>(totalBytes) > maxIrBytes)) {
+    while (!transfers_.empty() && (transfers_.size() + 1 > maxPending_ ||
+                                   announced() + static_cast<std::uint64_t>(totalBytes) > maxBytes_)) {
         const auto oldest = std::ranges::min_element(
             transfers_, [](const auto& a, const auto& b) { return a.second.started < b.second.started; });
         transfers_.erase(oldest);
@@ -65,12 +65,12 @@ bool irAssembler::begin(std::int32_t planId, std::int64_t totalBytes, std::int32
     t.crc = crc;
     t.started = nextStart_++;
     t.chunks.resize(static_cast<std::size_t>(chunkCount));
-    transfers_[planId] = std::move(t);
+    transfers_[key] = std::move(t);
     return true;
 }
 
-bool irAssembler::add(std::int32_t planId, std::int32_t index, std::span<const std::uint8_t> data) {
-    const auto it = transfers_.find(planId);
+bool chunkAssembler::add(std::int64_t key, std::int32_t index, std::span<const std::uint8_t> data) {
+    const auto it = transfers_.find(key);
     if (it == transfers_.end() || index < 0 ||
         static_cast<std::size_t>(index) >= it->second.chunks.size() || data.size() > maxChunkBytes) {
         return false;
@@ -79,8 +79,8 @@ bool irAssembler::add(std::int32_t planId, std::int32_t index, std::span<const s
     return true;
 }
 
-irAssembler::result irAssembler::finish(std::int32_t planId) {
-    const auto it = transfers_.find(planId);
+chunkAssembler::result chunkAssembler::finish(std::int64_t key) {
+    const auto it = transfers_.find(key);
     if (it == transfers_.end()) return {.what = result::kind::unknownPlan, .payload = {}, .missing = {}};
     transfer& t = it->second;
 

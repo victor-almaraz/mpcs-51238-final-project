@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace workspace {
 
@@ -22,8 +23,10 @@ struct sourceLocation {
 };
 
 /// Severity or origin of a console entry: `info` for the editor's and
-/// interpreter's messages, `error` for errors, `server` for server messages.
-enum class consoleKind : std::uint8_t { info, error, server };
+/// interpreter's messages, `error` for errors, `server` for server messages,
+/// `warning` for a problem that needs no fix in the code, such as a lost
+/// connection to the server.
+enum class consoleKind : std::uint8_t { info, error, server, warning };
 
 /// One console line.
 struct consoleEntry {

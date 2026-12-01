@@ -120,13 +120,21 @@ projectCompileResult compileProject(std::string_view source, std::string_view fi
 }
 
 std::filesystem::path entryFile(const std::map<std::filesystem::path, std::string>& sources,
-                                const std::filesystem::path& current) {
-    // The project file is not a piece (§11.1).
-    const auto isPiece = [](const auto& source) { return source.first != projectFile; };
+                                const std::filesystem::path& current, std::string_view project) {
     if (sources.contains("main.lisp")) return "main.lisp";
+    if (!project.empty()) {
+        const std::filesystem::path named = std::string(project) + ".lisp";
+        if (sources.contains(named)) return named;
+    }
+    // The project file is not a piece (§11.1); a file in a folder is a module, not an entry.
+    const auto isTopPiece = [](const auto& source) {
+        return source.first != projectFile && !source.first.has_parent_path() &&
+               source.first.extension() == ".lisp";
+    };
+    if (std::ranges::count_if(sources, isTopPiece) == 1)
+        return std::ranges::find_if(sources, isTopPiece)->first;
     if (!current.empty() && current != projectFile && sources.contains(current)) return current;
-    if (std::ranges::count_if(sources, isPiece) != 1) return {};
-    return std::ranges::find_if(sources, isPiece)->first;
+    return {};
 }
 
 }  // namespace interpreter

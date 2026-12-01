@@ -22,6 +22,12 @@ function(espresso_set_warnings target)
         if(ESPRESSO_HAS_DESIGNATED_FIELD_WARNING)
             target_compile_options(${target} PRIVATE -Wno-missing-designated-field-initializers)
         endif()
+        # GCC reports the same omitted designated members under
+        # -Wmissing-field-initializers in C++ (GCC bug 96868): GCC 12, the
+        # AppImage's compiler, warned 41 times on the suite.
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(${target} PRIVATE -Wno-missing-field-initializers)
+        endif()
         if(ESPRESSO_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
         endif()

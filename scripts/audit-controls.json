@@ -8,35 +8,33 @@
     }
   },
   "organ-pad": {
-    "seconds": 18,
-    "with": {
-      "/tape-loop/damping": {
-        "/tape-loop/repeats": 1
-      }
-    }
+    "seconds": 18
   },
   "autoband": {
     "seconds": 10,
     "with": {
-      "/ratio": {
+      "/synth-lead/ratio": {
         "/lead": 0
       },
-      "/index": {
+      "/synth-lead/index": {
         "/lead": 0
       },
-      "/level-3": {
+      "/synth-lead/level": {
         "/lead": 0
       },
-      "/attack-2": {
+      "/synth-lead/attack": {
         "/lead": 0
       },
-      "/decay-2": {
+      "/synth-lead/decay": {
         "/lead": 0
       },
-      "/sustain-2": {
+      "/synth-lead/sustain": {
         "/lead": 0
       },
-      "/release-2": {
+      "/synth-lead/release": {
+        "/lead": 0
+      },
+      "/echo/time": {
         "/lead": 0
       },
       "/echo/feedback": {
@@ -51,10 +49,10 @@
       "/echo/on": {
         "/lead": 0
       },
-      "/snare-level": {
+      "/drum-machine/snare-level": {
         "/drums": 1
       },
-      "/snare-decay": {
+      "/drum-machine/snare-decay": {
         "/drums": 1
       }
     }
@@ -228,13 +226,175 @@
     }
   },
   "edits": {
-    "excused": {
-      "*": "plays only from a live Wikimedia stream, which an offline render does not open"
+    "web": {
+      "url": "https://stream.wikimedia.org/v2/stream/recentchange",
+      "every": 0.0212,
+      "data": [
+        {
+          "length": {
+            "new": 10190
+          }
+        },
+        {
+          "length": {
+            "new": 4530
+          }
+        },
+        {
+          "length": {
+            "new": 4064
+          }
+        },
+        {
+          "length": {
+            "new": 5449
+          }
+        },
+        {
+          "length": {
+            "new": 1355
+          }
+        },
+        {
+          "length": {
+            "new": 61
+          }
+        },
+        {
+          "length": {
+            "new": 67055
+          }
+        },
+        {
+          "length": {
+            "new": 117294
+          }
+        },
+        {
+          "length": {
+            "new": 7396
+          }
+        },
+        {
+          "length": {
+            "new": 9937
+          }
+        },
+        {
+          "length": {
+            "new": 368
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 9063
+          }
+        },
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 12109
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 5945
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 2900
+          }
+        },
+        {},
+        {
+          "length": {
+            "new": 3327
+          }
+        },
+        {
+          "length": {
+            "new": 8886
+          }
+        },
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {
+          "length": {
+            "new": 9491
+          }
+        },
+        {},
+        {},
+        {
+          "length": {
+            "new": 12232
+          }
+        },
+        {},
+        {
+          "length": {
+            "new": 12691
+          }
+        }
+      ]
     }
   },
   "firehose": {
-    "excused": {
-      "*": "plays only from a live Bluesky stream, which an offline render does not open"
+    "web": {
+      "url": "wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post",
+      "every": 0.025,
+      "data": [
+        {
+          "kind": "commit",
+          "time_us": 1732900000000000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000041000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000082000
+        },
+        {
+          "kind": "commit",
+          "time_us": 1732900000123000
+        }
+      ]
     }
   },
   "freeze-pedal": {

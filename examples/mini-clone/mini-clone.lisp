@@ -124,6 +124,7 @@
         (voice    (pipe :audio))
         (tone     (pipe :audio))
         (output   (pipe :audio))
+        (limited  (pipe :audio))
         (out      (pipe :audio :channels 2))
         (level    (pipe :control)))
     ;; The keyboard: its latest note (before the first key, the lowest MIDI
@@ -222,9 +223,11 @@
     (sine-osc :freq 440hz :out tone)
     (gain :in tone :amount (mapper (control "/a440") (fn (a) (* a 0.4))) :out voice)
     (gain :in voice
-          :amount (product [(control "/volume") (control "/main") (mapper (control "/power") (fn (p) (* p 0.5)))])
+          :amount (product [(control "/volume") (control "/main") (mapper (control "/power") (fn (p) (* p 1.25)))])
           :out output)
-    (pan :in output :position 0 :out out)
+    ;; Three oscillators, the noise, and the external input at full level turned down rather than clipped.
+    (limiter :in output :out limited)
+    (pan :in limited :position 0 :out out)
     (audio-out :in out :channel 0)
 
     ;; The level, for the panel.

@@ -1,4 +1,4 @@
-;; Wikipedia, edit by edit.
+;; Wikimedia's wikis, Wikipedia among them, edit by edit.
 ;;
 ;; web-stream holds open Wikimedia's stream of recent changes: a
 ;; server-sent event for each edit to any Wikimedia wiki, tens a second.
@@ -8,8 +8,8 @@
 ;; as log entries, play nothing.
 ;;
 ;; Its page, drawn from the layout below, is the string synthesizer's
-;; panel and its reverb pedal: the strings' volume, and the reverb's mix and
-;; a footswitch that bypasses it; the panel shows the velocity the last
+;; panel and its reverb pedal: the strings' volume, and the reverb's size, damping,
+;; and mix and a footswitch that switches it off; the panel shows the velocity the last
 ;; edit played and the output's level, and the stream's screen
 ;; (ui/script.js and ui/style.css) the edits a second and the last edit's
 ;; size. Without the page, the knobs keep the values written here.
@@ -25,10 +25,10 @@
         (pitch   (pipe :control))
         (notes   (pipe :event))
         (plucked (pipe :audio))
-        (out     (pipe :audio))
+        (out     (pipe :audio :channels 2))
         (tally   (pipe :control))
         (level   (pipe :control))
-        (volume  (knob "Volume" :max 0db :initial -14db :size :big)))
+        (volume  (knob "Volume" :max 0db :initial -5db :size :big)))
     ;; Wikimedia asks clients to name themselves; add a contact to this
     ;; header before sharing a piece that uses the stream.
     (web-stream :url "https://stream.wikimedia.org/v2/stream/recentchange"
@@ -46,7 +46,6 @@
                    :out notes)
     (play (make pluck :voices 12 :level volume) notes plucked)
     (audio-out :in out :channel 0)
-    (audio-out :in out :channel 1)
     ;; The screen's figures: the last edit's size, and a count of edits from
     ;; 1 to 8 that it turns into edits a second.
     (osc-out :port :page :address "/size" :value size)

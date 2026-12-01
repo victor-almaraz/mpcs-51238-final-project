@@ -83,9 +83,15 @@ TEST_CASE("a layout draws the same every time", "[page]") {
     CHECK(page::render(synth()) == page::render(synth()));
 }
 
+TEST_CASE("a page is titled by its project, not by its first tab", "[page]") {
+    CHECK_THAT(page::render(element("page", "autoband", "", {},
+                                    {element("tab", "Bass", "", {}, {element("panel", "BASS")})})),
+               ContainsSubstring("<title>autoband</title>"));
+}
+
 TEST_CASE("a page without a panel's label is titled espresso", "[page]") {
     CHECK_THAT(page::render(element("page", "", "", {}, {element("panel")})),
-               ContainsSubstring("<title>espresso</title>"));
+               ContainsSubstring("<title>Espresso</title>"));
 }
 
 TEST_CASE("a page names its project, the label of its root, in a meta element", "[page]") {

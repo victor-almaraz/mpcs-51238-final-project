@@ -42,7 +42,7 @@
       expect("the open tab alone is in the tab order", buttons[0].tabIndex === 0 && buttons[1].tabIndex === -1);
       expect("each tab is labelled by its button", bass.getAttribute("role") === "tabpanel"
              && bass.getAttribute("aria-labelledby") === buttons[0].id);
-      expect("the strip shows where the open tab goes: " + routing(), routing() === "To Master");
+      expect("the strip shows where the open tab goes: " + routing(), routing() === "Sends to Master");
       // A hidden tab's canvas waits to start until its tab is shown.
       const masterCanvas = master.querySelector("es-canvas");
       expect("a hidden tab's canvas waits", masterCanvas.waiting === true);
@@ -50,7 +50,7 @@
       await frame();
       expect("a click opens its tab", bass.hidden && !master.hidden);
       expect("the strip shows where the open tab's audio comes from and goes: " + routing(),
-             routing() === "From Bass, Pad  ·  To output");
+             routing() === "Receives from Bass, Pad  ·  Sends to output");
       expect("a shown tab's canvas starts", masterCanvas.waiting === false && masterCanvas.view);
       // Keys move between tabs.
       buttons[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));

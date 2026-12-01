@@ -13,7 +13,6 @@ set(FETCHCONTENT_QUIET OFF)
 # --- Pins ---------------------------------------------------------------
 set(ESPRESSO_NLOHMANN_JSON_TAG    v3.12.0)
 set(ESPRESSO_JSON_VALIDATOR_TAG   2.4.1)
-set(ESPRESSO_FTXUI_TAG            v7.0.3)
 set(ESPRESSO_CATCH2_TAG           v3.16.1)
 set(ESPRESSO_JUCE_TAG             9.0.5)
 set(ESPRESSO_CURL_TAG             curl-8_19_0)
@@ -89,20 +88,6 @@ FetchContent_Declare(dr_libs
 FetchContent_MakeAvailable(dr_libs)
 add_library(espresso_dr_libs INTERFACE)
 target_include_directories(espresso_dr_libs SYSTEM INTERFACE "${dr_libs_SOURCE_DIR}")
-
-# --- FTXUI (tui) --------------------------------------------------------
-if(ESPRESSO_BUILD_CLIENT OR ESPRESSO_BUILD_TESTS)
-    set(FTXUI_BUILD_EXAMPLES OFF CACHE INTERNAL "")
-    set(FTXUI_BUILD_DOCS OFF CACHE INTERNAL "")
-    set(FTXUI_BUILD_TESTS OFF CACHE INTERNAL "")
-    set(FTXUI_ENABLE_INSTALL OFF CACHE INTERNAL "")
-    FetchContent_Declare(ftxui
-        GIT_REPOSITORY https://github.com/ArthurSonzogni/FTXUI.git
-        GIT_TAG        ${ESPRESSO_FTXUI_TAG}
-        GIT_SHALLOW    TRUE
-        SYSTEM)
-    FetchContent_MakeAvailable(ftxui)
-endif()
 
 # --- Catch2 (tests) -----------------------------------------------------
 if(ESPRESSO_BUILD_TESTS)

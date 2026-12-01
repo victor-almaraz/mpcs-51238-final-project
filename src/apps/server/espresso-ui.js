@@ -125,7 +125,8 @@
     }
     .control { outline: none; }
     .control:focus-visible .focus { stroke: var(--focus); }
-    .label { color: var(--muted); }
+    /* One line, cut short with an ellipsis where it does not fit its control's place; its whole text is the tooltip. */
+    .label { color: var(--muted); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .value { font-variant-numeric: tabular-nums; }
     svg { display: block; overflow: visible; }
   `;
@@ -260,6 +261,7 @@
     label() {
       const label = div("label", "label");
       label.textContent = this.getAttribute("label") || "";
+      if (label.textContent) label.title = label.textContent;
       return label;
     }
 
@@ -645,7 +647,7 @@
     styles() {
       return `
         select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line);
-                 border-radius: 3px; padding: 3px 6px; }
+                 border-radius: 3px; padding: 3px 6px; max-width: 100%; }
         select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
       `;
     }
@@ -691,7 +693,8 @@
     styles() {
       return `
         .control { padding: 6px 14px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface);
-                   cursor: pointer; outline-offset: 2px; }
+                   cursor: pointer; outline-offset: 2px; max-width: 100%; box-sizing: border-box; overflow: hidden;
+                   white-space: nowrap; text-overflow: ellipsis; }
         .control:focus-visible { outline: 2px solid var(--focus); }
         .control.down { background: var(--accent); border-color: var(--accent); color: var(--surface); }
       `;
@@ -1107,7 +1110,7 @@
   // written, in one row, a control that fits the section's height below the
   // one before stacking under it; columns="n" makes rows n units wide, filled
   // in turn. span="w h" and at="column row" (from 1) place a child by hand.
-  // A control sits centred in its footprint; any other child fills its cells.
+  // A control sits centered in its footprint; any other child fills its cells.
   // Neither element has a shadow root: a page styles both, and what they
   // hold, as its own HTML.
 
@@ -1188,7 +1191,6 @@
                                            background: #121110; box-shadow: inset 0 2px 6px #000c; }
     es-synth > es-section[slot="keybed"] > es-keys { display: block; width: 100%; }
     es-pedal > es-lamp[slot="led"]::part(label) { display: none; }
-    es-pedal:has(> es-lamp[slot="led"]) > es-footswitch { --es-footswitch-on: #ffd84a; }
     es-section > :is(${[...new Set(footprints.map(([selector]) => selector.split("[")[0]))].join(", ")}) {
       justify-self: center; align-self: center;
     }
@@ -1286,6 +1288,12 @@
           width = 0;
           for (let n = low; n <= high; ++n) if (whites.includes(((n % 12) + 12) % 12)) ++width;
         }
+        // A control is no wider than its place, so a long label is cut short (its .label's ellipsis) and never
+        // reaches the next control, which the layout may place right beside it.
+        // The most specific footprint (a big knob's, not a knob's); a keyboard spans what it plays, or its keybed.
+        const footprint = footprints.filter(([selector]) => child.matches(selector)).at(-1);
+        const across = child.localName === "es-keys" ? null : width ?? footprint?.[1];
+        child.style.maxWidth = across ? `calc(${across} * var(--es-u, 24px))` : "";
         child.style.gridColumnEnd = width ? `span ${width}` : "";
         child.style.gridRowEnd = span ? `span ${span[1]}` : "";
         child.style.gridColumnStart = at ? String(at[0]) : "";
@@ -1302,7 +1310,7 @@
   // organ's drawbar: a slider of 0 to 8, pulled down to raise it.
   // es-status, the connection's state as text. es-synth, a panel between
   // wooden cheeks under its model's name (label) and maker; es-pedal, an
-  // enclosure with its knobs on a centred grid over its name, an LED, and
+  // enclosure with its knobs on a centered grid over its name, an LED, and
   // its footswitch; es-pedalboard, pedals in a row in the order of their
   // chain.
 
@@ -1317,8 +1325,6 @@
                    box-shadow: 0 0 0 6px #2b2d30, 0 0 0 7px #0008, 0 6px 10px #000a; outline-offset: 8px; }
         .control:focus-visible { outline: 2px solid var(--focus); }
         .control.down { transform: translateY(2px); box-shadow: 0 0 0 6px #2b2d30, 0 0 0 7px #0008, 0 2px 4px #000a; }
-        /* Engaged, on a pedal whose LED is a lamp of something else: a ring of light. */
-        .control.on { box-shadow: 0 0 0 6px #2b2d30, 0 0 0 8px var(--es-footswitch-on, #2b2d30), 0 6px 10px #000a; }
         .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       `;
     }
@@ -1530,7 +1536,7 @@
           }
         }
         // Controls the compiler placed (at="column row") go in rows by their
-        // row, each row centred, each control its span's size.
+        // row, each row centered, each control its span's size.
         const rows = root.querySelector(".rows");
         const tops = new Set();
         for (const child of this.children) {
@@ -1668,6 +1674,14 @@
         if (!kept) this.place();
         this.apply();
       };
+      // A view the page placed itself (opened, or fitted) follows the window as it changes size; one the user
+      // panned or zoomed stays where they left it.
+      new ResizeObserver(() => {
+        if (this.view.auto && !this.waiting && !this.hidden_()) {
+          this.place();
+          this.apply();
+        }
+      }).observe(this);
       const start = () => this.start();
       // After the controls have taken their sizes, once the document is parsed.
       if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => setTimeout(start, 0));
@@ -1680,20 +1694,35 @@
     shown() { if (this.waiting) this.start(); }
     size() {
       const c = this.content();
-      return c ? { w: c.offsetWidth, h: c.offsetHeight } : { w: 0, h: 0 };
+      // A child wider or taller than the page's own box (a panel past a grid's columns) counts too.
+      return c ? { w: Math.max(c.offsetWidth, c.scrollWidth), h: Math.max(c.offsetHeight, c.scrollHeight) } : { w: 0, h: 0 };
     }
 
-    // At 100%, centred where the page fits the window, else from its top left.
+    // The part of the window a placed page takes: clear of the edges, and of the band along the bottom where the
+    // status line and the zoom bar float, so neither covers a footswitch.
+    area() {
+      const edge = 16;
+      const bottom = 56;
+      return { x: edge, y: edge, w: Math.max(1, this.clientWidth - 2 * edge), h: Math.max(1, this.clientHeight - edge - bottom) };
+    }
+
+    // At 100%, centered in the area, where the page fits it; else fitted to it, so no part opens out of sight.
     place() {
       const { w, h } = this.size();
-      this.view = { zoom: 1, x: Math.max(0, (this.clientWidth - w) / 2), y: Math.max(0, (this.clientHeight - h) / 2) };
+      const a = this.area();
+      if (w > a.w || h > a.h) {
+        this.fit();
+        return;
+      }
+      this.view = { zoom: 1, x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, auto: true };
     }
 
     fit() {
       const { w, h } = this.size();
       if (w === 0 || h === 0) return;
-      const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(this.clientWidth / w, this.clientHeight / h)));
-      this.view = { zoom, x: (this.clientWidth - w * zoom) / 2, y: (this.clientHeight - h * zoom) / 2 };
+      const a = this.area();
+      const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(a.w / w, a.h / h)));
+      this.view = { zoom, x: a.x + (a.w - w * zoom) / 2, y: a.y + (a.h - h * zoom) / 2, auto: true };
       this.apply();
     }
 
@@ -1703,11 +1732,13 @@
       this.view.x = at.x - ((at.x - this.view.x) * z) / this.view.zoom;
       this.view.y = at.y - ((at.y - this.view.y) * z) / this.view.zoom;
       this.view.zoom = z;
+      this.view.auto = false;
       this.apply();
     }
     zoomBy(factor, at) { this.zoomTo(this.view.zoom * factor, at); }
 
     panBy(dx, dy) {
+      this.view.auto = false;
       this.view.x += dx;
       this.view.y += dy;
       this.apply();
@@ -1730,7 +1761,8 @@
     restore() {
       try {
         const v = JSON.parse(localStorage.getItem(this.key) || "null");
-        if (v && [v.x, v.y, v.zoom].every(Number.isFinite)) {
+        // A placed view is placed again, for the window as it is now.
+        if (v && !v.auto && [v.x, v.y, v.zoom].every(Number.isFinite)) {
           this.view = v;
           return true;
         }
@@ -2141,7 +2173,8 @@
         if (open) {
           const from = tab.getAttribute("from");
           const to = tab.getAttribute("to");
-          this.routing.textContent = [from ? `From ${from}` : "", to ? `To ${to}` : ""].filter(Boolean).join("  ·  ");
+          this.routing.textContent = [from ? `Receives from ${from}` : "", to ? `Sends to ${to}` : ""]
+            .filter(Boolean).join("  ·  ");
           tab.querySelector("es-canvas")?.shown();
         }
       });

@@ -28,11 +28,15 @@
 ;; A rotary speaker of two horns, one for each side: a short delay swept
 ;; by each turning horn bends the pitch back and forth, and the horn's
 ;; direction raises and lowers the level. The speed drifts on a slow LFO,
-;; between speed - drift and speed + drift. Phases sets where each horn
+;; between speed - drift and speed + drift. Fast switches the horns from
+;; speed (chorale) to fast-speed (tremolo), gliding with a one-second time
+;; constant, as a rotary speaker's rotors do. Phases sets where each horn
 ;; starts, so the two turn apart.
 (defclass rotary (effect)
   ((mix    :initform 0.7)
+   (fast   :initarg :fast   :initform 0       :accessor fast :control (toggle))
    (speed  :initarg :speed  :initform 0.9hz   :accessor speed)
+   (fast-speed :initarg :fast-speed :initform 6.7hz :accessor fast-speed)
    (drift  :initarg :drift  :initform 0.3hz   :accessor drift)
    (phases :initarg :phases :initform [0 0.5] :accessor phases)))
 
@@ -40,11 +44,17 @@
 
 (defmethod process ((r rotary) in out)
   (let ((rate (pipe :control))
+        (spin (pipe :control))
         (bent (pipe :audio :channels 2))
         (left (nth (phases r) 0))
-        (right (nth (phases r) 1)))
-    (lfo :shape :sine :rate 0.02hz :depth (unit-value (drift r) 'hz) :offset (unit-value (speed r) 'hz)
-         :out rate)
+        (right (nth (phases r) 1))
+        (slow (unit-value (speed r) 'hz))
+        (quick (unit-value (fast-speed r) 'hz)))
+    ;; The rotors' speed: chorale or tremolo, reached over a second.
+    (smoother :in (let ((f (fast r)) (at (fn (on) (+ slow (* (clamp on 0 1) (- quick slow))))))
+                    (if (pipe? f) (mapper f at) (at f)))
+              :time 1s :out spin)
+    (lfo :shape :sine :rate 0.02hz :depth (unit-value (drift r) 'hz) :offset spin :out rate)
     ;; Each horn's distance: 3 ms, 1.2 ms nearer or farther.
     (delay-line :in in :time (sides (swing rate left 0.0012 0.003) (swing rate right 0.0012 0.003))
                 :max-time 10ms :out bent)
@@ -57,8 +67,10 @@
 ;; before, each pass darker by damping. The feedback is repeats plus
 ;; wheel, a control pipe such as a modulation wheel's, the sum kept within
 ;; 0 to 1 and scaled to 0 to 0.96. The tape's speed wavers by wow, so the
-;; repeats drift in pitch, very slightly. The output is the input with its repeats: the
-;; effect's mix is 1, and the input is not attenuated.
+;; repeats drift in pitch, very slightly. Damping darkens what goes onto
+;; the tape, from 12 kHz to 1 kHz, so the first repeat is darker too, as a
+;; tape echo's tone control makes it. The output is the input with its
+;; repeats: the effect's mix is 1, and the input is not attenuated.
 (defclass tape-loop (effect)
   ((mix     :initform 1)
    (times   :initarg :times   :initform [7.5s 8.1s] :accessor times)
@@ -69,8 +81,13 @@
 
 (defmethod process ((t tape-loop) in out)
   (let ((reel (fn (time) (swing 0.25hz 0 (unit-value (wow t) 's) (unit-value time 's))))
-        (wheel (wheel t)))
-    (comb :in in :time (sides (reel (nth (times t) 0)) (reel (nth (times t) 1))) :max-time 20s
+        (wheel (wheel t))
+        (taped (pipe :audio :channels (channel-count out)))
+        (tone (fn (d) (scale-exp d 0 1 12000 1000))))
+    (biquad :in in :mode :low-pass
+            :freq (let ((d (damping t))) (if (pipe? d) (mapper d tone) (tone d)))
+            :out taped)
+    (comb :in taped :time (sides (reel (nth (times t) 0)) (reel (nth (times t) 1))) :max-time 20s
           :feedback (mapper (repeats t) (fn (r) (* (clamp (+ r wheel) 0 1) 0.96)))
           :damping (damping t) :out out)
     (gain :in in :amount 1 :out out)))

@@ -5,11 +5,11 @@
 // server, over the workspace (workspace.js) and the sidecar (sidecar.js).
 //
 // Keys come from the chosen key scheme (schemes.js), which binds the
-// commands below by their TUI names. Go to File and Show All Commands are
+// commands below by name (commands.js). Go to File and Show All Commands are
 // one picker (picker.js); find is CodeMirror's search under its overlay
 // (find.js).
 
-import { focusLost, h, isMac, keyCaps, rove, roving, selectedText } from "./dom.js";
+import { focusBack, focusLost, h, isMac, keyCaps, rove, roving, selectedText } from "./dom.js";
 import { icon } from "./icons.js";
 import { Sidecar, SidecarError } from "./sidecar.js";
 import { Workspace, baseName, joinPath, parentOf, projectName, withoutSlash } from "./workspace.js";
@@ -19,13 +19,16 @@ import {
 } from "./codeEditor.js";
 import { formAt, formBefore, formNames, tokenize } from "./lisp.js";
 import { foldAll, foldCode, foldable, foldedRanges, unfoldAll, unfoldCode } from "@codemirror/language";
+import { Annotation, EditorState, StateEffect, Transaction } from "@codemirror/state";
 import { Picker, fuzzy } from "./picker.js";
 import { completion, definitions } from "./complete.js";
 import { actsOn, commandNamed, commandTable, menuOrder } from "./commands.js";
 import { MenuBar, acceleratorOf, menuModel, withAccessKeys } from "./menubar.js";
 import * as editing from "./editing.js";
 import { SearchView } from "./search.js";
-import { ReferenceView, references } from "./reference.js";
+import { ReferenceView, highlighted, references, slug } from "./reference.js";
+import { entriesOf, lookUpBox, primitiveSignature, setLookUp } from "./lookUp.js";
+import { isName, usesOf } from "./rename.js";
 import { markedLines, marksField, nextMark, previousMark, restoredMarks, savedMarks, setMarks, toggleMark } from "./marks.js";
 import { findNext, findPrevious, openFind } from "./find.js";
 import {
@@ -38,7 +41,14 @@ const layoutKey = "espresso.layout";
 const projectsFolderKey = "espresso.projectsFolder";  // where New Project and Open Example last made a folder
 const recentProjectsKey = "espresso.recentProjects";  // the folders opened, the last first (Open Recent…)
 const runKey = "espresso.run";
-const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size (patterns.md §23.5)
+// Preferences' themes (editor.css): Carbon, the default, then standard editor themes.
+const themes = [["carbon", "Carbon"], ["dark-modern", "Dark Modern"], ["light-modern", "Light Modern"],
+  ["solarized-dark", "Solarized Dark"], ["solarized-light", "Solarized Light"], ["monokai", "Monokai"]];
+// A document shown in two editor groups (split-editor.md): the second view's state is a mirror that records no
+// history; an edit passed from one view to the other carries `synced`, so it is not passed back.
+const synced = Annotation.define();
+const mirrored = EditorState.transactionExtender.of(() => ({ annotations: Transaction.addToHistory.of(false) }));
+const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size, audio (patterns.md §23.5)
 const codeSizes = { least: 8, most: 32, normal: 14 };
 const schemeKey = "espresso.keys";
 const recentKey = "espresso.recent";  // the recently opened files, by project
@@ -81,11 +91,19 @@ class App {
   /** The errors with a place since the last Play: {path, line, column, message}. */
   problems = [];
   #problemsVersion = 0;
-  layout = { side: true, panel: true };
+  layout = { side: true, panel: true, top: true, tabs: true, status: true };
   run = { fade: 0.05, quantize: "none", updateOnSave: false };
-  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1 };
+  /**
+   * The Preferences dialog's settings. `audio` is the editor's server's device, sample rate, and block size;
+   * an empty name or a 0 is the server's default (the system's device, 48 kHz, 256 samples).
+   */
+  preferences = { theme: "carbon", wrap: false, codeSize: codeSizes.normal, interfaceSize: 1,
+    audio: { output: "", input: "", sampleRate: 0, blockSize: 0 } };
+  /** The audio devices the server lists ({outputs, inputs}), once Preferences has asked for them. */
+  audioDevices = null;
   fullscreen = false;
   panelView = "console";
+  sideView = "files";
   maximized = false;
   filter = "";
   /** The key scheme (schemes.js): "cua" by default (design-guide.md §8.3). */
@@ -106,9 +124,12 @@ class App {
    * when its port comes ("front", "behind" the code, or null: it does not);
    * and its own window's address while one is open.
    */
-  page = { port: null, open: false, current: false, pending: "front", windowUrl: null };
+  page = { port: null, open: false, shown: false, group: null, pending: "front", windowUrl: null };
   #chords;
-  #treeFocus = 0;
+  #treeFocus = "";  // the tree's row that takes focus: a file's path, or a folder's with a trailing /
+  #collapsed = new Map();  // the folders collapsed in the tree, by project root
+  #splitObserver = null;
+  #splits = [];  // each split of the tree with its element, sized by #sizeSplits
 
   constructor(root) {
     this.root = root;
@@ -119,6 +140,8 @@ class App {
         // A damaged entry keeps the defaults.
       }
     }
+    if (this.layout.sideView === "search") this.sideView = "search";
+    this.#applyTheme();
     const saved = localStorage.getItem(schemeKey);
     if (schemes[saved]) this.scheme = saved;
     this.#chords = chordTable(this.scheme);
@@ -170,36 +193,60 @@ class App {
     this.pageButton = h("button", { class: "btn flat", hidden: true, "aria-label": "Show Page",
       onclick: () => (this.page.windowUrl ? this.openPageWindow() : this.showPage()) },
       icon("globe"), h("span", { class: "label" }, "Page"));
-    const top = h("header", { class: "top" },
+    const top = this.top = h("header", { class: "top" },
       h("div", { class: "start" },
         h("div", { class: "split", role: "group", "aria-label": "Play" }, this.playButton, this.optionsButton),
         this.stopButton, this.pageButton),
       this.commandCenter = h("button", { class: "command-center", onclick: () => this.runCommand("switchBuffer") }),
       h("div", { class: "end" },
+        // Split Editor on the focused group, beside the layout's other buttons (VS Code's top bar).
+        this.splitToggle = iconButton("split", "Split Editor", () => this.runCommand("splitEditor")),
         this.sideToggle = iconButton("sidebar", "Side Bar", () => this.toggle("side")),
         this.panelToggle = iconButton("panel", "Panel", () => this.toggle("panel"))));
 
     this.banner = h("div", { class: "banner", role: "status", hidden: true });
 
+    // The side bar's views, Files and Search, as tabs at its top (VS Code's Explorer and Search views).
     this.sideTitle = h("div", { class: "title" });
     this.tree = h("div", { class: "tree", role: "tree", "aria-label": "Project Files" });
-    this.side = h("nav", { class: "side", "aria-label": "Project" }, this.sideTitle, this.tree);
-
-    this.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Open Files" });
-    // A wheel scrolls the strip across, as a mouse has no horizontal wheel.
-    this.tabs.addEventListener("wheel", (e) => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        this.tabs.scrollLeft += e.deltaY;
+    this.filesView = h("div", { class: "files", role: "tabpanel", id: "side-files", "aria-labelledby": "side-tab-files" },
+      this.sideTitle, this.tree);
+    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location),
+      replaceAll: async (edits) => {
+        const { changes, files } = await this.#applyEdits(edits, "input.replace");
+        this.notify(changes === 0 ? "Nothing to replace" : `Replaced ${counted(changes, "match", "matches")} in ${counted(files, "file")}`);
+      } });
+    this.search.element.setAttribute("role", "tabpanel");
+    this.search.element.id = "side-search";
+    this.search.element.setAttribute("aria-labelledby", "side-tab-search");
+    this.sideTabs = [["files", "Files"], ["search", "Search"]].map(([name, label]) => h("button", {
+      class: "view", role: "tab", "data-view": name, id: `side-tab-${name}`, "aria-controls": `side-${name}`,
+      onclick: () => this.showSideView(name),
+      onkeydown: (e) => {
+        const to = { ArrowRight: "search", ArrowLeft: "files", Home: "files", End: "search" }[e.key];
+        if (!to) return;
         e.preventDefault();
-      }
-    }, { passive: false });
-    this.editorHost = h("div", { class: "editor" });
-    this.view = new EditorView({ parent: this.editorHost });
-    this.empty = h("div", { class: "empty" });
-    this.editorHost.append(this.empty);
-    // Help's references, drawn as prose (reference.js) in place of the code.
-    this.referenceHost = h("div", { class: "reference-host", hidden: true });
-    this.editorHost.append(this.referenceHost);
+        this.showSideView(to, false);
+        this.sideTabs.find((t) => t.dataset.view === to).focus();
+      },
+    }, h("span", { class: "label", "data-label": label }, label)));
+    this.side = h("nav", { class: "side", "aria-label": "Side Bar" },
+      h("div", { class: "bar" }, h("div", { class: "views", role: "tablist", "aria-label": "Side Bar" }, this.sideTabs)),
+      this.filesView, this.search.element);
+
+    // The editor groups (split-editor.md): the focused one's tab strip, view, and hosts are the window's.
+    this.activeGroup = this.#makeGroup();
+    this.groups = [this.activeGroup];
+    this.groupsArea = h("div", { class: "groups" }, this.activeGroup.el);
+    this.splitTree = this.activeGroup;  // a group, or { dir: "row" | "column", children, sizes }
+    // The page's tab is in one group; it is current while it shows in the focused group.
+    Object.defineProperty(this.page, "current", {
+      get: () => this.page.shown && this.page.group === this.activeGroup,
+      set: (on) => {
+        if (on) Object.assign(this.page, { shown: true, group: this.activeGroup });
+        else if (this.page.group === this.activeGroup) this.page.shown = false;
+      },
+    });
     // §18: the page's bar over its frame, or its empty state.
     this.pageAddress = h("span", { class: "address" });
     const pageButton = (name, label, onclick) =>
@@ -223,7 +270,6 @@ class App {
     this.logView = h("div", { class: "log", role: "log", "aria-label": "Console", id: "panel-console" });
     this.problemsView = h("div", { class: "log", role: "listbox", "aria-label": "Problems", id: "panel-problems" });
     roving(this.problemsView, ".problem", (row) => row.click());
-    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location) });
     this.problemsBadge = h("span", { class: "badge", hidden: true });
     // The panel's views as tabs (the APG's tabs): one Tab stop, the arrows between them.
     const viewTab = (name, label, ...extra) => h("button", {
@@ -240,8 +286,7 @@ class App {
         this.panelTabs[names.indexOf(next)].focus();
       },
     }, h("span", { class: "label", "data-label": label }, label), ...extra);
-    this.panelTabs = [viewTab("console", "Console"), viewTab("problems", "Problems", this.problemsBadge),
-      viewTab("search", "Search")];
+    this.panelTabs = [viewTab("console", "Console"), viewTab("problems", "Problems", this.problemsBadge)];
     this.filterField = h("input", {
       class: "filter", type: "search", placeholder: "Filter messages", "aria-label": "Filter Messages",
       oninput: () => {
@@ -260,9 +305,9 @@ class App {
           this.clearButton = iconButton("clear", "Clear Console", () => this.clearLog()),
           this.maxButton,
           this.panelClose = iconButton("close", "Close Panel", () => this.toggle("panel")))),
-      this.logView, this.problemsView, this.search.element);
+      this.logView, this.problemsView);
 
-    this.content = h("div", { class: "content", role: "main" }, this.tabs, this.editorHost, this.panel);
+    this.content = h("div", { class: "content", role: "main" }, this.groupsArea, this.panel);
     this.mainArea = h("div", { class: "main" }, this.side, this.content);
     this.statusBar = h("footer", { class: "status", "aria-label": "Status" });
     // One polite live region for what changes without focus moving: toasts, the play state, counts.
@@ -272,13 +317,372 @@ class App {
     this.picker = new Picker(this.window, () => this.#restoreFocus());
   }
 
+  /**
+   * An editor group (split-editor.md): a tab strip over the code's view, with the empty state and Help's
+   * references (reference.js, drawn as prose in place of the code) in the same place.
+   */
+  #makeGroup() {
+    const tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Open Files" });
+    // A wheel scrolls the strip across, as a mouse has no horizontal wheel.
+    tabs.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        tabs.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+    const host = h("div", { class: "editor" });
+    const view = new EditorView({ parent: host });
+    const empty = h("div", { class: "empty" });
+    const referenceHost = h("div", { class: "reference-host", hidden: true });
+    host.append(empty, referenceHost);
+    const group = { el: h("div", { class: "group" }, tabs, host), tabs, host, view, empty, referenceHost,
+      docIds: [], currentId: null, mirrors: new Map() };
+    // A click or focus in a group makes it the focused one, the group commands act on.
+    group.el.addEventListener("focusin", () => this.#focusGroup(group));
+    host.addEventListener("pointerdown", () => this.#focusGroup(group));
+    return group;
+  }
+
+  // Focus into a group: its code, its page's tab, or its empty state's first control.
+  #focusInGroup(group) {
+    if (this.page.shown && this.page.group === group) group.tabs.querySelector(".page-tab")?.focus();
+    else if (this.workspace.document(group.currentId)?.reference) this.workspace.document(group.currentId).referenceView.focus();
+    else if (group.currentId !== null) group.view.focus();
+    else group.empty.querySelector("button")?.focus();
+  }
+
+  // The one way the focused group changes: its current document becomes the workspace's.
+  #activate(group) {
+    this.activeGroup = group;
+    this.workspace.currentId = group.currentId;
+    this.#watchMode();
+  }
+
+  /** Makes `group` the focused one, and draws what follows the focused group. */
+  #focusGroup(group) {
+    if (group === this.activeGroup || !this.groups.includes(group)) return;
+    this.#activate(group);
+    this.renderTabs();
+    this.renderEditor();
+    this.renderSide();
+    this.renderStatus();
+    this.renderTitle();
+  }
+
+  /**
+   * Split Editor (VS Code's): the focused group's document, or its page, in a new group beside it, to the right
+   * (`dir` "row") or below ("column"), which takes focus. A reference stays in its group (one element each).
+   */
+  splitEditor(dir = "row") {
+    if (!this.commandEnabled("splitEditor")) return;
+    const from = this.activeGroup;
+    const page = this.page.current;
+    const group = this.#makeGroup();
+    if (page) {
+      Object.assign(this.page, { group, shown: true });
+    } else {
+      group.docIds = [this.workspace.currentId];
+      group.currentId = this.workspace.currentId;
+    }
+    this.#place(from, group, dir);
+    this.#activate(group);
+    this.renderAll();
+    this.#focusInGroup(group);
+  }
+
+  // Puts `group` beside `target` in the split tree, and draws it: in its row or column when the split goes that way,
+  // else in a new split of the two. The two share `target`'s room.
+  #place(target, group, dir, before = false) {
+    const place = (node) => {
+      if (node === target) return { dir, children: before ? [group, target] : [target, group], sizes: [1, 1] };
+      if (!node.children) return node;
+      const i = node.children.indexOf(target);
+      if (i >= 0 && node.dir === dir) {
+        const half = node.sizes[i] / 2;
+        node.children.splice(before ? i : i + 1, 0, group);
+        node.sizes.splice(i, 1, half, half);
+        return node;
+      }
+      node.children = node.children.map(place);
+      return node;
+    };
+    this.splitTree = place(this.splitTree);
+    this.groups = this.#leaves(this.splitTree);
+    this.#layoutGroups();
+  }
+
+  #leaves(node) {
+    return node.children ? node.children.flatMap((c) => this.#leaves(c)) : [node];
+  }
+
+  // Takes document `id`'s tab out of `group`; the group's current tab goes to its neighbour.
+  #removeTab(group, id) {
+    const i = group.docIds.indexOf(id);
+    if (i < 0) return;
+    group.docIds.splice(i, 1);
+    group.mirrors.delete(id);
+    if (group.currentId === id) group.currentId = group.docIds[Math.min(i, group.docIds.length - 1)] ?? null;
+  }
+
+  /**
+   * Moves the document `id` (or the page, "page") from group `from` to group `to`, where it becomes the current tab
+   * and takes the focus; `from` closes when it is left empty (VS Code's Move Editor into Group).
+   */
+  #moveEditor(id, from, to) {
+    if (id === "page") {
+      Object.assign(this.page, { group: to, shown: true });
+    } else {
+      if (!to.docIds.includes(id)) to.docIds.push(id);
+      to.currentId = id;
+      if (from !== to) this.#removeTab(from, id);
+    }
+    if (from !== to && from.currentId === null && this.page.group === from && id !== "page") this.page.shown = true;
+    this.#activate(to);
+    this.#closeEmptyGroups();
+    this.renderAll();
+    this.#focusInGroup(to);
+  }
+
+  /** Move Editor into Next Group (`step` 1) or Previous Group (-1): a new group there when there is none. */
+  moveEditorToGroup(step) {
+    const from = this.activeGroup;
+    const id = this.page.current ? "page" : this.workspace.currentId;
+    if (id === null) return;
+    let to = this.groups[this.groups.indexOf(from) + step];
+    if (!to) {
+      to = this.#makeGroup();
+      this.#place(from, to, "row", step < 0);
+    }
+    this.#moveEditor(id, from, to);
+  }
+
+  /** Open to the Side (VS Code's): `path` in the group to the right of the focused one, or in a new one there. */
+  async openToSide(path) {
+    const from = this.activeGroup;
+    let to = this.groups[this.groups.indexOf(from) + 1];
+    if (!to) {
+      to = this.#makeGroup();
+      this.#place(from, to, "row");
+    }
+    this.#activate(to);
+    const opened = await this.openFile(path);
+    if (!opened) this.#closeEmptyGroups();
+    this.renderAll();
+    return opened;
+  }
+
+  /** Split Right and Split Down on a tab's menu: that tab's document in a new group. */
+  #splitTab(group, id, dir) {
+    this.#focusGroup(group);
+    if (id === "page") this.showPage();
+    else this.showDocument(id);
+    this.splitEditor(dir);
+  }
+
+  /** Close Group: the focused group's tabs close (each asking as Close does, unless another group shows it). */
+  async closeGroup(group = this.activeGroup) {
+    for (const id of [...group.docIds]) {
+      if (!(await this.closeIn(group, id))) return false;
+    }
+    if (this.page.open && this.page.group === group && this.groups.length > 1) this.closePage();
+    this.#closeEmptyGroups();
+    return true;
+  }
+
+  /**
+   * Closes document `id`'s tab in `group`: the document stays open while another group shows it; otherwise it
+   * closes, as Close does.
+   */
+  async closeIn(group, id) {
+    if (!this.groups.some((g) => g !== group && g.docIds.includes(id))) {
+      if (group !== this.activeGroup) this.#focusGroup(group);
+      return this.close(id);
+    }
+    this.#removeTab(group, id);
+    if (group === this.activeGroup) this.workspace.currentId = group.currentId;
+    this.#closeEmptyGroups();
+    this.renderAll();
+    return true;
+  }
+
+  // A group with no tab closes, unless it is the only one (VS Code's); the focus goes to a neighbour.
+  #closeEmptyGroups() {
+    let changed = false;
+    for (const group of [...this.groups]) {
+      if (this.groups.length === 1) break;
+      if (group.docIds.length || (this.page.open && this.page.group === group)) continue;
+      const i = this.groups.indexOf(group);
+      const remove = (node) => {
+        if (!node.children) return node;
+        const at = node.children.indexOf(group);
+        if (at >= 0) {
+          node.children.splice(at, 1);
+          const [size] = node.sizes.splice(at, 1);
+          node.sizes[Math.max(0, at - 1)] += size;
+        }
+        node.children = node.children.map(remove);
+        return node.children.length === 1 ? node.children[0] : node;
+      };
+      this.splitTree = remove(this.splitTree);
+      this.groups = this.#leaves(this.splitTree);
+      group.view.destroy();
+      if (this.activeGroup === group) this.#activate(this.groups[Math.max(0, i - 1)]);
+      changed = true;
+    }
+    if (changed) this.#layoutGroups();
+  }
+
+  // Draws the split tree: each split a grid of its children, a divider between two, sized by the split's sizes when
+  // it is in the window, and again whenever the window's room changes.
+  #layoutGroups() {
+    const focused = document.activeElement;
+    const splits = [];
+    const build = (node) => {
+      if (!node.children) return node.el;
+      const el = h("div", { class: `group-split ${node.dir}` });
+      node.children.forEach((child, i) => {
+        if (i) el.append(this.#divider(node, i, el));
+        el.append(build(child));
+      });
+      splits.push([node, el]);
+      return el;
+    };
+    this.groupsArea.replaceChildren(build(this.splitTree));
+    this.#splits = splits;
+    this.#sizeSplits();
+    if (!this.#splitObserver) {
+      this.#splitObserver = new ResizeObserver(() => this.#sizeSplits());
+      this.#splitObserver.observe(this.groupsArea);
+    }
+    this.groupsArea.classList.toggle("split-up", this.groups.length > 1);
+    if (focused?.isConnected && focused !== document.activeElement) focusBack(focused);
+  }
+
+  #sizeSplits() {
+    for (const [node, el] of this.#splits) this.#sizeSplit(node, el);
+  }
+
+  // A split's tracks in whole pixels (design-guide.md §4: every bar starts on a pixel), the last taking the rest; the
+  // shares are the split's sizes.
+  #sizeSplit(node, el) {
+    const across = node.dir === "row";
+    const room = (across ? el.clientWidth : el.clientHeight) - (node.sizes.length - 1);
+    const total = node.sizes.reduce((a, b) => a + b, 0);
+    const tracks = node.sizes.map((size, i) => (i === node.sizes.length - 1 || room <= 0
+      ? `minmax(0, ${size}fr)` : `${Math.round((size / total) * room)}px`));
+    el.style[across ? "gridTemplateColumns" : "gridTemplateRows"] = tracks.join(" 1px ");
+  }
+
+  // The line between two groups, which the pointer drags and the arrows move (as the panel's splitter).
+  #divider(node, i, el) {
+    const across = node.dir === "row";
+    const move = (by) => {
+      const total = node.sizes[i - 1] + node.sizes[i];
+      const room = across ? el.clientWidth : el.clientHeight;
+      const share = (by / Math.max(room, 1)) * node.sizes.reduce((a, b) => a + b, 0);
+      const before = Math.min(Math.max(node.sizes[i - 1] + share, total * 0.1), total * 0.9);
+      node.sizes[i - 1] = before;
+      node.sizes[i] = total - before;
+      this.#sizeSplit(node, el);
+    };
+    const divider = h("div", { class: "divider", role: "separator", tabindex: "0",
+      "aria-orientation": across ? "vertical" : "horizontal", "aria-label": "Resize Editor Groups",
+      onkeydown: (e) => {
+        const by = { ArrowLeft: -16, ArrowUp: -16, ArrowRight: 16, ArrowDown: 16 }[e.key];
+        if (by === undefined) return;
+        e.preventDefault();
+        move(by);
+      },
+      onpointerdown: (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        divider.setPointerCapture(e.pointerId);
+        let last = across ? e.clientX : e.clientY;
+        divider.onpointermove = (m) => {
+          const at = across ? m.clientX : m.clientY;
+          move(at - last);
+          last = at;
+        };
+        divider.onpointerup = () => {
+          divider.onpointermove = null;
+          divider.onpointerup = null;
+        };
+      } });
+    return divider;
+  }
+
+  // ---- One document in two groups (split-editor.md): its state holds the history, in the focused group's view;
+  // another group's view holds a mirror; an edit in either is applied to the other.
+
+  // The group whose view shows the document's own state: the first that shows it, kept while it does.
+  #primaryOf(doc) {
+    if (doc.primary && this.groups.includes(doc.primary) && doc.primary.docIds.includes(doc.id)) return doc.primary;
+    doc.primary = this.groups.find((g) => g.docIds.includes(doc.id)) ?? null;
+    doc.primary?.mirrors.delete(doc.id);
+    return doc.primary;
+  }
+
+  // The state `group`'s view shows for `doc`: the document's own, or the group's mirror of it, kept to its text. The
+  // focused group takes the document's own state, so every scheme's Undo (Vim's u, nano's Alt+U, Emacs's C-/, which
+  // act on the view) finds the history where the user types.
+  #stateIn(group, doc) {
+    if (doc.reference) return doc.state;
+    const primary = this.#primaryOf(doc);
+    if (primary === group) return doc.state;
+    if (group === this.activeGroup) {
+      this.#takePrimary(group, primary, doc);
+      return doc.state;
+    }
+    let mirror = group.mirrors.get(doc.id) ?? doc.state.update({ effects: StateEffect.appendConfig.of(mirrored) }).state;
+    if (!mirror.doc.eq(doc.state.doc)) {  // changed without a view (a reload, Replace All in a closed file)
+      mirror = mirror.update({ changes: { from: 0, to: mirror.doc.length, insert: doc.state.doc }, annotations: synced.of(true) }).state;
+    }
+    group.mirrors.set(doc.id, mirror);
+    return mirror;
+  }
+
+  // Makes `group` the one whose view shows `doc`'s own state, keeping the cursor its mirror had; the group that had it
+  // keeps its view, its cursor and scroll, as a mirror from now on.
+  #takePrimary(group, old, doc) {
+    const mirror = group.mirrors.get(doc.id);
+    doc.primary = group;
+    group.mirrors.delete(doc.id);
+    const config = { effects: StateEffect.appendConfig.of(mirrored), annotations: synced.of(true) };
+    if (old.view.state === doc.state) old.view.dispatch(config);  // its update keeps it as old's mirror (#edited)
+    else old.mirrors.set(doc.id, doc.state.update(config).state);
+    if (mirror?.doc.eq(doc.state.doc)) {
+      this.workspace.update(doc.id, doc.state.update({ selection: mirror.selection, annotations: synced.of(true) }).state);
+    }
+  }
+
+  // Applies `spec` to `group`'s mirror of `doc`: through its view while it shows the mirror, else to the mirror kept.
+  #applyToMirror(group, doc, spec) {
+    const mirror = group.mirrors.get(doc.id);
+    if (group.view.state === mirror) group.view.dispatch(spec);
+    else group.mirrors.set(doc.id, mirror.update(spec).state);
+  }
+
+  // Applies `changes` to the mirrors of `doc` in every group but `origin`.
+  #mirror(doc, changes, origin) {
+    for (const group of this.groups) {
+      if (group !== origin && group.mirrors.has(doc.id)) this.#applyToMirror(group, doc, { changes, annotations: synced.of(true) });
+    }
+  }
+
+  /** The focused group's code view, tab strip, and places: the ones commands act on. */
+  get view() { return this.activeGroup.view; }
+  get tabs() { return this.activeGroup.tabs; }
+  get editorHost() { return this.activeGroup.host; }
+  get empty() { return this.activeGroup.empty; }
+  get referenceHost() { return this.activeGroup.referenceHost; }
+
   // After the picker: focus goes back where it was before the chosen row runs, so the row acts where the
   // user was (a side bar row's file) and a picker or dialog it opens returns there too.
   #restoreFocus() {
     const before = this.focusBefore;
     this.focusBefore = null;
     const lost = focusLost();
-    if (lost && before?.isConnected) before.focus();
+    if (lost && before?.isConnected) focusBack(before);
   }
 
   // ---- Starting.
@@ -286,7 +690,7 @@ class App {
   async start() {
     this.workspace = new Workspace(
       { request: (method, params) => this.#call(method, params) },
-      (text, path) => editorState(text, path, this.scheme, (state) => this.#edited(state), {
+      (text, path) => editorState(text, path, this.scheme, (state, update) => this.#edited(state, update), {
         extras: completion(() => this.language, (state) => this.#otherDefinitions(state)),
         marks: this.#keptMarks()[path], wrap: this.preferences.wrap,
       }));
@@ -306,9 +710,10 @@ class App {
     await events?.listen("server-exit", ({ payload }) => this.#serverEnded(payload));
     await events?.listen("project-changed", ({ payload }) => this.#diskChanged(payload));
     // Only a project named on the command line (espresso PROJECT) opens at start; otherwise the window starts with
-    // no folder, its Open Folder, New Project, Open Example, and recent folders, and the server with no root.
+    // no folder, its Open Folder, New Project, Open Example, and recent folders. The server needs no project: it
+    // reads only the files the client sends with each piece.
     const launched = await window.__TAURI__.core?.invoke("launch_project").catch(() => null);
-    await this.#startServer(launched);
+    await this.#startServer();
     const connected = await this.#connectClient();
     this.#clientStarted();
     // A folder the user opened meanwhile (Open Folder, a recent one) is not replaced by the launched one.
@@ -400,9 +805,8 @@ class App {
   /** Opens the project at `root`; false when it did not open (Cancel at the piece's stop, or a failure, said). */
   async openProject(root) {
     await this.#commitTrash();
-    // Another project stops the piece (the server takes the new root); the same one again does not.
+    // Another project stops the piece; the same one again does not.
     const same = this.workspace.root !== null && root.replace(/\/+$/, "") === this.workspace.root;
-    const wasPlaying = this.playing;
     if (!same && !(await this.#stopForProject(`Opening “${projectName(root)}”`))) return false;
     const focused = document.activeElement;
     this.opening = projectName(root);  // the side bar says so while a large folder is listed
@@ -420,14 +824,11 @@ class App {
     this.page.pending = "front";  // a project's first page opens by itself
     // A folder the user opens shows its files, the side bar opened for them, unless focus went elsewhere meanwhile
     // (a file opened).
-    this.#showSide();
+    this.showSideView("files", false);
     const lost = focusLost() || document.activeElement === focused;
     if (lost) this.#treeRow()?.focus();
     if (!same) {
       await this.#closePageWindow();  // the last project's page, whose piece has stopped
-      // The stopped piece fades out before its server restarts with the new root, whose samples resolve against it.
-      if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-      await this.#startServer(this.workspace.root);
     }
     return true;
   }
@@ -455,6 +856,13 @@ class App {
   // ---- Files (patterns.md §20.7, §23.5): new, rename, move to trash, copy a path, reveal.
 
   // The file a command acts on: the one named, else the tree's focused row while the tree has focus, else the current file.
+  // Whether the command runs from `key`, pressed in the code.
+  #keyFromCode(key) {
+    const e = window.event;
+    return e instanceof KeyboardEvent && e.key === key && this.view.contentDOM.contains(document.activeElement)
+      && Boolean(this.workspace.current?.path.endsWith(".lisp")) && !this.workspace.current?.reference;
+  }
+
   #withFile(path, act) {
     const focused = this.tree.contains(document.activeElement) ? document.activeElement.closest(".row")?.title : null;
     const target = path ?? focused ?? this.workspace.current?.path;
@@ -545,7 +953,7 @@ class App {
     await this.#commitTrash();
     const open = this.workspace.documentOf(path);
     if (open && !(await this.close(open.id))) return;
-    const row = this.workspace.files.indexOf(path);
+    const row = [...this.tree.querySelectorAll(".row")].findIndex((r) => r.title === path);
     const inTree = this.tree.contains(document.activeElement);
     this.#trashing = { path, root: this.workspace.root };
     this.workspace.hideFile(path);
@@ -553,9 +961,11 @@ class App {
       action: "Undo", onAction: () => this.#undoTrash(), onExpire: () => this.#commitTrash(),
     });
     if (inTree && this.workspace.files.length) {
-      this.#treeFocus = Math.min(Math.max(row, 0), this.workspace.files.length - 1);
+      // Focus to the row now in its place.
+      const entries = this.#treeEntries();
+      this.#treeFocus = entries[Math.min(Math.max(row, 0), entries.length - 1)].key;
       this.renderSide();
-      this.tree.children[this.#treeFocus]?.focus();
+      this.#treeRow()?.focus();
     }
   }
 
@@ -596,12 +1006,14 @@ class App {
 
   /** Shows the side bar with `path`'s row focused. */
   revealInSideBar(path) {
-    this.#showSide();
-    const i = this.workspace.files.indexOf(path);
-    if (i < 0) return;
-    this.#treeFocus = i;
+    this.showSideView("files", false);
+    if (!this.workspace.files.includes(path)) return;
+    // The folders above it open.
+    const collapsed = this.#collapsedFolders();
+    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) collapsed.delete(path.slice(0, i + 1));
+    this.#treeFocus = path;
     this.renderSide();
-    const row = this.tree.children[i];
+    const row = this.#treeRow();
     row?.focus();
     row?.scrollIntoView({ block: "nearest" });
   }
@@ -616,7 +1028,7 @@ class App {
     const back = () => {
       const row = beforeRow && [...this.tree.querySelectorAll(".row")].find((r) => r.title === beforeRow);
       if (row) row.focus();
-      else if (before?.isConnected && before !== document.body) before.focus();
+      else if (before?.isConnected && before !== document.body) focusBack(before);
       else this.#focusContent();
     };
     const { field, error, fail } = this.#nameField(heading, value);  // the popover's own keys run Enter
@@ -645,6 +1057,10 @@ class App {
       if (!this.view.contentDOM.contains(document.activeElement)) back();
     };
     action.onclick = go;
+    // Create waits for a name, as GNOME's name popovers do.
+    const empty = () => { action.disabled = !field.value.trim(); };
+    field.addEventListener("input", empty);
+    empty();
     const box = h("div", { class: "popover", role: "dialog", "aria-modal": "true", "aria-label": heading },
       h("h2", {}, heading), field, error, h("div", { class: "actions" }, action));
     box.addEventListener("keydown", (e) => {
@@ -829,7 +1245,7 @@ class App {
 
   #codeMenu() {
     return this.#rows(["cut", "copy", "paste", "|", "undo", "redo", "|", "selectAll", "|", "toggleComment", "|",
-      "evalForm", "evalLastForm", "|", "goToDefinition", "toggleMark", "|", "showAllCommands"]);
+      "evalForm", "evalLastForm", "|", "goToDefinition", "lookUp", "renameSymbol", "toggleMark", "|", "showAllCommands"]);
   }
 
   // The gutter's line: Toggle Mark; Fold where it folds, Unfold where it is folded.
@@ -849,27 +1265,37 @@ class App {
     return [mark];
   }
 
+  // A folder's row: a new file in it, and the folder collapsed or opened.
+  #folderMenu(key) {
+    const open = !this.#collapsedFolders().has(key);
+    return [{ label: "New File…", command: "newFile", target: key.slice(0, -1), enabled: true }, "separator",
+      { label: open ? "Collapse" : "Expand", action: () => this.#toggleFolder(key) }];
+  }
+
   #fileMenu(path) {
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    return [{ label: "Open", action: () => this.openFile(path) }, "separator",
+    return [{ label: "Open", action: () => this.openFile(path) },
+      { label: "Open to the Side", action: () => this.openToSide(path) }, "separator",
       { label: "New File…", command: "newFile", target: dir, enabled: true }, "separator",
       ...this.#rows(["copyPath", "copyRelativePath", "openContainingFolder", "|", "renameFile", "trashFile"], path)
         .map((r) => (r === "separator" ? r : { ...r, enabled: true }))];
   }
 
-  #tabMenu(doc) {
-    // A reference is no file of the project: it has no path to copy or row to reveal.
+  #tabMenu(doc, group) {
+    // A reference is no file of the project: it has no path to copy or row to reveal, and one view to split.
     return [...this.#rows(["copyPath", "copyRelativePath", "revealInSideBar"], doc.path)
       .map((r) => ({ ...r, enabled: !doc.reference })), "separator",
+    { label: "Split Right", enabled: !doc.reference, action: () => this.#splitTab(group, doc.id, "row") },
+    { label: "Split Down", enabled: !doc.reference, action: () => this.#splitTab(group, doc.id, "column") }, "separator",
     ...this.#rows(["closeOthers", "closeSaved", "closeAll", "reopenClosed"], doc.id), "separator",
-    { label: "Close", command: "closeBuffer", action: () => this.close(doc.id) }];
+    { label: "Close Editor", command: "closeBuffer", action: () => this.closeIn(group, doc.id) }];
   }
 
   #pageTabMenu() {
     return [{ label: "Reload", action: () => this.reloadPage() }, "separator",
       { label: "Open in Window", action: () => this.openPageWindow() },
       { label: "Open in Browser", action: () => this.openPageInBrowser() }, "separator",
-      { label: "Close", action: () => this.closePage() }];
+      { label: "Close Page", action: () => this.closePage() }];
   }
 
   // Copy the selected text, and Select All of `container`: the console's lines, a reference's prose.
@@ -919,7 +1345,8 @@ class App {
     }
     const row = target.closest?.(".tree .row");
     if (row) {
-      this.#contextMenu(at ?? below(row), row, row.title, this.#fileMenu(row.title));
+      this.#contextMenu(at ?? below(row), row, row.title, row.hasAttribute("data-folder")
+        ? this.#folderMenu(row.title) : this.#fileMenu(row.title));
       return true;
     }
     if (this.tree.contains(target)) {
@@ -933,7 +1360,8 @@ class App {
         this.#contextMenu(at ?? below(tab), tab, "Page", this.#pageTabMenu());
       } else {
         const doc = this.workspace.document(Number(tab.dataset.id));
-        if (doc) this.#contextMenu(at ?? below(tab), tab, baseName(doc.path), this.#tabMenu(doc));
+        const group = this.groups.find((g) => g.tabs.contains(tab)) ?? this.activeGroup;
+        if (doc) this.#contextMenu(at ?? below(tab), tab, baseName(doc.path), this.#tabMenu(doc, group));
       }
       return true;
     }
@@ -1010,11 +1438,11 @@ class App {
         const q = query.trim();
         const rows = [];
         for (const example of examples) {
-          const match = q ? fuzzy(q, example.name)
+          const match = q ? fuzzy(q, titleOf(example.name))
             ?? (example.description.toLowerCase().includes(q.toLowerCase()) ? { score: -1000, hits: [] } : null)
             : { score: 0, hits: [] };
           if (!match) continue;
-          rows.push({ label: example.name, detail: example.description, score: match.score, hits: match.hits,
+          rows.push({ label: titleOf(example.name), detail: example.description, score: match.score, hits: match.hits,
             run: () => this.#createProject("examples", example) });
         }
         if (q) rows.sort((a, b) => b.score - a.score);
@@ -1099,8 +1527,8 @@ class App {
       const choices = templates && h("div", { class: "group", role: "radiogroup", "aria-label": "Template" },
         templates.map((t, i) => h("label", { class: "pref option" },
           h("input", { type: "radio", name: "template", value: t.name, checked: i === 0 }),
-          h("span", { class: "text" }, h("span", { class: "name" }, t.name), h("span", { class: "dim" }, t.description)))));
-      const heading = example ? `Copy “${example.name}”` : "New Project";
+          h("span", { class: "text" }, h("span", { class: "name" }, titleOf(t.name)), h("span", { class: "dim" }, t.description)))));
+      const heading = example ? `Copy “${titleOf(example.name)}”` : "New Project";
       const dialog = h("div", { class: "dialog wide", role: "dialog", "aria-modal": "true", "aria-labelledby": "project-heading" },
         h("div", { class: "body" }, h("h2", { id: "project-heading" }, heading),
           h("div", { class: "preferences project" },
@@ -1199,17 +1627,12 @@ class App {
   /** Close Folder: the project closes, its unsaved changes settled first, its piece stopped, its page closed. */
   async closeFolder() {
     if (this.workspace.root === null || !(await this.settleChanges())) return;
-    const wasPlaying = this.playing;
     if (!(await this.#stopForProject("Closing the folder"))) return;
     await this.#commitTrash();
     if (this.page.open) this.closePage();
     await this.#closePageWindow();
     this.workspace.closeProject();
     this.#closed = [];
-    // The window is as at a start without a project, and so is the server: no root. The stopped piece fades out
-    // first; a project opened meanwhile has started the server with its own root.
-    if (wasPlaying && this.ownServer) await new Promise((resolve) => setTimeout(resolve, this.run.fade * 1000 + 50));
-    if (this.workspace.root === null) await this.#startServer(null);
   }
 
   // The project's files for Find in Files: each open file as it is in the editor, the others as on disk.
@@ -1232,11 +1655,11 @@ class App {
     return found;
   }
 
-  /** Find in Files…: the panel's Search view, with the selection in its field. */
+  /** Find in Files…: the side bar's Search view, with the selection in its field. */
   findInFiles(doc) {
     if (this.workspace.root === null) return;
     const selected = doc ? doc.state.sliceDoc(doc.state.selection.main.from, doc.state.selection.main.to) : "";
-    this.showPanelView("search");
+    this.showSideView("search", false);
     this.search.focus(selected.includes("\n") ? "" : selected);
     if (selected && !selected.includes("\n")) this.search.run();
   }
@@ -1493,7 +1916,6 @@ class App {
         : { action: { console: "Show Console", problems: "Show Problems" }[view], onAction: () => this.showPanelView(view) });
     } else if (result) {
       this.announce(updating ? "Updated" : "Playing");
-      if (!onSave) this.#pageAfterPlay(updating);
     }
   }
 
@@ -1532,17 +1954,17 @@ class App {
   }
 
   /**
-   * Starts the editor's server with the project `root`, or keeps it when it
-   * runs with that root (main.rs, server_start). When another server has
-   * the port, the editor uses that one and leaves it alone, and tries its
-   * own again the next time (Retry, another project).
+   * Starts the editor's server, or keeps it when it runs with the Audio
+   * page's settings (main.rs, server_start). When another server has the
+   * port, the editor uses that one and leaves it alone, and tries its own
+   * again the next time (Retry, an Audio change).
    */
-  async #startServer(root) {
+  async #startServer() {
     const invoke = window.__TAURI__?.core?.invoke;
     if (!invoke) return;
     let started;
     try {
-      started = await invoke("server_start", { root: root ?? null });
+      started = await invoke("server_start", { audio: this.#audioSettings() });
     } catch (error) {
       this.#serverEnded({ code: null, line: String(error) });
       return;
@@ -1563,6 +1985,28 @@ class App {
     this.renderServer();
   }
 
+  // The Audio page's settings as main.rs reads them: null for each default.
+  #audioSettings() {
+    const a = this.preferences.audio ?? {};
+    return { output: a.output || null, input: a.input || null, sampleRate: Number(a.sampleRate) || null,
+      blockSize: Number(a.blockSize) || null };
+  }
+
+  /**
+   * Keeps an Audio page change and restarts the editor's server with it, with the server's fade; the piece stops.
+   * Another server, which the editor plays on but did not start, keeps its own settings.
+   */
+  async setAudio(changes) {
+    this.preferences.audio = { ...this.preferences.audio, ...changes };
+    this.#keepPreferences();
+    if (this.ownServer === false || !window.__TAURI__) return;
+    await this.#startServer();
+    if (this.ownServer) {
+      await this.#request("server.connect", {});
+      this.notify("The server restarted with the new audio settings");
+    }
+  }
+
   // The editor's server ended without being asked: the banner says so until Retry starts it again.
   #serverEnded({ code, line }) {
     this.serverStopped = { code, line };
@@ -1576,7 +2020,7 @@ class App {
     if (!this.sidecar || this.connecting) return;
     this.connecting = true;
     this.renderBanner();
-    await this.#startServer(this.workspace.root);
+    await this.#startServer();
     await this.#request("server.connect", {});
     this.connecting = false;
     this.renderBanner();
@@ -1773,7 +2217,8 @@ class App {
     }
   }
 
-  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, or the project's.
+  // ---- Go to Definition: the name at the cursor, defined in this file, another open file, the project's, or
+  // the standard library's, whose source opens read-only.
 
   /** Opens the definition of the name at the cursor; says so in the console when there is none. */
   async goToDefinition() {
@@ -1803,11 +2248,137 @@ class App {
       if (offset !== undefined && offset !== null) return this.#openAt(path, offset);
     }
     const library = this.#libraryDefinitions.find((d) => d.name === name);
+    const source = library && this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === library.path);
+    if (source) {
+      const offset = definedIn(source.text);
+      if (offset !== undefined) return this.#openLibraryAt(source, offset);
+    }
     const builtIn = formNames().includes(name) || this.language?.builtins?.includes(name)
       || this.language?.primitives?.some((p) => p.name === name);
     this.notify(library ? `${name} is defined in the standard library (${library.path})`
       : builtIn ? `${name} is built into the language` : `No definition of ${name} in the project`);
     return false;
+  }
+
+  // A standard library file (the sidecar's `language`), read-only in a tab of its own, at `offset`: the library is
+  // built into the client, so its source is shown, never edited or saved.
+  #openLibraryAt(file, offset) {
+    this.#remember();
+    const doc = this.workspace.openText(file.path, file.text);
+    this.workspace.select(doc.id);
+    if (this.page.current) this.showDocument(doc.id);
+    this.renderEditor();
+    this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
+    this.view.focus();
+    return true;
+  }
+
+  // ---- Look Up (lookUp.js): the reference's entry for the name at the cursor, or the selected name.
+
+  #lookUpData = null;  // the references' entries and the examples, read once
+
+  async #lookUpEntries() {
+    if (this.#lookUpData) return this.#lookUpData;
+    const read = async (file, json = false) => {
+      try {
+        const response = await fetch(new URL(file, import.meta.url));
+        if (!response.ok) return json ? {} : "";
+        return json ? response.json() : response.text();
+      } catch {
+        return json ? {} : "";
+      }
+    };
+    this.#lookUpData = {
+      language: entriesOf(await read("docs/language.md"), "language", slug),
+      library: entriesOf(await read("docs/library.md"), "library", slug),
+      examples: await read("examples.json", true),
+    };
+    return this.#lookUpData;
+  }
+
+  /** Opens Look Up's box at the name at the cursor or the selection; says so when the name has no entry. */
+  async lookUp() {
+    const doc = this.workspace.current;
+    if (!doc) return false;
+    const view = this.view;
+    const { state } = view;
+    const selection = state.selection.main;
+    let { from, to } = selection;
+    if (selection.empty) {
+      const text = state.doc.toString();
+      const at = tokenize(text).find((t) => t.from <= from && from <= t.to && /^[^\s()[\]"';]/.test(text[t.from]));
+      if (!at || ["comment", "string", "number", "unitLiteral"].includes(at.category)) return false;
+      ({ from, to } = at);
+    }
+    const name = state.sliceDoc(from, to).trim();
+    if (!name) return false;
+    const { language, library, examples } = await this.#lookUpEntries();
+    const primitive = this.language?.primitives?.find((p) => p.name === name);
+    const inLibrary = this.#libraryDefinitions.find((d) => d.name === name);
+    // The project's definition of the name: in this file, or in another of the project's .lisp files, open or not.
+    let inProject = null;
+    let projectText = state.doc.toString();
+    if (definitions(projectText).some((d) => d.name === name)) {
+      inProject = { ...definitions(projectText).find((d) => d.name === name), path: "" };
+    } else if (!doc.reference) {
+      for (const file of await this.#projectTexts()) {
+        if (!file.path.endsWith(".lisp") || file.path === doc.path) continue;
+        const found = definitions(file.text).find((d) => d.name === name);
+        if (found) {
+          inProject = { ...found, path: file.path };
+          projectText = file.text;
+          break;
+        }
+      }
+    }
+    // The line that defines `name` in `source`.
+    const definingLine = (source) => {
+      const at = tokenize(source).find((t) => t.category === "definitionName" && source.slice(t.from, t.to) === name);
+      return at ? source.slice(source.lastIndexOf("\n", at.from) + 1, source.indexOf("\n", at.from) >>> 0).trim() : null;
+    };
+    // The language's own names: the reference's tables also name attributes and the like, which a
+    // project's definitions of the same name are not.
+    const ownName = formNames().includes(name) || this.language?.builtins?.includes(name) || primitive
+      || name in examples;
+    let entry = null;
+    if (inProject) {  // the project's own definition shadows the language's name
+      entry = { name, kind: `${inProject.kind}${inProject.path ? `, ${inProject.path}` : ""}`,
+        signature: definingLine(projectText) };
+    } else if (language.has(name) && ownName) {
+      const kind = formNames().includes(name) ? "form" : primitive ? "primitive" : "builtin";
+      entry = { ...language.get(name), kind };
+    } else if (primitive) {
+      entry = { name, kind: "primitive", signature: primitiveSignature(primitive), reference: "language",
+        section: "pipes-and-primitives" };
+    } else if (ownName) {
+      // A name the reference introduces in prose, not in a table: `pipe` under Pipes and primitives.
+      entry = { name, kind: formNames().includes(name) || name === "pipe" ? "form" : "builtin", reference: "language",
+        section: name === "pipe" ? "pipes-and-primitives" : null };
+    } else if (library.has(name) && inLibrary) {
+      entry = { ...library.get(name), kind: `${inLibrary.kind}, ${inLibrary.path}` };
+    } else if (inLibrary) {  // a library definition its reference does not describe: the line that defines it
+      const source = this.language?.library?.find((f) => f.path.replace(/\.lisp$/, "") === inLibrary.path)?.text;
+      entry = { name, kind: `${inLibrary.kind}, ${inLibrary.path}`, signature: source ? definingLine(source) : null,
+        reference: "library", section: slug(inLibrary.path) };
+    }
+    if (!entry) {
+      this.notify(`No reference entry for ${name}`);
+      return false;
+    }
+    entry.example = examples[name]?.example;
+    // A name the reference introduces in prose takes its signature and meaning from the examples.
+    entry.signature ??= examples[name]?.signature;
+    entry.meaning ??= examples[name]?.meaning;
+    const close = () => this.view.dispatch({ effects: setLookUp.of(null) });
+    const actions = [];
+    if (entry.reference) {
+      actions.push({ label: `Open in ${references[entry.reference].title}`,
+        run: () => { close(); this.showReference(entry.reference, entry.section); } });
+    }
+    if (entry.example) actions.push({ label: "Copy Example", run: () => { close(); this.#copyText(entry.example, "Example copied"); } });
+    if (inLibrary || inProject) actions.push({ label: "Go to Definition", run: () => { close(); this.goToDefinition(); } });
+    view.dispatch({ effects: setLookUp.of({ from, to, dom: lookUpBox(entry, actions, highlighted) }) });
+    return true;
   }
 
   async #openAt(path, offset) {
@@ -1816,6 +2387,66 @@ class App {
     this.view.dispatch({ selection: { anchor: offset }, scrollIntoView: true });
     this.view.focus();
     return true;
+  }
+
+  // ---- Rename Symbol (rename.js): a name the project defines, renamed in every file of the project.
+
+  /** Asks for a new name for the name at the cursor, and renames its uses in the project's .lisp files. */
+  async renameSymbol() {
+    const doc = this.workspace.current;
+    if (!doc || doc.reference || !doc.path.endsWith(".lisp")) return false;
+    const text = this.view.state.doc.toString();
+    const head = this.view.state.selection.main.head;
+    const at = tokenize(text).find((t) => t.from <= head && head <= t.to);
+    const name = at ? text.slice(at.from, at.to) : "";
+    if (at && ["specialForm", "objectForm"].includes(at.category)) {
+      this.notify(`${name} is a form of the language; only the project's own names can be renamed`);
+      return false;
+    }
+    if (!at || !["symbol", "call", "definitionName"].includes(at.category)) {
+      this.notify("Place the cursor on a name to rename it");
+      return false;
+    }
+    const files = (await this.#projectTexts()).filter((f) => f.path.endsWith(".lisp"));
+    const definedIn = (n) => files.find((f) => definitions(f.text).some((d) => d.name === n));
+    if (!definedIn(name)) {
+      this.notify(`${name} is not defined in the project; only the project's own names can be renamed`);
+      return false;
+    }
+    this.#askName({
+      heading: `Rename “${name}”`, value: name, select: [0, name.length], button: "Rename",
+      submit: async (to) => {
+        if (to === name) return null;
+        if (!isName(to)) return `“${to}” is not a name`;
+        const taken = definedIn(to);
+        if (taken) return `${to} is already defined in ${taken.path}`;
+        const language = formNames().includes(to) || this.language?.builtins?.includes(to)
+          || this.language?.primitives?.some((p) => p.name === to) || this.#libraryDefinitions.some((d) => d.name === to);
+        if (language) return `${to} is a name of the language or its library`;
+        const edits = files.map((f) => ({ ...f, changes: usesOf(f.text, name).map((r) => ({ ...r, insert: to })) }));
+        const { changes, files: changed } = await this.#applyEdits(edits, "input.rename");
+        this.notify(`Renamed ${name} to ${to}: ${counted(changes, "use")} in ${counted(changed, "file")}`);
+        return null;
+      },
+    });
+    return true;
+  }
+
+  // Applies edits [{path, text, changes}] to the project's files: each file's changes, made against `text`, in one
+  // undoable step. A file not open opens without taking the current tab, unsaved after the change, as the editor's
+  // other changes are; a file changed since `text` was read is left as it is. Answers the changes and files changed.
+  async #applyEdits(edits, userEvent) {
+    let changes = 0;
+    let files = 0;
+    for (const { path, text, changes: list } of edits) {
+      if (list.length === 0) continue;
+      const target = this.workspace.documentOf(path) ?? await this.workspace.openFile(path, { select: false });
+      if (target.state.doc.toString() !== text) continue;
+      this.#dispatchTo(target.id, { changes: list, userEvent });
+      changes += list.length;
+      files += 1;
+    }
+    return { changes, files };
   }
 
   // Puts the current file first among the recently opened, remembered for the project.
@@ -1873,8 +2504,8 @@ class App {
     return this.page.port ? `http://127.0.0.1:${this.page.port}/` : "";
   }
 
-  // The active plan's page port changed: the first page of a project opens by itself, as does the page of a
-  // piece Play plays while the page's tab is closed (#pageAfterPlay); one that comes back reloads.
+  // The active plan's page port changed: the first page of a project opens by itself; a page whose tab the user
+  // closed stays closed, through Play and Update, until Show Page or the Page button; one that comes back reloads.
   #pageChanged(port) {
     if (port === this.page.port) return;
     this.page.port = port;
@@ -1904,16 +2535,6 @@ class App {
     this.announce("The piece's page opened");
   }
 
-  // Play or Update brings back a page whose tab was closed: at once when the piece serves it already, else when its
-  // port arrives. Play shows it; Update opens it behind the code. A page open in its own window, or a tab open
-  // already, stays where it is.
-  #pageAfterPlay(updating) {
-    if (this.page.open || this.page.windowUrl) return;
-    const where = updating ? "behind" : "front";
-    if (this.page.port) this.#openPage(where);
-    else this.page.pending = where;
-  }
-
   /** Opens the page's tab and shows it. */
   showPage() {
     this.page.open = true;
@@ -1933,7 +2554,7 @@ class App {
 
   closePage() {
     this.page.open = false;
-    this.page.current = false;
+    this.page.shown = false;
     this.pageFrame.removeAttribute("src");
     this.renderAll();  // focus on the page goes to the content, on its tab to the current tab (renderEditor, renderTabs)
   }
@@ -1955,7 +2576,7 @@ class App {
     else this.#makePageWindow(at);
   }
 
-  // The page's own window, at `at` when given; while it is open, the page counts as open (#pageAfterPlay).
+  // The page's own window, at `at` when given; while it is open, the page counts as open.
   #makePageWindow(at) {
     const webview = window.__TAURI__?.webviewWindow;
     if (!webview) return;
@@ -1998,17 +2619,19 @@ class App {
     }
   }
 
-  #pageTab() {
-    const name = `Page · ${this.workspace.name || "espresso"}`;
-    const current = this.page.current;
+  #pageTab(current) {
+    const name = `Page · ${this.workspace.name || "Espresso"}`;
     return h("div", {
       class: `tab page-tab${current ? " current" : ""}`, role: "tab", "aria-selected": String(current),
       tabindex: current ? "0" : "-1", title: this.pageUrl || "No page playing",
-      onclick: () => this.showPage(),
+      onclick: () => {
+        if (this.page.group) this.#focusGroup(this.page.group);
+        this.showPage();
+      },
       onauxclick: (e) => {
         if (e.button === 1) this.closePage();
       },
-      onpointerdown: (e) => this.#dragPageTab(e),
+      onpointerdown: (e) => this.#dragTab(e, this.page.group ?? this.activeGroup, "page"),
       onkeydown: (e) => this.#tabKey(e, "page"),
     },
     icon("globe"), h("span", { class: "label", "data-label": name }, name),
@@ -2028,37 +2651,81 @@ class App {
   }
 
   // The page's tab pulled out of the tab strip opens the page in a window of its own, as a browser's tab does.
-  #dragPageTab(down) {
+  /**
+   * A tab dragged (VS Code's): onto a group's tab strip or the middle of its editor, it moves to that group; to an
+   * editor's edge, a new group splits there with it. The page's tab dragged off its strip, onto no other group, opens
+   * the page in a window of its own.
+   */
+  #dragTab(down, from, id) {
     if (down.button !== 0 || down.target.closest(".close")) return;
     const tab = down.currentTarget;
-    const strip = this.tabs.getBoundingClientRect();
+    const page = id === "page";
+    const strip = from.tabs.getBoundingClientRect();
     let ghost = null;
+    let drop = null;
     let tearing = false;
+    const hint = h("div", { class: "drop-hint", "aria-hidden": "true" });
     try {
       tab.setPointerCapture(down.pointerId);  // the pointer is followed past the window's edge
     } catch {
       // A pointer the page did not see go down: the window's listeners follow it anyway.
     }
+    const targetAt = (x, y) => {
+      const under = document.elementFromPoint(x, y);
+      const to = this.groups.find((g) => g.el === under?.closest?.(".group"));
+      // The page's tab over its own group tears off instead (below).
+      if (!to || (page && to === from)) return null;
+      const box = to.host.getBoundingClientRect();
+      if (to.tabs.contains(under)) return { to, edge: null, box };
+      const fx = (x - box.left) / box.width;
+      const fy = (y - box.top) / box.height;
+      const edge = fx < 0.25 ? "left" : fx > 0.75 ? "right" : fy < 0.25 ? "top" : fy > 0.75 ? "bottom" : null;
+      return !edge && to === from ? null : { to, edge, box };
+    };
     const move = (e) => {
       if (!ghost && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < dragThreshold) return;
       if (!ghost) {
-        ghost = h("div", { class: "tab-ghost", "aria-hidden": "true" }, icon("globe"), h("span", {}, tab.textContent));
-        this.window.append(ghost);
+        ghost = h("div", { class: "tab-ghost", "aria-hidden": "true" }, page ? icon("globe") : null,
+          h("span", {}, tab.textContent));
+        this.window.append(ghost, hint);
         tab.classList.add("dragging");
       }
-      tearing = Boolean(this.pageUrl) && (e.clientY < strip.top - tearDistance || e.clientY > strip.bottom + tearDistance ||
-        e.clientX < 0 || e.clientX > window.innerWidth);
+      drop = targetAt(e.clientX, e.clientY);
+      tearing = page && !drop && Boolean(this.pageUrl) && (e.clientY < strip.top - tearDistance
+        || e.clientY > strip.bottom + tearDistance || e.clientX < 0 || e.clientX > window.innerWidth);
       ghost.classList.toggle("tearing", tearing);
       ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
+      hint.hidden = !drop;
+      if (drop) {
+        const { box, edge } = drop;
+        const half = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], top: [0, 0, 1, 0.5], bottom: [0, 0.5, 1, 0.5] }[edge]
+          ?? [0, 0, 1, 1];
+        Object.assign(hint.style, { left: `${box.left + half[0] * box.width}px`, top: `${box.top + half[1] * box.height}px`,
+          width: `${half[2] * box.width}px`, height: `${half[3] * box.height}px` });
+      }
     };
     const end = (e) => {
       for (const type of ["pointermove", "pointerup", "pointercancel"]) {
         window.removeEventListener(type, type === "pointermove" ? move : end, true);
       }
+      hint.remove();
       if (!ghost) return;
       ghost.remove();
       tab.classList.remove("dragging");
-      if (tearing && e.type === "pointerup") this.tearOffPage({ x: e.screenX - 40, y: e.screenY - 14 });
+      if (e.type !== "pointerup") return;
+      if (tearing) {
+        this.tearOffPage({ x: e.screenX - 40, y: e.screenY - 14 });
+        return;
+      }
+      if (!drop) return;
+      let { to } = drop;
+      if (drop.edge) {
+        const group = this.#makeGroup();
+        this.#place(to, group, drop.edge === "left" || drop.edge === "right" ? "row" : "column",
+          drop.edge === "left" || drop.edge === "top");
+        to = group;
+      }
+      this.#moveEditor(id, from, to);
     };
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", end, true);
@@ -2131,6 +2798,11 @@ class App {
     return this.tree.querySelector('[tabindex="0"]') ?? this.tree.querySelector(".row");
   }
 
+  // What takes focus in the side bar: the tree's row, or the search field.
+  #sideFocus() {
+    return this.sideView === "search" ? this.search.field : this.#treeRow();
+  }
+
   /** Whether the side bar shows: as a column, or over the code in a narrow window. */
   get sideShown() {
     return this.narrow.matches ? this.sideOpen : this.layout.side;
@@ -2141,8 +2813,9 @@ class App {
     if (!this.sideShown) this.toggle("side");
   }
 
+  /** Shows or hides a part of the window: "side", "panel", "top", "tabs", or "status". */
   toggle(region) {
-    const part = region === "side" ? this.side : this.panel;
+    const part = { side: this.side, panel: this.panel, top: this.top, tabs: this.tabs, status: this.statusBar }[region];
     const overlay = region === "side" && this.narrow.matches;
     this.#focusOutOf(part, () => {
       if (overlay) {
@@ -2156,7 +2829,7 @@ class App {
     });
     // The side bar shown over the code takes focus; shown from a control that is gone now (the empty state's Show
     // Side Bar), its files do.
-    if (region === "side" && this.sideShown && (overlay || focusLost())) this.#treeRow()?.focus();
+    if (region === "side" && this.sideShown && (overlay || focusLost())) this.#sideFocus()?.focus();
     else if (overlay && !this.sideShown) this.#focusContent();
   }
 
@@ -2172,7 +2845,29 @@ class App {
     this.renderLayout();
   }
 
-  /** Shows the panel's "console", "problems", or "search" view, opening the panel. */
+  /**
+   * Shows the side bar's "files" or "search" view, opening the side bar; with `focus`, its tree's row or the
+   * search field takes focus.
+   */
+  showSideView(name, focus = true) {
+    this.sideView = name;
+    this.layout.sideView = name;
+    localStorage.setItem(layoutKey, JSON.stringify(this.layout));
+    this.#showSide();
+    this.renderSideView();
+    if (focus) this.#sideFocus()?.focus();
+  }
+
+  renderSideView() {
+    for (const tab of this.sideTabs) {
+      tab.setAttribute("aria-selected", String(tab.dataset.view === this.sideView));
+      tab.tabIndex = tab.dataset.view === this.sideView ? 0 : -1;
+    }
+    this.filesView.hidden = this.sideView !== "files";
+    this.search.element.hidden = this.sideView !== "search";
+  }
+
+  /** Shows the panel's "console" or "problems" view, opening the panel. */
   showPanelView(name) {
     this.panelView = name;
     if (!this.layout.panel) this.toggle("panel");
@@ -2267,15 +2962,29 @@ class App {
     if (!tauriWindow) return;
     let settled = false;
     tauriWindow.onCloseRequested(async (event) => {
-      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing)) return;
+      if (settled || (this.workspace.dirtyDocuments.length === 0 && !this.#trashing && !this.#playsElsewhere())) return;
       event.preventDefault();
       if (this.scrim) return;  // a dialog is open (Save Changes? already, or another): it is answered first
       await this.#commitTrash();
       if (await this.settleChanges()) {
         settled = true;
+        await this.#stopElsewhere();
         await tauriWindow.destroy();
       }
     });
+  }
+
+  // Whether a piece this editor sent plays on a server it did not start, which quitting does not stop by itself
+  // (the editor's own server stops with it, with its fade).
+  #playsElsewhere() {
+    return this.ownServer === false && this.playing;
+  }
+
+  // Before the window closes: stops such a piece with the run's crossfade, and waits for the fade to end.
+  async #stopElsewhere() {
+    if (!this.#playsElsewhere()) return;
+    await this.stop().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, Math.round(this.run.fade * 1000) + 50));
   }
 
   // ---- Commands by name (tui.md §8.1), for the key schemes and the menus.
@@ -2291,7 +3000,7 @@ class App {
     },
     quit: () => this.quit(),
     quitWithoutSaving: () => this.quit({ force: true }),
-    closeBuffer: (doc) => (this.page.current ? this.closePage() : doc && this.close(doc.id)),
+    closeBuffer: (doc) => (this.page.current ? this.closePage() : doc && this.closeIn(this.activeGroup, doc.id)),
     showPage: () => this.showPage(),
     savePage: () => this.savePage(),
     fold: (doc) => doc && foldCode(this.view),
@@ -2307,6 +3016,9 @@ class App {
     evalLastForm: () => this.evaluate("last"),
     toggleFileList: () => this.toggle("side"),
     toggleConsole: () => this.toggle("panel"),
+    toggleTopBar: () => this.toggle("top"),
+    toggleTabBar: () => this.toggle("tabs"),
+    toggleStatusBar: () => this.toggle("status"),
     clearConsole: () => this.clearLog(),
     showProblems: () => this.showPanelView("problems"),
     nextProblem: (doc) => doc && nextDiagnostic(this.view),
@@ -2315,6 +3027,7 @@ class App {
     back: () => this.#travel(-1),
     forward: () => this.#travel(1),
     goToDefinition: (doc) => doc && this.goToDefinition(),
+    lookUp: (doc) => doc && this.lookUp(),
     cut: (doc) => doc && this.#clipboard("cut"),
     copy: (doc) => doc && this.#clipboard("copy"),
     paste: (doc) => doc && this.#clipboard("paste"),
@@ -2324,6 +3037,8 @@ class App {
       "shrinkSelection", "addCursorAbove", "addCursorBelow", "duplicate", "moveLineUp", "moveLineDown", "deleteLine",
       "indentMore", "indentLess", "joinLines", "sortLines", "upperCase", "lowerCase", "titleCase",
     ].map((name) => [name, (doc) => doc && this.#edit(editing[name])])),
+    // Format Document indents by Lisp's rules, so it acts on Lisp files only.
+    formatDocument: (doc) => doc && doc.path.endsWith(".lisp") && this.#edit(editing.formatDocument),
     addNextOccurrence: (doc) => doc && this.#edit(editing.selectNextOccurrence),
     selectAllOccurrences: (doc) => doc && this.#edit(editing.selectSelectionMatches),
     goToMatchingBracket: (doc) => doc && this.#edit(editing.cursorMatchingBracket),
@@ -2345,7 +3060,10 @@ class App {
     // Files (patterns.md §20.7, §23.5): each acts on the file a context menu names, else the tree's
     // focused row while the tree has focus, else the current file.
     newFile: (doc, dir) => this.newFile(dir),
-    renameFile: (doc, path) => this.#withFile(path, (p) => this.renameFile(p)),
+    // F2 in the code renames the name at the cursor; elsewhere, and from the menus, the file (VS Code's).
+    renameFile: (doc, path) => (!path && this.#keyFromCode("F2") ? this.renameSymbol()
+      : this.#withFile(path, (p) => this.renameFile(p))),
+    renameSymbol: (doc) => doc && this.renameSymbol(),
     trashFile: (doc, path) => this.#withFile(path, (p) => this.trashFile(p)),
     copyPath: (doc, path) => this.#withFile(path, (p) => this.#copyText(`${this.workspace.root}/${p}`)),
     copyRelativePath: (doc, path) => this.#withFile(path, (p) => this.#copyText(p)),
@@ -2360,7 +3078,13 @@ class App {
     reopenClosed: () => this.reopenClosed(),
     closeFolder: () => this.closeFolder(),
     findInFiles: (doc) => this.findInFiles(doc),
-    showSearch: () => this.showPanelView("search"),
+    showSearch: () => this.showSideView("search"),
+    showFiles: () => this.showSideView("files"),
+    moveEditorToNextGroup: () => this.moveEditorToGroup(1),
+    moveEditorToPreviousGroup: () => this.moveEditorToGroup(-1),
+    splitEditor: () => this.splitEditor("row"),
+    splitEditorDown: () => this.splitEditor("column"),
+    closeGroup: () => this.closeGroup(),
     focusNextPart: () => this.#focusPart(1),
     focusPreviousPart: () => this.#focusPart(-1),
     switchBuffer: () => this.openPicker(""),
@@ -2400,9 +3124,13 @@ class App {
     const doc = Boolean(this.workspace.current);
     const project = this.workspace.root !== null;
     const documents = this.workspace.documents.length;
+    const lisp = doc && this.workspace.current.path.endsWith(".lisp");
+    // The editor groups' commands (split-editor.md): a reference is one element, and stays in its group.
+    const splittable = this.page.current || (doc && !this.workspace.current.reference);
+    const movable = this.page.current || doc;
     const needs = {
       save: doc, closeBuffer: doc || this.page.current, searchForward: doc, replace: doc, searchNext: doc, searchPrevious: doc,
-      goToLine: doc, goToDefinition: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
+      goToLine: doc, goToDefinition: doc, lookUp: doc, fold: doc, unfold: doc, foldAll: doc, unfoldAll: doc,
       nextProblem: doc && this.problems.length > 0, previousProblem: doc && this.problems.length > 0,
       switchBuffer: project, play: this.connected && project && !this.playing,
       update: this.connected && project && this.playing, stop: this.playing,
@@ -2417,6 +3145,10 @@ class App {
       showMarks: project,
       saveAs: doc, saveAll: this.workspace.dirtyDocuments.length > 0, closeFolder: project, findInFiles: project,
       reopenClosed: this.#closed.length > 0, openRecent: this.#recentProjects().length > 0,
+      splitEditor: splittable, splitEditorDown: splittable, closeGroup: this.groups.length > 1,
+      moveEditorToNextGroup: movable, moveEditorToPreviousGroup: movable,
+      // Lisp's own: Rename Symbol and Format Document act on a .lisp file.
+      renameSymbol: lisp, formatDocument: lisp,
     };
     // A reference (Help) is prose and no file of the project: what acts on a file or on the code does not act on it.
     const kind = actsOn(name);
@@ -2426,7 +3158,8 @@ class App {
 
   /** The menu bar for the window's state (menubar.js, menuModel). */
   menuModel(mac = isMac) {
-    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel,
+    const checks = { toggleFileList: this.sideShown, toggleConsole: this.layout.panel, toggleTopBar: this.layout.top,
+      toggleTabBar: this.layout.tabs, toggleStatusBar: this.layout.status,
       toggleUpdateOnSave: this.run.updateOnSave, toggleWordWrap: this.preferences.wrap,
       toggleFullscreen: this.fullscreen };
     // Linux: GTK takes a menu's key before the webview sees it. Cut, Copy, and Paste keep the webview's; so does a key
@@ -2437,7 +3170,7 @@ class App {
       || (binding && fieldOwnsChord(bindingChord(binding)) && !commandNamed(name)?.editor);
     return menuModel({
       accessKeys: !schemes[this.scheme].altEdits,
-      label: (name) => (mac ? { quit: "Quit espresso", preferences: "Settings…" }[name] : undefined),
+      label: (name) => (mac ? { quit: "Quit Espresso", preferences: "Settings…" }[name] : undefined),
       accelerator: (name) => {
         const binding = bindingOf(this.scheme, name);
         return !mac && fieldKey(name, binding) ? null : acceleratorOf(binding);
@@ -2555,7 +3288,10 @@ class App {
   async quit({ force = false } = {}) {
     const tauriWindow = window.__TAURI__?.window?.getCurrentWindow();
     if (!tauriWindow) return;
-    if (force) await this.#commitTrash();
+    if (force) {
+      await this.#commitTrash();
+      await this.#stopElsewhere();
+    }
     (force ? tauriWindow.destroy() : tauriWindow.close()).catch((error) =>
       this.#failed(`Could not close the window: ${error.message ?? error}`, "Could not close the window"));
   }
@@ -2589,6 +3325,28 @@ class App {
       }
       return;
     }
+    // Ctrl+Enter on a file in the side bar: Open to the Side (VS Code's), before the code's Evaluate Form.
+    const treeRow = e.target?.closest?.(".tree .row");
+    if (treeRow && e.key === "Enter" && (isMac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      this.openToSide(treeRow.title);
+      return;
+    }
+    // Ctrl+1…9 focuses the first nine editor groups, the next one making a group (VS Code's); Emacs keeps its digit
+    // arguments.
+    if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && /^[1-9]$/.test(e.key) && this.scheme !== "emacs"
+        && !this.#chords.has(eventChord(e))) {
+      const n = Number(e.key) - 1;
+      if (n < this.groups.length) {
+        e.preventDefault();
+        this.#focusGroup(this.groups[n]);
+        this.#focusInGroup(this.groups[n]);
+      } else if (n === this.groups.length && this.commandEnabled("splitEditor")) {
+        e.preventDefault();
+        this.splitEditor("row");
+      }
+      return;
+    }
     const command = this.#chords.get(eventChord(e));
     if (!command) return;
     // A key that types, or an editing command's key, acts only from the code, so a field keeps its own; so does a
@@ -2608,12 +3366,12 @@ class App {
   #focusPart(direction) {
     const parts = [
       this.sideShown && !this.side.hidden
-        ? this.#treeRow() : null,
-      this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab"),
+        ? this.#sideFocus() : null,
+      this.layout.tabs ? this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab") : null,
       this.page.current ? this.pageFrame : this.workspace.current?.reference ? this.workspace.current.referenceView.scroller
         : this.workspace.current ? this.view.contentDOM : this.empty.querySelector("button"),
       this.layout.panel ? this.panelTabs.find((t) => t.tabIndex === 0) : null,
-      this.statusBar.querySelector("button"),
+      this.layout.status ? this.statusBar.querySelector("button") : null,
     ].filter(Boolean);
     if (parts.length === 0) return;
     const here = parts.findIndex((p) => p === document.activeElement || p.closest?.(".tree, .tabs, .editor, .panel, .status")
@@ -2624,12 +3382,26 @@ class App {
 
   // ---- The workspace's changes.
 
-  #edited(state) {
-    const doc = this.workspace.current;
+  #edited(state, update) {
+    const group = this.groups.find((g) => g.view === update.view);
+    const doc = group && this.workspace.document(group.currentId);
     if (!doc) return;
+    const passOn = !update.changes.empty && !update.transactions.some((tr) => tr.annotation(synced));
+    const primary = this.#primaryOf(doc);
+    if (primary !== group && !doc.reference) {
+      // A mirror's edit: into the document, with its history, and the other mirrors.
+      group.mirrors.set(doc.id, state);
+      if (!passOn) return;
+      const spec = { changes: update.changes, annotations: synced.of(true) };
+      if (primary && primary.view.state === doc.state) primary.view.dispatch(spec);
+      else this.workspace.update(doc.id, doc.state.update(spec).state);
+      this.#mirror(doc, update.changes, group);
+      return;
+    }
     const marked = doc.state.field(marksField, false) !== state.field(marksField, false);
     this.workspace.update(doc.id, state);
     if (marked) this.#keepMarks(doc.path, state);
+    if (passOn) this.#mirror(doc, update.changes, group);
   }
 
   // ---- Preferences (patterns.md §23.5): applied at once, kept by the webview.
@@ -2658,6 +3430,19 @@ class App {
    * Interface Size: the whole window's scale (the webview's zoom), for large text; GNOME's text scaling does not
    * reach a webview's pixels (WCAG 1.4.4).
    */
+  /** Preferences' Theme: Carbon, or one of the standard editor themes of editor.css (`themes`). */
+  setTheme(name) {
+    this.preferences.theme = themes.some(([n]) => n === name) ? name : "carbon";
+    this.#keepPreferences();
+    this.#applyTheme();
+  }
+
+  #applyTheme() {
+    const theme = this.preferences.theme ?? "carbon";
+    if (theme === "carbon") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  }
+
   setInterfaceSize(scale) {
     this.preferences.interfaceSize = Number(scale);
     this.#keepPreferences();
@@ -2740,6 +3525,7 @@ class App {
     const content = h("div", { class: "preferences" },
       h("h3", {}, "Editor"),
       h("div", { class: "group" },
+        row("Theme", select(themes, this.preferences.theme ?? "carbon", (v) => this.setTheme(v))),
         row("Key Scheme", select(schemeNames.map((n) => [n, schemes[n].label]), this.scheme, (v) => this.setScheme(v))),
         row("Interface Size", select([[1, "100%"], [1.25, "125%"], [1.5, "150%"], [1.75, "175%"], [2, "200%"]],
           this.preferences.interfaceSize ?? 1, (v) => this.setInterfaceSize(v))),
@@ -2752,8 +3538,44 @@ class App {
       h("div", { class: "group" },
         row("Crossfade", select(fades, this.run.fade, (v) => this.#setRun({ fade: Number(v) }))),
         row("Quantize", select(grids, this.run.quantize, (v) => this.#setRun({ quantize: v }))),
-        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))));
+        row("Update on Save", toggle(this.run.updateOnSave, (on) => this.#setRun({ updateOnSave: on })))),
+      ...this.#audioGroup(row, select));
     return this.#notice("Preferences", "preferences-heading", content, "wide");
+  }
+
+  // Preferences' Audio group: the editor's server's devices, sample rate, and block size. The devices come from the
+  // server (main.rs, audio_devices) once the dialog opens; a saved device the server no longer lists stays a choice.
+  #audioGroup(row, select) {
+    const a = this.preferences.audio;
+    const theirs = this.ownServer === false;
+    // The input's default is the output device's inputs, or the system's input with the system's output.
+    const devices = (key, list) => {
+      const names = [...(list ?? [])];
+      if (a[key] && !names.includes(a[key])) names.push(a[key]);
+      return [["", key === "input" ? "Default" : "System Default"], ...names.map((n) => [n, n])];
+    };
+    const output = select(devices("output", this.audioDevices?.outputs), a.output, (v) => this.setAudio({ output: v }));
+    const input = select(devices("input", this.audioDevices?.inputs), a.input, (v) => this.setAudio({ input: v }));
+    const rate = select([[0, "48 kHz (Default)"], [44100, "44.1 kHz"], [48000, "48 kHz"], [88200, "88.2 kHz"],
+      [96000, "96 kHz"]], a.sampleRate, (v) => this.setAudio({ sampleRate: Number(v) }));
+    const block = select([[0, "256 Samples (Default)"], [64, "64 Samples"], [128, "128 Samples"], [256, "256 Samples"],
+      [512, "512 Samples"], [1024, "1024 Samples"]], a.blockSize, (v) => this.setAudio({ blockSize: Number(v) }));
+    const controls = [output, input, rate, block];
+    for (const c of controls) c.disabled = theirs;
+    if (!theirs && !this.audioDevices) {
+      window.__TAURI__?.core?.invoke("audio_devices").then((found) => {
+        this.audioDevices = found;
+        const fill = (el, key, list) => el.replaceChildren(...devices(key, list).map(([v, label]) =>
+          h("option", { value: v, selected: v === a[key] }, label)));
+        fill(output, "output", found.outputs);
+        fill(input, "input", found.inputs);
+      }).catch((error) => this.addLog({ kind: "error", text: String(error) }));
+    }
+    return [h("h3", {}, "Audio"),
+      theirs ? h("p", { class: "dim" }, "The editor plays on another espresso-server, which keeps its own audio settings.")
+        : h("p", { class: "dim" }, "A change restarts the server, which stops the piece."),
+      h("div", { class: "group" },
+        row("Output Device", output), row("Input Device", input), row("Sample Rate", rate), row("Block Size", block))];
   }
 
   // ---- Marks (patterns.md §21.7), kept per project as each marked line's number and text.
@@ -2855,7 +3677,29 @@ class App {
     }
     if (what === "project" || what === "documents") this.#showProblemsInDocuments();
     if (what === "documents" || what === "current") this.#noteRecent();
+    if (what === "project" || what === "documents" || what === "current") this.#syncGroups(what);
     this.renderAll();
+  }
+
+  // The groups' tabs after the workspace changed (split-editor.md): closed documents leave every group, a group's
+  // current tab going to its neighbour; a document opened or chosen shows in the focused group.
+  #syncGroups(what) {
+    const ws = this.workspace;
+    const open = new Set(ws.documents.map((d) => d.id));
+    for (const group of this.groups) {
+      for (const id of group.docIds.filter((i) => !open.has(i))) this.#removeTab(group, id);
+    }
+    const held = new Set(this.groups.flatMap((g) => g.docIds));
+    const active = this.activeGroup;
+    for (const doc of ws.documents) if (!held.has(doc.id)) active.docIds.push(doc.id);
+    const chosen = ws.currentId;
+    if (chosen !== null && !active.docIds.includes(chosen)) {
+      // Chosen while another group shows it: here too (VS Code's), unless a close left it current.
+      if (what === "current") active.docIds.push(chosen);
+      else ws.currentId = active.currentId;
+    }
+    active.currentId = ws.currentId;
+    this.#closeEmptyGroups();
   }
 
   // ---- Rendering.
@@ -2872,6 +3716,7 @@ class App {
     this.renderStatus();
     this.renderTitle();
     this.renderPanelView();
+    this.renderSideView();
   }
 
   renderPanelView() {
@@ -2881,7 +3726,6 @@ class App {
     }
     this.logView.hidden = this.panelView !== "console";
     this.problemsView.hidden = this.panelView !== "problems";
-    this.search.element.hidden = this.panelView !== "search";
     this.filterField.hidden = this.panelView !== "console";
     this.clearButton.hidden = this.panelView !== "console";
   }
@@ -2903,9 +3747,16 @@ class App {
     this.content.classList.toggle("no-panel", !this.layout.panel);
     this.content.classList.toggle("max-panel", this.layout.panel && this.maximized);
     this.panel.hidden = !this.layout.panel;
+    this.top.hidden = !this.layout.top;
+    this.tabs.hidden = !this.layout.tabs;
+    this.statusBar.hidden = !this.layout.status;
+    this.window.classList.toggle("no-top", !this.layout.top);
+    this.window.classList.toggle("no-status", !this.layout.status);
+    this.content.classList.toggle("no-tabs", !this.layout.tabs);
     this.sideToggle.setAttribute("aria-pressed", String(this.sideShown));
     this.panelToggle.setAttribute("aria-pressed", String(this.layout.panel));
     this.sideToggle.title = this.#titled("Side Bar", "toggleFileList");
+    this.splitToggle.title = this.#titled("Split Editor", "splitEditor");
     this.panelToggle.title = this.#titled("Panel", "toggleConsole");
     this.panelClose.title = this.#titled("Close Panel", "toggleConsole");
     const label = this.maximized ? "Restore Panel" : "Maximize Panel";
@@ -2933,9 +3784,9 @@ class App {
     this.stopButton.disabled = !playing;
     this.pageButton.hidden = !this.page.port;
     this.pageButton.title = this.#titled("Show Page", "showPage");
-    this.commandCenter.replaceChildren(icon("search"), h("span", {}, this.workspace.name || "espresso"));
+    this.commandCenter.replaceChildren(icon("search"), h("span", {}, this.workspace.name || "Espresso"));
     this.commandCenter.title = this.#titled("Go to File", "switchBuffer");
-    this.commandCenter.setAttribute("aria-label", `Go to File: ${this.workspace.name || "espresso"}`);
+    this.commandCenter.setAttribute("aria-label", `Go to File: ${this.workspace.name || "Espresso"}`);
   }
 
   // §5.10: a missing or lost server is a state, shown across the window until it answers.
@@ -2976,40 +3827,93 @@ class App {
         h("button", { class: "btn flat", style: "margin: 0 var(--gapTight)", onclick: () => this.newFile("") }, "New File…"));
       return;
     }
-    this.#treeFocus = Math.min(this.#treeFocus, ws.files.length - 1);
     const current = ws.current?.path;
-    const rows = ws.files.map((path, i) => {
-      const slash = path.lastIndexOf("/");
+    const entries = this.#treeEntries();
+    if (!entries.some((e) => e.key === this.#treeFocus)) this.#treeFocus = entries[0].key;
+    const rows = entries.map((entry) => {
+      const folder = entry.kind === "folder";
       return h("div", {
-        class: `row${path === current ? " current" : ""}`,
+        class: `row${entry.key === current ? " current" : ""}`,
         role: "treeitem",
-        "aria-selected": String(path === current),
-        tabindex: i === this.#treeFocus ? "0" : "-1",
-        title: path,
-        onclick: () => {
-          this.#treeFocus = i;
-          this.openFile(path);
+        "aria-level": String(entry.level + 1),
+        "aria-expanded": folder ? String(entry.open) : null,
+        "aria-selected": String(entry.key === current),
+        "data-folder": folder ? "" : null,
+        style: `--level: ${entry.level}`,
+        tabindex: entry.key === this.#treeFocus ? "0" : "-1",
+        title: entry.key,
+        onclick: (e) => {
+          this.#treeFocus = entry.key;
+          if (folder) this.#toggleFolder(entry.key);
+          else if (e.altKey) this.openToSide(entry.key);  // VS Code's Alt+click: Open to the Side
+          else this.openFile(entry.key);
         },
-        onkeydown: (e) => this.#treeKey(e, i),
+        onkeydown: (e) => this.#treeKey(e, entry),
       },
-      icon("file"),
-      h("span", { class: "name" }, slash < 0 ? "" : h("span", { class: "dim" }, path.slice(0, slash + 1)),
-        path.slice(slash + 1)),
-      path === ws.entry ? h("span", { class: "tag" }, "entry") : null);
+      icon(folder ? (entry.open ? "down" : "right") : "file"),
+      h("span", { class: "name" }, entry.name),
+      entry.key === ws.entry ? h("span", { class: "tag" }, "entry") : null);
     });
     this.#keepingFocus(this.tree, ".row", (row) => row.title, () => this.tree.replaceChildren(...rows));
   }
 
-  #treeKey(e, i) {
-    const files = this.workspace.files;
+  // The project's collapsed folders, as keys ("lib/").
+  #collapsedFolders() {
+    const root = this.workspace.root ?? "";
+    if (!this.#collapsed.has(root)) this.#collapsed.set(root, new Set());
+    return this.#collapsed.get(root);
+  }
+
+  // The tree's rows, top to bottom: at each level the folders, then the files, by name; a collapsed folder's rows
+  // left out. Each is {kind, key, name, level, open}.
+  #treeEntries() {
+    const top = { folders: new Map(), files: [] };
+    for (const path of this.workspace.files) {
+      let node = top;
+      for (const part of path.split("/").slice(0, -1)) {
+        if (!node.folders.has(part)) node.folders.set(part, { folders: new Map(), files: [] });
+        node = node.folders.get(part);
+      }
+      node.files.push(path);
+    }
+    const collapsed = this.#collapsedFolders();
+    const entries = [];
+    const walk = (node, prefix, level) => {
+      for (const name of [...node.folders.keys()].sort()) {
+        const key = `${prefix}${name}/`;
+        const open = !collapsed.has(key);
+        entries.push({ kind: "folder", key, name, level, open });
+        if (open) walk(node.folders.get(name), key, level + 1);
+      }
+      for (const path of [...node.files].sort()) entries.push({ kind: "file", key: path, name: baseName(path), level });
+    };
+    walk(top, "", 0);
+    return entries;
+  }
+
+  // Collapses an open folder, or opens a collapsed one (`open` forces either), and keeps its row focused.
+  #toggleFolder(key, open = this.#collapsedFolders().has(key)) {
+    const collapsed = this.#collapsedFolders();
+    if (open) collapsed.delete(key);
+    else collapsed.add(key);
+    this.#treeFocus = key;
+    const hadFocus = this.tree.contains(document.activeElement);
+    this.renderSide();
+    if (hadFocus) this.#treeRow()?.focus();
+  }
+
+  // The tree's keys (the APG's tree view): Up and Down, Home and End move; Right opens a folder or enters it, Left
+  // collapses it or goes to the folder above; Enter or Space opens a file or toggles a folder.
+  #treeKey(e, entry) {
     if (e.key === "Escape" && this.narrow.matches && this.sideOpen) {
       e.preventDefault();
       this.toggle("side");
       return;
     }
-    if (e.key === "Delete") {
+    const folder = entry.kind === "folder";
+    if (e.key === "Delete" && !folder) {
       e.preventDefault();
-      this.trashFile(files[i]);
+      this.trashFile(entry.key);
       return;
     }
     // Undo, with the tree's focus, takes back a move to the trash while its toast shows.
@@ -3018,15 +3922,36 @@ class App {
       this.#undoTrash();
       return;
     }
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: files.length - 1 }[e.key];
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this.openFile(files[i]);
+      if (folder) this.#toggleFolder(entry.key);
+      else this.openFile(entry.key);
       return;
     }
-    if (to === undefined || to < 0 || to >= files.length) return;
+    const entries = this.#treeEntries();
+    const i = entries.findIndex((x) => x.key === entry.key);
+    let to;
+    if (e.key === "ArrowRight") {
+      if (folder && !entry.open) {
+        e.preventDefault();
+        this.#toggleFolder(entry.key, true);
+        return;
+      }
+      if (folder && entries[i + 1]?.level > entry.level) to = i + 1;
+    } else if (e.key === "ArrowLeft") {
+      if (folder && entry.open) {
+        e.preventDefault();
+        this.#toggleFolder(entry.key, false);
+        return;
+      }
+      const parent = entry.key.replace(/[^/]+\/?$/, "");
+      if (parent) to = entries.findIndex((x) => x.key === parent);
+    } else {
+      to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: entries.length - 1 }[e.key];
+    }
+    if (to === undefined || to < 0 || to >= entries.length) return;
     e.preventDefault();
-    this.#treeFocus = to;
+    this.#treeFocus = entries[to].key;
     const rows = this.tree.querySelectorAll(".row");
     rows[i].tabIndex = -1;
     rows[to].tabIndex = 0;
@@ -3036,19 +3961,35 @@ class App {
   // §4: tabs; an unsaved tab's dot stands in its close button's place.
   renderTabs() {
     this.renderMenuBar();
+    this.splitToggle.disabled = !this.commandEnabled("splitEditor");  // a file or the page to split
     const ws = this.workspace;
     // Two open files of one name: each tab names its folder too, dim (VS Code's).
     const counts = new Map();
     for (const d of ws.documents) counts.set(baseName(d.path), (counts.get(baseName(d.path)) ?? 0) + 1);
-    const tabs = ws.documents.map((doc) => {
-      const current = doc.id === ws.currentId && !this.page.current;
+    for (const group of this.groups) this.#renderStrip(group, counts);
+    // Then each strip's current tab in view, and a cue at its end when more tabs than fit are open: the reads after
+    // all the writes, so the window lays out once.
+    for (const { tabs } of this.groups) {
+      tabs.querySelector(".tab.current")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+      tabs.classList.toggle("overflows", tabs.scrollWidth > tabs.clientWidth + 1);
+    }
+  }
+
+  // One group's tab strip: its documents, then the page's tab when the page is in this group.
+  #renderStrip(group, counts) {
+    const ws = this.workspace;
+    const pageHere = this.page.open && (this.page.group ?? this.activeGroup) === group;
+    const pageShown = pageHere && this.page.shown;
+    group.el.classList.toggle("focused", group === this.activeGroup);
+    const tabs = group.docIds.map((id) => ws.document(id)).filter(Boolean).map((doc) => {
+      const current = doc.id === group.currentId && !pageShown;
       const dirty = ws.isDirty(doc);
       const name = baseName(doc.path);
       const close = h("button", {
         class: "close", title: this.#titled("Close", "closeBuffer"), "aria-label": `Close ${name}`, tabindex: "-1",
         onclick: (e) => {
           e.stopPropagation();
-          this.close(doc.id);
+          this.closeIn(group, doc.id);
         },
       }, icon("close"));
       return h("div", {
@@ -3057,10 +3998,14 @@ class App {
         "aria-selected": String(current),
         tabindex: current ? "0" : "-1",
         title: dirty ? `${doc.path} (unsaved)` : doc.path,
-        onclick: () => this.showDocument(doc.id),
-        onauxclick: (e) => {
-          if (e.button === 1) this.close(doc.id);
+        onclick: () => {
+          this.#focusGroup(group);
+          this.showDocument(doc.id);
         },
+        onauxclick: (e) => {
+          if (e.button === 1) this.closeIn(group, doc.id);
+        },
+        onpointerdown: (e) => this.#dragTab(e, group, doc.id),
         onkeydown: (e) => this.#tabKey(e, doc.id),
       },
       h("span", { class: "label", "data-label": name }, name,
@@ -3070,11 +4015,8 @@ class App {
         dirty ? h("span", { role: "img", "aria-label": "Unsaved Changes", title: "Unsaved Changes" }, icon("dot", "dot")) : null,
         close));
     });
-    if (this.page.open) tabs.push(this.#pageTab());
-    this.#keepingFocus(this.tabs, ".tab", (tab) => tab.dataset.id ?? "page", () => this.tabs.replaceChildren(...tabs));
-    // The current tab in view, and a cue at the strip's end when more tabs than fit are open.
-    this.tabs.querySelector(".tab.current")?.scrollIntoView({ inline: "nearest", block: "nearest" });
-    this.tabs.classList.toggle("overflows", this.tabs.scrollWidth > this.tabs.clientWidth + 1);
+    if (pageHere) tabs.push(this.#pageTab(pageShown));
+    this.#keepingFocus(group.tabs, ".tab", (tab) => tab.dataset.id ?? "page", () => group.tabs.replaceChildren(...tabs));
   }
 
   // The tab strip's keys, the page's tab among the files' (the APG's tabs): the arrows show the next tab,
@@ -3101,44 +4043,57 @@ class App {
   // §5, §11: the current document, or the empty state. A part that had focus and goes (a closed reference, the
   // page left) leaves it in the window's content.
   renderEditor() {
-    const parts = [this.view.dom, this.referenceHost, this.pageView];
+    const parts = this.groups.flatMap((g) => [g.view.dom, g.referenceHost]).concat(this.pageView);
     const had = parts.find((part) => part.contains(document.activeElement));
-    this.#drawEditor();
+    for (const group of this.groups) this.#drawEditor(group);
     if (had && (focusLost() || had.hidden)) this.#focusContent();
   }
 
-  #drawEditor() {
-    const doc = this.workspace.current;
-    const page = this.page.open && this.page.current;
+  // A group's current document, its page, or its empty state.
+  #drawEditor(group) {
+    const doc = this.workspace.document(group.currentId);
+    const page = this.page.open && this.page.shown && this.page.group === group;
+    if (this.page.open && (this.page.group ?? this.activeGroup) === group && this.pageView.parentNode !== group.host) {
+      group.host.append(this.pageView);
+    }
     const reference = doc?.reference ? doc.referenceView : null;
-    this.view.dom.hidden = !doc || page || Boolean(reference);
-    this.empty.hidden = Boolean(doc) || page;
-    this.pageView.hidden = !page;
-    this.referenceHost.hidden = !reference || page;
-    if (reference && !page && this.referenceHost.firstChild !== reference.element) {
-      this.referenceHost.replaceChildren(reference.element);
+    group.view.dom.hidden = !doc || page || Boolean(reference);
+    group.empty.hidden = Boolean(doc) || page;
+    if (this.pageView.parentNode === group.host) this.pageView.hidden = !page;
+    group.referenceHost.hidden = !reference || page;
+    if (reference && !page && group.referenceHost.firstChild !== reference.element) {
+      group.referenceHost.replaceChildren(reference.element);
     }
     // A closed reference's view leaves the window; an open one's stays, its place kept, while another tab shows.
-    const held = this.referenceHost.firstChild;
-    if (held && !this.workspace.documents.some((d) => d.referenceView?.element === held)) this.referenceHost.replaceChildren();
+    const held = group.referenceHost.firstChild;
+    if (held && !group.docIds.some((id) => this.workspace.document(id)?.referenceView?.element === held)) {
+      group.referenceHost.replaceChildren();
+    }
     if (page) {
       this.#renderPage();
       return;
     }
     if (doc) {
-      if (this.view.state !== doc.state) {
-        this.view.setState(doc.state);
-        this.#watchMode();
+      const state = this.#stateIn(group, doc);
+      if (group.view.state !== state) {
+        // The same document from a mirror to its own state (#takePrimary): the view keeps its place.
+        const same = group.shownId === doc.id;
+        const top = group.view.scrollDOM.scrollTop;
+        group.view.setState(state);
+        if (same) group.view.scrollDOM.scrollTop = top;
+        if (group === this.activeGroup) this.#watchMode();
       }
+      group.shownId = doc.id;
       return;
     }
+    const empty = group.empty;
     const noProject = this.workspace.root === null;
     const shortcuts = (noProject
-      ? [["Open Folder…", "openFolder"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
-      : [["Go to File…", "switchBuffer"], ["Show All Commands…", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
+      ? [["Open Folder…", "openFolder"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"]]
+      : [["Go to File…", "switchBuffer"], ["Show All Commands", "showAllCommands"], ["Toggle Side Bar", "toggleFileList"],
         ["Toggle Panel", "toggleConsole"]])
       .map(([label, command]) => [label, this.label(command)]).filter(([, keys]) => keys);
-    this.empty.replaceChildren(h("div", { class: "center" },
+    empty.replaceChildren(h("div", { class: "center" },
       h("img", { src: new URL("./mark.png", import.meta.url).href, height: "112", alt: "" }),
       h("div", { class: "heading" },
         h("h1", {}, noProject ? "No Folder Open" : "No File Open"),
@@ -3199,7 +4154,7 @@ class App {
         this.goTo(entry.location);
       } }, place), entry.text.slice(place.length)]
       : [entry.text];
-    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : "info"), h("span", {}, text));
+    return h("div", { class: `msg ${entry.kind}` }, icon(entry.kind === "error" ? "error" : entry.kind === "warning" ? "warning" : "info"), h("span", {}, text));
   }
 
   // §7: Problems, each row a link to its place; the tab's badge counts them.
@@ -3240,11 +4195,11 @@ class App {
       this.serverItem = h("button", {
         class: "item", "data-item": "server", title: "Server Status", "aria-haspopup": "dialog",
         onclick: () => this.#toggleMenu(this.serverItem, () => this.#serverMenu()),
-      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · ${Math.round(busiest(s) * 100)}%`);
+      }, h("span", { class: "ok" }, icon("dot")), `${serverName(s)} · CPU ${Math.round(busiest(s) * 100)}%`);
       items.push(this.serverItem);
-      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position (Bar.Beat)" },
+      items.push(h("div", { class: "item hide-narrow", title: "Tempo and Position" },
         `${tempoText(s)} · ${beatText(s)}`));
-      items.push(h("div", { class: "item hide-narrow", title: "The Playing Plan" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
+      items.push(h("div", { class: "item hide-narrow", title: "The Plan Playing: Each Play or Update That Compiles Sends a New One" }, s.plan === 0 ? "No Plan" : `Plan ${s.plan}`));
     } else if (this.clientDown) {
       items.push(h("div", { class: "item" }, h("span", { class: "warn" }, icon("warning")), "espresso-client stopped"));
     } else if (!this.serverReported) {
@@ -3295,7 +4250,7 @@ class App {
     const ws = this.workspace;
     const doc = ws.current;
     const title = doc ? `${ws.isDirty(doc) ? "● " : ""}${baseName(doc.path)} — ${ws.name}`
-      : ws.name ? `${ws.name} — espresso` : "espresso";
+      : ws.name ? `${ws.name} — Espresso` : "Espresso";
     if (document.title === title) return;
     document.title = title;
     window.__TAURI__?.window?.getCurrentWindow().setTitle(title).catch(() => {});
@@ -3449,7 +4404,7 @@ class App {
     this.window.append(this.menu);
     // Opened by the pointer, the menu itself has focus and no row is lit until one is pointed at or keyed to.
     const byPointer = window.event instanceof MouseEvent && (window.event.detail > 0 || window.event.type === "contextmenu");
-    (byPointer ? this.menu : this.menu.querySelector("button.row:not([disabled])") ?? this.menu).focus();
+    (byPointer ? this.menu : this.menu.querySelector("button.row:not([disabled])") ?? this.menu).focus({ preventScroll: true });
     // A press outside the menu closes it.
     this.menuOutside = (e) => {
       if (!this.menu.contains(e.target) && !anchor.contains(e.target)) this.closeMenu(false);
@@ -3469,11 +4424,11 @@ class App {
     const anchor = this.menuAnchor;
     this.menuAnchor = null;
     if (!this.menuIsContext) anchor.setAttribute("aria-expanded", "false");
-    // Back to the anchor (a row, a tab, a button), else where focus was when the menu opened.
-    if (refocus && anchor.isConnected) anchor.focus();
+    // Back to the anchor (a row, a tab, a button, the code), else where focus was when the menu opened.
+    if (refocus && anchor.isConnected) focusBack(anchor);
     const before = this.menuFocusBefore;
     this.menuFocusBefore = null;
-    if (refocus && (focusLost() || !this.window.contains(document.activeElement)) && before?.isConnected) before.focus();
+    if (refocus && (focusLost() || !this.window.contains(document.activeElement)) && before?.isConnected) focusBack(before);
   }
 
   // ---- Dialogs (design-guide.md §5.11): the alert, Keyboard Shortcuts, and About.
@@ -3496,7 +4451,7 @@ class App {
         closed = true;
         scrim.remove();
         if (this.scrim === scrim) this.scrim = null;
-        if (before?.isConnected) before.focus();
+        if (before?.isConnected) focusBack(before);
         resolve(value);
       };
       const { dialog, first, busy = () => false } = build(close);
@@ -3583,7 +4538,7 @@ class App {
   showAbout() {
     const hello = this.hello;
     // The HIG's writing: no period ending a single line, and the version first, in the user's terms.
-    return this.#notice("espresso", "about-heading", h("div", {},
+    return this.#notice("Espresso", "about-heading", h("div", {},
       h("p", {}, hello ? `Version ${hello.client}` : "The client is not running"),
       hello ? h("p", { class: "dim" }, `Protocol ${hello.protocol} · IR metadata ${hello.metadata}`) : null,
       h("p", {}, "Licensed under the GNU Affero General Public License, version 3 or later")));
@@ -3597,6 +4552,17 @@ export function messageOf(entry) {
 }
 
 /** The server's name without its version: "espresso-server". */
+/** A bundled template's or example's folder name as people read it: "midi-instrument" → "MIDI Instrument". */
+export function titleOf(slug) {
+  const words = { midi: "MIDI", osc: "OSC", fft: "FFT" };
+  return slug.split("-").map((w) => words[w] ?? w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+// "1 file", "2 files"; `plural` for a word that takes more than an s.
+function counted(n, noun, plural = `${noun}s`) {
+  return `${n} ${n === 1 ? noun : plural}`;
+}
+
 function serverName(s) {
   return s.server.split(" ")[0] || "server";
 }
@@ -3612,12 +4578,12 @@ export function tempoText(s) {
   return `${Number(s.bpm.toFixed(1))} BPM`;
 }
 
-/** The beat position as bar.beat, both from 1, or "—" while no plan plays (`interpreterLink.h`, beatText). */
+/** The beat position as "Bar B · Beat N", both from 1, or "—" while no plan plays. */
 export function beatText(s) {
   if (!s.connected || s.plan === 0 || s.beat === null) return "—";
   const perBar = s.beatsPerBar > 0 ? s.beatsPerBar : 4;
   const beats = Math.floor(s.beat);
-  return `${Math.floor(beats / perBar) + 1}.${(beats % perBar) + 1}`;
+  return `Bar ${Math.floor(beats / perBar) + 1} · Beat ${(beats % perBar) + 1}`;
 }
 
 const app = new App(document.getElementById("app"));

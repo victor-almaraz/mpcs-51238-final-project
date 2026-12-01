@@ -21,9 +21,13 @@
                     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; user-select: none; -webkit-user-select: none; }
   text { fill: #ece9e2; }
   .title { font-size: 13px; font-weight: 700; letter-spacing: 1.5px; }
-  .legend { font-size: 9.5px; font-weight: 600; letter-spacing: 0.6px; }
-  .value { font-size: 9px; fill: #8d887f; font-variant-numeric: tabular-nums; }
+  .legend { font-size: 10px; font-weight: 600; letter-spacing: 0.5px; }
+  .value { font-size: 11px; fill: #8d887f; font-variant-numeric: tabular-nums; }
   .band text { fill: #121212; }
+  /* A jack's legend stands over the cables, ringed in its panel's colour, so a cable never hides it. */
+  #legends { pointer-events: none; }
+  #legends text { stroke: #121212; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+  #legends text.on-band { fill: #121212; stroke: #d9d6cf; }
   .name { font-size: 22px; font-weight: 500; letter-spacing: 1px; }
   .status { font-size: 12px; letter-spacing: 1px; fill: #8d887f; }
   .button { font-size: 12px; letter-spacing: 1px; fill: #8d887f; cursor: pointer; }
@@ -40,7 +44,7 @@
   .cable:hover { opacity: 1; stroke-width: 6.5; }
   .dragging { pointer-events: none; opacity: 0.7; }
 
-  /* The knobs and the level lamp (espresso-ui.js), each knob centred on its
+  /* The knobs and the level lamp (espresso-ui.js), each knob centered on its
      point of the rack with its value below it. */
   es-knob, es-lamp { position: absolute; }
   es-knob { transform: translate(-50%, calc(var(--es-knob-size) / -2)); }
@@ -48,7 +52,7 @@
   es-knob::part(label), es-knob::part(track), es-knob::part(fill), es-lamp::part(label) { display: none; }
   es-knob::part(pointer) { stroke-width: 4.4px; }
   es-knob::part(focus) { r: 35px; }
-  es-knob::part(value) { margin-top: -9px; font: 9px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #8d887f; }
+  es-knob::part(value) { margin-top: -8px; font: 12px/1 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #8d887f; }
   es-lamp::part(light) { border: 1.2px solid #ece9e2; }
 </style>
 </head>
@@ -62,6 +66,7 @@
   <div id="rack-box">
     <svg id="rack" viewBox="0 0 1800 590"></svg>
     <svg id="cables" viewBox="0 0 1800 590"></svg>
+    <svg id="legends" viewBox="0 0 1800 590"></svg>
   </div>
 </div>
 <div id="keybed"><es-keys label="Keys" address="/note" low="36" high="84"></es-keys></div>
@@ -75,6 +80,7 @@
   const NS = "http://www.w3.org/2000/svg";
   const root = document.getElementById("rack");
   const cableLayer = document.getElementById("cables");
+  const legendLayer = document.getElementById("legends");
   const box = document.getElementById("rack-box");
   const stage = document.getElementById("stage");
   const send = (address, value) => espresso.send(address, value);
@@ -160,7 +166,7 @@
     { id: "vca", title: "VCA", columns: 2, knobs: [["level", "LEVEL", levels, 0, "level"]],
       inputs: [["vca-in", "IN"], ["vca-cv", "CV"]], outputs: [["vca-out", "OUT"]] },
     { id: "delay", title: "DELAY", columns: 2,
-      knobs: [["time", "TIME", exp(0.01, 1), 0.3, seconds], ["feedback", "FEEDBACK", lin(0, 0.95), 0.35, "level"],
+      knobs: [["time", "TIME", exp(0.01, 1), 0.3, seconds], ["feedback", "FDBK", lin(0, 0.95), 0.35, "level"],
               ["mix", "MIX", levels, 0.25, "level"]],
       inputs: [["delay-in", "IN"]], outputs: [["delay-out", "OUT"]] },
     { id: "out", title: "OUT", columns: 2, knobs: [["volume", "VOLUME", levels, 0.6, "level"]],
@@ -228,7 +234,7 @@
   // band; a gate jack is square.
   function jack(g, spec, x, y, output, gate) {
     const [name, label] = spec;
-    text(g, x, y - 17, label, "legend");
+    text(legendLayer, x + x0, panelTop + y - 17, label, output ? "legend on-band" : "legend");
     const e = svg("g", { class: "jack", tabindex: 0, role: "button", transform: `translate(${x} ${y})`,
                          "aria-label": `${output ? "output" : "input"} ${name}` }, g);
     svg(gate ? "rect" : "circle", gate ? { x: -14, y: -14, width: 28, height: 28, rx: 3, class: "focus" } : { r: 14, class: "focus" }, e);

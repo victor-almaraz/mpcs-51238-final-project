@@ -14,6 +14,7 @@
 
 #include <espresso/primitives/buffer.h>
 #include <espresso/primitives/engine.h>
+#include <espresso/primitives/plan.h>
 
 namespace server {
 
@@ -56,5 +57,8 @@ bool writeWav(const std::string& path, std::span<const std::span<const float>> c
 bool writeWav(const std::string& path, std::span<const std::vector<float>> channels, double sampleRate);
 /// Writes the channels of @p buffer as the overload of spans does.
 bool writeWav(const std::string& path, const primitives::sampleBuffer& buffer, double sampleRate);
+/// The bytes of the WAVE file writeWav() writes for @p buffer, or none when
+/// it is too long for one.
+std::optional<std::string> wavBytes(const primitives::sampleBuffer& buffer, double sampleRate);
 
 } // namespace server

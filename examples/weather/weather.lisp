@@ -26,8 +26,9 @@
         (tone   (pipe :audio))
         (air    (pipe :audio))
         (mix    (pipe :audio))
+        (out    (pipe :audio))
         (level  (pipe :control))
-        (volume (knob "Volume" :max 0db :initial -18db :size :big)))
+        (volume (knob "Volume" :max -8db :initial -19db :size :big)))
     (web-in :url forecast :every 60s :fields ["/current/temperature_2m"] :value temp)
     (web-in :url forecast :every 60s :fields ["/current/wind_speed_10m"] :value wind)
     (smoother :in temp :time 2s :out warmth)
@@ -40,12 +41,14 @@
     (gain :in tone :amount volume :out mix)
 
     ;; The wind: pink noise, silent when calm.
-    (define blowing (mapper gusts (fn (w) (clamp (scale w 0 60 0 0.8) 0 0.8))))
+    (define blowing (mapper gusts (fn (w) (clamp (scale w 0 60 0 0.6) 0 0.6))))
     (noise :color :pink :out air)
     (gain :in air :amount blowing :out mix)
 
-    (audio-out :in mix :channel 0)
-    (audio-out :in mix :channel 1)
+    ;; A gale on the loudest tone turned down rather than clipped.
+    (limiter :in mix :out out)
+    (audio-out :in out :channel 0)
+    (audio-out :in out :channel 1)
 
     ;; The screen's figures: the temperature and the wind as they glide.
     (osc-out :port :page :address "/temperature" :value (mapper warmth (fn (t) (quantize t 0.1))))
@@ -56,6 +59,6 @@
         (section "Chicago now" (screen "Weather" :span [13 5]))
         (section "Tone" volume (readout "Pitch" (mapper pitch (fn (p) (quantize p 1hz))) :unit :hz))
         (section "Output"
-                 (meter "Wind" (mapper blowing (fn (b) (quantize b 0.01))) :max 0.8 :hold 0 :orientation :vertical)
+                 (meter "Wind" (mapper blowing (fn (b) (quantize b 0.01))) :max 0.6 :hold 0 :orientation :vertical)
                  (meter "Level" (mapper level (fn (l) (quantize l 0.01))) :max 0.5 :orientation :vertical)))
       :accent "#f2a65a")))

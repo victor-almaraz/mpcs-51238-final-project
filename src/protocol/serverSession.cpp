@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -15,6 +16,7 @@
 
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
@@ -65,6 +67,12 @@ serverSession::findRoute(std::string_view address) {
         {.address = address::irBegin, .hasRequestId = true, .handle = &serverSession::onIrBegin},
         {.address = address::irChunk, .hasRequestId = false, .handle = &serverSession::onIrChunk},
         {.address = address::irEnd, .hasRequestId = true, .handle = &serverSession::onIrEnd},
+        {.address = address::resBegin, .hasRequestId = true, .handle = &serverSession::onResBegin},
+        {.address = address::resChunk, .hasRequestId = false, .handle = &serverSession::onResChunk},
+        {.address = address::resEnd, .hasRequestId = true, .handle = &serverSession::onResEnd},
+        {.address = address::resMap, .hasRequestId = true, .handle = &serverSession::onResMap},
+        {.address = address::resUnmap, .hasRequestId = true, .handle = &serverSession::onResUnmap},
+        {.address = address::resGet, .hasRequestId = true, .handle = &serverSession::onResGet},
         {.address = address::play, .hasRequestId = true, .handle = &serverSession::onPlay},
         {.address = address::stop, .hasRequestId = true, .handle = &serverSession::onStop},
         {.address = address::controlSet, .hasRequestId = false, .handle = &serverSession::onControlSet},
@@ -78,7 +86,91 @@ serverSession::findRoute(std::string_view address) {
     return std::nullopt;
 }
 
-serverSession::serverSession(serverInfo info, engine& e) : info_(std::move(info)), engine_(e) {}
+serverSession::serverSession(serverInfo info, engine& e, std::shared_ptr<resourceStore> resources)
+    : info_(std::move(info)), engine_(e), resources_(std::move(resources)) {}
+
+// Resources (m10.md §3.2.5): announced, sent in chunks, and checked as IR is (§6), then kept by hash; a path
+// names one for the session.
+std::vector<message> serverSession::onResBegin(const message& m, endpoint, std::int32_t id) {
+    const auto hash = m.int64(1);
+    const auto total = m.int64(2);
+    const auto count = m.int32(3);
+    const auto crc = m.int32(4);
+    if (!hash || !total || !count || !crc) return malformed(m, id);
+    if (!incoming_.begin(*hash, *total, *count, std::bit_cast<std::uint32_t>(*crc)))
+        return {failure(id, errorCode::resourceInvalid, "invalid /res.begin announcement")};
+    return {done(id)};
+}
+
+std::vector<message> serverSession::onResChunk(const message& m, endpoint, std::int32_t) {
+    const auto hash = m.int64(0);
+    const auto index = m.int32(1);
+    const auto data = m.bytes(2);
+    if (hash && index && data) incoming_.add(*hash, *index, *data);
+    return {};  // no reply, as /ir.chunk
+}
+
+std::vector<message> serverSession::onResEnd(const message& m, endpoint, std::int32_t id) {
+    const auto hash = m.int64(1);
+    if (!hash) return malformed(m, id);
+    auto r = incoming_.finish(*hash);
+    const auto name = hashText(std::bit_cast<std::uint64_t>(*hash));
+    using kind = chunkAssembler::result::kind;
+    switch (r.what) {
+    case kind::unknownPlan:
+        return {failure(id, errorCode::resourceInvalid, "no /res.begin for resource " + name)};
+    case kind::missing: {
+        message missing = reply(address::resMissing, {id, *hash});
+        for (auto index : r.missing) missing.args.emplace_back(index);
+        return {missing};
+    }
+    case kind::incomplete:
+        return {
+            failure(id, errorCode::resourceInvalid, "resource " + name + ": size differs from /res.begin")};
+    case kind::checksumMismatch:
+        return {failure(id, errorCode::resourceInvalid, "resource " + name + ": checksum mismatch")};
+    case kind::complete:
+        if (contentHash(r.payload) != std::bit_cast<std::uint64_t>(*hash))
+            return {failure(id, errorCode::resourceInvalid,
+                            "resource " + name + ": its bytes have another hash")};
+        resources_->put(std::bit_cast<std::uint64_t>(*hash), std::move(r.payload));
+        return {done(id)};
+    }
+    return {};
+}
+
+std::vector<message> serverSession::onResMap(const message& m, endpoint, std::int32_t id) {
+    const auto path = m.string(1);
+    const auto hash = m.int64(2);
+    if (!path || !hash || path->empty()) return malformed(m, id);
+    if (resources_->map(std::string(*path), std::bit_cast<std::uint64_t>(*hash))) return {done(id)};
+    return {reply(address::resNeed, {id, *hash})};
+}
+
+std::vector<message> serverSession::onResUnmap(const message& m, endpoint, std::int32_t id) {
+    const auto path = m.string(1);
+    if (!path) return malformed(m, id);
+    resources_->unmap(*path);
+    return {done(id)};
+}
+
+// A chunk of a resource the server holds, such as a file it saved, for the editor to write.
+std::vector<message> serverSession::onResGet(const message& m, endpoint, std::int32_t id) {
+    const auto hash = m.int64(1);
+    const auto index = m.int32(2);
+    if (!hash || !index) return malformed(m, id);
+    const auto bytes = resources_->get(std::bit_cast<std::uint64_t>(*hash));
+    if (!bytes)
+        return {failure(id, errorCode::resourceInvalid,
+                        "no resource " + hashText(std::bit_cast<std::uint64_t>(*hash)))};
+    const auto count = static_cast<std::int32_t>(
+        std::max<std::size_t>(1, (bytes->size() + maxChunkBytes - 1) / maxChunkBytes));
+    if (*index < 0 || *index >= count)
+        return {failure(id, errorCode::resourceInvalid, "no chunk " + std::to_string(*index))};
+    const auto start = static_cast<std::size_t>(*index) * maxChunkBytes;
+    const std::string_view chunk = std::string_view(*bytes).substr(start, maxChunkBytes);
+    return {reply(address::resPart, {id, *hash, *index, count, blob{{chunk.begin(), chunk.end()}}})};
+}
 
 std::vector<outgoing> serverSession::handleDatagram(std::span<const std::uint8_t> bytes,
                                                     endpoint from) {

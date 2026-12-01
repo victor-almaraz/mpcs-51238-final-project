@@ -8,10 +8,15 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <numbers>
 #include <string>
 #include <vector>
 
+#include <espresso/primitives/io.h>
+#include <espresso/protocol/osc.h>
+
+#include "pageMessages.h"
 #include "support/bits.h"
 #include "support/examples.h"
 #include "support/graph.h"
@@ -56,15 +61,83 @@ TEST_CASE("spectral-audioscape renders the same for one seed and keeps sounding 
     first.run(12 * second);
     again.run(12 * second);
     CHECK(support::bitDifference(again.out(0), first.out(0)) == "");
-    CHECK(first.out(0) == first.out(1));  // panned to the centre
+    CHECK(first.out(0) != first.out(1));  // the reverb's two sides
     CHECK(std::ranges::all_of(first.out(0), [](float v) { return std::isfinite(v); }));
-    // The piece plays only its spectral delay, whose bands' delays run from
-    // 1.87 s to 4.75 s: the first echo arrives at 1.87 s and the level
-    // builds through the next second, so it is checked from 3 s on.
+    // The arpeggio sounds from the start, and the spectral delay's echoes,
+    // from 1.87 s to 4.75 s behind it, join it: the level holds throughout.
+    CHECK(rms(first.out(0), second / 10, second) > 0.005);
     for (std::size_t s = 3; s < 12; s += 2) {
         INFO(s << " s");
         CHECK(rms(first.out(0), s * second, (s + 1) * second) > 0.005);
     }
+}
+
+TEST_CASE("spectral-audioscape's footswitch freezes again after the coin released it, and the page shows "
+          "the state (lessons.md)") {
+    piece p("spectral-audioscape");
+    p.run(256);  // the plan is active: page messages reach it
+    // What the page shows: the last value each page address was sent.
+    std::map<std::string, float> shown;
+    const auto update = [&] {
+        p.io().drainOscOut([&](std::uint16_t port, const primitives::oscPacket& packet) {
+            if (port != 8000) return;
+            const auto m = protocol::decode(server::bytesOf(packet.used()));
+            if (m && m->float32(0)) shown[m->address] = *m->float32(0);
+        });
+    };
+    const auto press = [&](float to) {
+        p.page({.address = "/freeze/hold", .args = {to}});
+        p.run(second / 4);
+        update();
+    };
+    // The coin always turns the freeze over at its next toss, 16 beats on (8 s at 120 BPM).
+    p.page({.address = "/freeze/chance", .args = {1.0f}});
+    p.run(second / 4);
+    update();
+    // Off, then on: the user's presses set the state, whatever the coin's first toss did.
+    press(0.0f);
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    press(1.0f);
+    CHECK(shown["/freeze/frozen"] == 1.0f);
+    // The coin turns it over: released, the LED dark, and the page's switch shows it off.
+    p.run(8 * second);
+    update();
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    CHECK(shown["/freeze/hold"] == 0.0f);
+    // The user, seeing the switch off, turns it on again: it holds again.
+    press(1.0f);
+    CHECK(shown["/freeze/frozen"] == 1.0f);
+    CHECK(shown["/freeze/hold"] == 1.0f);
+    // The next toss releases it, and the user can still turn it off and on after.
+    p.run(8 * second);
+    update();
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    press(1.0f);
+    CHECK(shown["/freeze/frozen"] == 1.0f);
+    press(0.0f);
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+}
+
+TEST_CASE("spectral-audioscape's coin waits out its warm-up before it freezes, and sounds throughout") {
+    piece p("spectral-audioscape");
+    p.run(256);
+    std::map<std::string, float> shown;
+    const auto update = [&] {
+        p.io().drainOscOut([&](std::uint16_t port, const primitives::oscPacket& packet) {
+            if (port != 8000) return;
+            const auto m = protocol::decode(server::bytesOf(packet.used()));
+            if (m && m->float32(0)) shown[m->address] = *m->float32(0);
+        });
+    };
+    // A coin that always comes up heads: no freeze through the 16-beat warm-up (8 s at 120 BPM).
+    p.page({.address = "/freeze/chance", .args = {1.0f}});
+    p.run(7 * second);
+    update();
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    // The toss at 16 beats is the first that counts: it freezes.
+    p.run(2 * second);
+    update();
+    CHECK(shown["/freeze/frozen"] == 1.0f);
 }
 
 TEST_CASE("sampler-keys plays its recording an octave up at twice the pitch") {
@@ -105,6 +178,45 @@ TEST_CASE("freeze-pedal's footswitch, on its page, freezes it as the sustain ped
     };
     CHECK(heard(false) < 1e-3);
     CHECK(heard(true) > 0.02);
+}
+
+TEST_CASE(
+    "freeze-pedal's footswitch releases a freeze the sustain pedal holds, and shows the pedal's changes "
+    "(lessons.md)") {
+    piece p("freeze-pedal");
+    const auto in = support::sine(440.0, 0.5, 0.3);
+    std::map<std::string, float> shown;  // the last value each page address was sent
+    const auto update = [&] {
+        p.io().drainOscOut([&](std::uint16_t port, const primitives::oscPacket& packet) {
+            if (port != 8000) return;
+            const auto m = protocol::decode(server::bytesOf(packet.used()));
+            if (m && m->float32(0)) shown[m->address] = *m->float32(0);
+        });
+    };
+    p.run(2 * second / 5, in);
+    // The sustain pedal goes down: frozen, the LED lit, and the footswitch shown on.
+    p.midi(0xB0, 64, 127);
+    p.run(second / 10, in);
+    update();
+    CHECK(shown["/freeze/frozen"] == 1.0f);
+    CHECK(shown["/freeze/hold"] == 1.0f);
+    // The footswitch, pressed off while the pedal stays down, releases it: the delay hears the
+    // silence after the tone again, so it falls quiet.
+    p.page({.address = "/freeze/hold", .args = {0.0f}});
+    p.run(2 * second - p.clock(), in);
+    update();
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    CHECK(rms(p.out(0), 3 * second / 2, 2 * second) < 1e-3);
+    // Pressed on again, it freezes; the pedal coming up releases it.
+    p.page({.address = "/freeze/hold", .args = {1.0f}});
+    p.run(second / 10);
+    update();
+    CHECK(shown["/freeze/frozen"] == 1.0f);
+    p.midi(0xB0, 64, 0);
+    p.run(second / 10);
+    update();
+    CHECK(shown["/freeze/frozen"] == 0.0f);
+    CHECK(shown["/freeze/hold"] == 0.0f);
 }
 
 TEST_CASE("wavetable's Pitch knob, on its page, moves its chord an octave (io.md 12.3)") {

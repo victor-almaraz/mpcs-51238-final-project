@@ -12,9 +12,11 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <espresso/primitives/engine.h>
 #include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 
 #include "../arguments.h"
 #include "cores.h"
@@ -44,24 +46,29 @@ std::function<void()> realtimeWorkers(double sampleRate, int blockSize) {
 
 }  // namespace
 
-primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize) {
-    primitives::engineOptions out{.audio = {.sampleRate = sampleRate, .blockSize = blockSize},
-                                  .pipes = {},
-                                  .loadSample = sampleLoaderFor(o.root, std::make_shared<sampleCache>()),
-                                  .bufferMemory = static_cast<std::size_t>(o.bufferMemory) * 1024 * 1024,
-                                  .profile = o.profile,
-                                  .threads = o.threads,
-                                  .workerStart = nullptr,
-                                  .workerSpin = std::chrono::microseconds(o.workerSpin)};
+primitives::engineOptions engineOptionsFor(const options& o, double sampleRate, int blockSize,
+                                           std::shared_ptr<const protocol::resourceStore> resources) {
+    auto cache = std::make_shared<sampleCache>();
+    primitives::engineOptions out{
+        .audio = {.sampleRate = sampleRate, .blockSize = blockSize},
+        .pipes = {},
+        .loadSample = resources ? sampleLoaderFrom(std::move(resources), o.play.empty() ? "" : o.root, cache)
+                                : sampleLoaderFor(o.root, cache),
+        .bufferMemory = static_cast<std::size_t>(o.bufferMemory) * 1024 * 1024,
+        .profile = o.profile,
+        .threads = o.threads,
+        .workerStart = nullptr,
+        .workerSpin = std::chrono::microseconds(o.workerSpin)};
     if (o.render.empty()) out.workerStart = realtimeWorkers(sampleRate, blockSize);
     return out;
 }
 
 void usage(std::ostream& out) {
-    out << "usage: espresso-server [--port N] [--device NAME] [--sample-rate R] [--block-size B]\n"
-           "                   [--inputs N] [--outputs N] [--no-audio] [--verbose] [--play IR_FILE]\n"
-           "                   [--buffer-memory MB] [--root DIR] [--page-lan] [--page-port N]\n"
-           "                   [--threads N] [--worker-spin US]\n"
+    out << "usage: espresso-server [--port N] [--device NAME] [--input-device NAME]\n"
+           "                   [--sample-rate R] [--block-size B] [--inputs N] [--outputs N]\n"
+           "                   [--no-audio] [--verbose] [--play IR_FILE] [--buffer-memory MB]\n"
+           "                   [--root DIR] [--page-lan] [--page-port N] [--threads N]\n"
+           "                   [--worker-spin US]\n"
            "       espresso-server --render IR_FILE --out WAV_FILE [--seconds S] [--sample-rate R]\n"
            "                   [--block-size B] [--outputs N] [--root DIR] [--buffer-memory MB]\n"
            "                   [--profile] [--threads N] [--events FILE] [--input AUDIO_FILE]\n"
@@ -77,10 +84,13 @@ void usage(std::ostream& out) {
            "prints the time the nodes took, by type and by node. --events delivers timed\n"
            "messages during it, one JSON object a line: {\"t\": 0.5, \"address\": \"/cutoff\",\n"
            "\"args\": [1200]}, to the piece's page port, or to the \"port\" a line names.\n"
+           "A line {\"t\": 1, \"web\": URL, \"data\": {...}} gives the nodes that read URL\n"
+           "that document, as if it arrived from the network.\n"
            "--input plays an audio file into a render's device inputs, one channel each,\n"
            "silent after the file ends.\n"
-           "--root is the project root that sample file paths resolve against,\n"
-           "and under which buffer saves are written (default .).\n"
+           "--root is the project of --play or --render (default .): they read its\n"
+           "files, and write the files a piece saves under it. A server without --play\n"
+           "reads only the files its clients send.\n"
            "--buffer-memory bounds the memory of the buffers that pieces declare, in MiB\n"
            "(default 1024); a plan that needs more is refused.\n"
            "--threads runs each block on N threads, the audio thread included (1 to "
@@ -106,6 +116,7 @@ void usage(std::ostream& out) {
 std::optional<int> parse(std::span<const std::string_view> args, options& o, std::string_view version,
                          std::ostream& out, std::ostream& errors) {
     const std::size_t argc = args.size();
+    bool rootGiven = false;
     // The value after option i, read into @p into when it is in range.
     auto value = [&]<typename T>(std::size_t& i, T& into, T lo, T hi) {
         const auto next = apps::nextValue(args, i);
@@ -166,6 +177,8 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             o.listDevices = true;
         } else if (a == "--device") {
             ok = text(i, o.device);
+        } else if (a == "--input-device") {
+            ok = text(i, o.inputDevice);
         } else if (a == "--render") {
             ok = text(i, o.render);
         } else if (a == "--input") {
@@ -178,6 +191,7 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             ok = text(i, o.play);
         } else if (a == "--root") {
             ok = text(i, o.root);
+            rootGiven = ok;
         } else {
             ok = false;
         }
@@ -188,6 +202,11 @@ std::optional<int> parse(std::span<const std::string_view> args, options& o, std
             usage(errors);
             return 2;
         }
+    }
+    if (rootGiven && o.play.empty() && o.render.empty()) {
+        errors << "espresso-server: --root names the project of --play or --render; a server's clients send "
+                  "it the files it reads\n";
+        return 2;
     }
     if (!o.render.empty() && o.out.empty()) {
         errors << "espresso-server: --render needs --out\n";

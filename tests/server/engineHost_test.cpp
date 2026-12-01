@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -24,10 +25,12 @@
 #include <espresso/protocol/irTransfer.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
 #include "engineHost.h"
+#include "projectFiles.h"
 #include "samples.h"
 #include "support/graph.h"
 #include "support/tempDir.h"
@@ -212,7 +215,7 @@ TEST_CASE("saved buffers are written under the project root and reported (sample
     const auto bad = snapshot(audio.io(), "escape", "../one.wav", {0.5f});
     const auto absolute = snapshot(audio.io(), "absolute", (dir / "abs.wav").string(), {0.5f});
     const auto out = host.poll();
-    REQUIRE(out.size() == 3);
+    REQUIRE(out.size() == 4);
     CHECK(out[0] ==
           message{.address = std::string(address::bufferSaved),
                   .args = {std::string("main.lisp/main/buffer@3:9#0"), std::string("takes/one.wav")}});
@@ -234,9 +237,31 @@ TEST_CASE("saved buffers are written under the project root and reported (sample
     CHECK_FALSE(std::filesystem::exists(dir.path().parent_path() / "one.wav"));
     CHECK(out[2].args.at(4) == argument{std::string("absolute")});
     CHECK_FALSE(std::filesystem::exists(dir / "abs.wav"));
+    // The editor is told, to write it under the project.
+    CHECK(out[3].address == address::fileSaved);
+    CHECK(out[3].args.at(0) == argument{std::string("takes/one.wav")});
     // Each snapshot is written once; the ports take the next save.
     CHECK(host.poll().empty());
     CHECK(good->begin());
+}
+
+TEST_CASE("without a root, a saved buffer is a resource the editor reads (m10.md 3.2.5)") {
+    primitives::engine audio{{.audio = {.sampleRate = 48000.0, .blockSize = 64}, .pipes = {}}};
+    const auto store = std::make_shared<protocol::resourceStore>(protocol::maxResourceBytes);
+    ::server::engineHost host{audio,
+                              std::make_shared<::server::projectFiles>(store, std::filesystem::path())};
+    const auto port = snapshot(audio.io(), "save", "takes/./one.wav", {0.5f});
+    const auto out = host.poll();
+    REQUIRE(out.size() == 2);
+    CHECK(out[0].address == address::bufferSaved);
+    REQUIRE(out[1].address == address::fileSaved);
+    CHECK(out[1].args.at(0) == argument{std::string("takes/one.wav")});
+    const auto hash = std::bit_cast<std::uint64_t>(std::get<std::int64_t>(out[1].args.at(1)));
+    const auto bytes = store->get(hash);
+    REQUIRE(bytes != nullptr);
+    CHECK(store->read("takes/one.wav") == bytes);
+    CHECK(bytes->starts_with("RIFF"));
+    CHECK(port->begin());
 }
 
 TEST_CASE("a plan ID that is loaded, in flight, or active cannot be loaded again") {

@@ -74,11 +74,3 @@ The editor's core without a screen: files, settings, highlighting, the console's
 :undoc-members:
 ```
 
-## tui
-
-The terminal editor: buffers, key schemes, themes, and the screen.
-
-```{doxygennamespace} tui
-:members:
-:undoc-members:
-```

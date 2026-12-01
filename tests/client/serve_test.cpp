@@ -5,10 +5,14 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -19,6 +23,8 @@
 #include <nlohmann/json.hpp>
 
 #include <espresso/metadata/version.h>
+#include <espresso/protocol/messages.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/workspace/fileStore.h>
 #include <espresso/workspace/highlighter.h>
 #include <espresso/workspace/interpreterLink.h>
@@ -116,6 +122,11 @@ std::size_t indexOf(const std::vector<json>& messages, const json& id) {
         if (messages[i].contains("id") && messages[i].at("id") == id) return i;
     }
     return messages.size();
+}
+
+std::string slurp(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 struct project : support::tempDir {
@@ -396,6 +407,72 @@ TEST_CASE("run requests play the project with the editor's buffers, and answer a
     CHECK(connected->at("params").at("server") == "test-server");
     CHECK(connected->at("params").contains("threadLoads"));
     CHECK(connected->at("params").at("page").is_null());  // no plan with a page plays (io.md 12.2)
+}
+
+TEST_CASE("a plan sends its clips and page files, and files the server saves are written under the project "
+          "(m10.md 3.2.5)",
+          "[client][serve][server]") {
+    support::testServer server{std::string(metadata::version)};
+    project p;
+    p.write("project.lisp", "(project :name \"main\" :page-port 8123)\n");
+    p.write("main.lisp", "(module main)\n(defpiece main () (let ((n (clips \"Bass\"))) nil))\n");
+    p.write("clips/bass/1 a.mid", "MThd one");
+    p.write("clips/lead/1 b.mid", "MThd other bank");
+    p.write("ui/index.html", "<p>page</p>");
+    p.write("ui/js/app.js", "app();");
+    workspace::interpreterLink link(serverAt(server.port()));
+    workspace::runRequest play;
+    play.what = workspace::runRequest::kind::play;
+    play.root = p.path();
+    play.project = p.path().filename().string();
+    for (const auto* file : {"project.lisp", "main.lisp"}) play.sources[file] = slurp(p / file);
+    link.submit(play);
+    link.waitIdle();
+    REQUIRE_FALSE(server.ir(1).empty());
+    const auto store = server.resources();
+    CHECK(store->read("clips/bass/1 a.mid") != nullptr);
+    CHECK(store->read("clips/lead/1 b.mid") == nullptr);  // no bank the plan plays
+    CHECK(store->read("ui/index.html") != nullptr);
+    CHECK(store->read("ui/js/app.js") != nullptr);
+    CHECK(store->read("main.lisp") == nullptr);  // sources travel as IR
+    // The server saves a clip: its bytes are a resource the link reads back
+    // with /res.get, and writes under the project; a removal removes, and a
+    // path that leaves the project writes nothing.
+    const std::string saved = "MThd saved";
+    const auto savedHash = protocol::contentHash(saved);
+    store->put(savedHash, saved);
+    server.broadcast({.address = std::string(protocol::address::fileSaved),
+                      .args = {std::string("clips/bass/2 new.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    server.broadcast({.address = std::string(protocol::address::fileRemoved),
+                      .args = {std::string("clips/bass/1 a.mid")}});
+    server.broadcast({.address = std::string(protocol::address::fileSaved),
+                      .args = {std::string("../escape.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    REQUIRE(support::waitUntil([&] { return !fs::exists(p / "clips/bass/1 a.mid"); }));
+    link.waitIdle();
+    CHECK(slurp(p / "clips/bass/2 new.mid") == saved);
+    CHECK_FALSE(fs::exists(p.path().parent_path() / "escape.mid"));
+    // Nor does a folder of the project that links out of it.
+    const support::tempDir outside;
+    {
+        std::ofstream(outside / "kept.mid") << "MThd kept";
+    }
+    fs::create_directory_symlink(outside.path(), p / "clips/out");
+    server.broadcast({.address = std::string(protocol::address::fileSaved),
+                      .args = {std::string("clips/out/2 new.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    server.broadcast({.address = std::string(protocol::address::fileRemoved),
+                      .args = {std::string("clips/out/kept.mid")}});
+    // A save after them, in order: once it is written, they were handled.
+    server.broadcast(
+        {.address = std::string(protocol::address::fileSaved),
+         .args = {std::string("clips/bass/3 after.mid"), std::bit_cast<std::int64_t>(savedHash)}});
+    REQUIRE(support::waitUntil([&] { return fs::exists(p / "clips/bass/3 after.mid"); }));
+    CHECK(fs::exists(outside / "kept.mid"));
+    CHECK_FALSE(fs::exists(outside / "2 new.mid"));
+    // The next plan forgets what is gone, and names what the server saved.
+    link.submit(play);
+    link.waitIdle();
+    CHECK(store->read("clips/bass/1 a.mid") == nullptr);
+    CHECK(store->read("clips/bass/2 new.mid") != nullptr);
 }
 
 TEST_CASE("language lists the builtins, the primitives with their parameters, and the library "

@@ -160,24 +160,24 @@ export class Workspace extends EventTarget {
     this.#changed("files");
   }
 
-  /** Opens `path` in a new tab, or shows its tab when it is open. */
-  async openFile(path) {
+  /** Opens `path` in a new tab, or shows its tab when it is open; with `select: false`, the current tab stays. */
+  async openFile(path, { select = true } = {}) {
     const open = this.documentOf(path);
     if (open) {
-      this.select(open.id);
+      if (select) this.select(open.id);
       return open;
     }
     const { text, mtime } = await this.#sidecar.request("file.read", { path });
     const again = this.documentOf(path);  // opened while the read was in flight
     if (again) {
-      this.select(again.id);
+      if (select) this.select(again.id);
       return again;
     }
     const state = this.#makeState(text, path);
     // `mtime`: the file's token when read, so a save never replaces a change made on disk since (patterns.md §13).
     const doc = { id: this.#nextId++, path, state, saved: state.doc, mtime, missing: false, changedOnDisk: false };
     this.documents.push(doc);
-    this.currentId = doc.id;
+    if (select) this.currentId = doc.id;
     this.#changed("documents");
     return doc;
   }
@@ -237,8 +237,9 @@ export class Workspace extends EventTarget {
     this.#hidden.delete(path);
   }
 
+  /** Makes document `id` the current one; null, none (an editor group with no tab, split-editor.md). */
   select(id) {
-    if (!this.document(id) || this.currentId === id) return;
+    if ((id !== null && !this.document(id)) || this.currentId === id) return;
     this.currentId = id;
     this.#changed("current");
   }

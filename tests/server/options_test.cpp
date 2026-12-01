@@ -141,9 +141,9 @@ std::vector<numberOption> numberOptions() {
 
 // The options that take a value: the number options and the text options.
 constexpr std::array valueOptions = {
-    "--port"sv,    "--sample-rate"sv,   "--block-size"sv, "--inputs"sv,      "--outputs"sv,
-    "--seconds"sv, "--buffer-memory"sv, "--threads"sv,    "--worker-spin"sv, "--device"sv,
-    "--render"sv,  "--out"sv,           "--play"sv,       "--root"sv,
+    "--port"sv,         "--sample-rate"sv,   "--block-size"sv, "--inputs"sv,      "--outputs"sv,
+    "--seconds"sv,      "--buffer-memory"sv, "--threads"sv,    "--worker-spin"sv, "--device"sv,
+    "--input-device"sv, "--render"sv,        "--out"sv,        "--play"sv,        "--root"sv,
 };
 
 }  // namespace
@@ -177,8 +177,9 @@ TEST_CASE("the server's options default to a live engine on the default port") {
 }
 
 TEST_CASE("every option sets its value") {
-    const auto device = parseArgs({"--port", "9000", "--device", "Built-in Output", "--sample-rate", "44100",
-                                   "--block-size", "512", "--inputs", "0", "--outputs", "8", "--no-audio"});
+    const auto device = parseArgs({"--port", "9000", "--device", "Built-in Output", "--input-device",
+                                   "Built-in Microphone", "--sample-rate", "44100", "--block-size", "512",
+                                   "--inputs", "0", "--outputs", "8", "--no-audio"});
     const auto engine =
         parseArgs({"--page-lan", "--verbose", "--list-devices", "--play", "piece.ir.json", "--root",
                    "project", "--buffer-memory", "64", "--threads", "3", "--worker-spin", "200"});
@@ -191,6 +192,7 @@ TEST_CASE("every option sets its value") {
     }
     CHECK(device.o.port == 9000);
     CHECK(device.o.device == "Built-in Output");
+    CHECK(device.o.inputDevice == "Built-in Microphone");
     CHECK(device.o.sampleRate == 44100.0);
     CHECK(device.o.blockSize == 512);
     CHECK(device.o.inputs == 0);
@@ -221,6 +223,15 @@ TEST_CASE("the page port option takes 0 to 65535 in place of the plan's page por
     }
 }
 
+TEST_CASE("the root option names the project of --play or --render; clients send a server its files (m10.md "
+          "3.2.5)") {
+    const auto alone = parseArgs({"--root", "project"});
+    CHECK(alone.code == 2);
+    CHECK(alone.errors.find("--root names the project of --play or --render") != std::string::npos);
+    CHECK_FALSE(parseArgs({"--render", "a.ir.json", "--out", "a.wav", "--root", "project"}).code);
+    CHECK_FALSE(parseArgs({"--play", "a.ir.json", "--root", "project"}).code);
+}
+
 TEST_CASE("the server has no video options") {
     for (const auto option : {"--no-video", "--frames", "--fps", "--width", "--height"}) {
         INFO(option);
@@ -229,7 +240,8 @@ TEST_CASE("the server has no video options") {
 }
 
 TEST_CASE("an option given twice keeps its last value") {
-    const auto p = parseArgs({"--port", "9000", "--port", "9001", "--root", "a", "--root", "b"});
+    const auto p =
+        parseArgs({"--port", "9000", "--port", "9001", "--play", "x.ir.json", "--root", "a", "--root", "b"});
     CHECK_FALSE(p.code);
     CHECK(p.o.port == 9001);
     CHECK(p.o.root == "b");

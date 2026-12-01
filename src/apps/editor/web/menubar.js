@@ -21,7 +21,7 @@ const separator = "|";
  */
 export function menuLayout(mac = isMac) {
   return [
-    ...(mac ? [{ label: "espresso", app: true, items: ["showAbout", separator, "preferences", separator,
+    ...(mac ? [{ label: "Espresso", app: true, items: ["showAbout", separator, "preferences", separator,
       { predefined: "Services" }, separator,
       { predefined: "Hide" }, { predefined: "HideOthers" }, { predefined: "ShowAll" }, separator, "quit"] }] : []),
     // Rename… and Move to Trash act on a file of the side bar: its context menu and the tab's hold them.
@@ -37,12 +37,15 @@ export function menuLayout(mac = isMac) {
     ...(mac ? [] : [separator, "preferences"])] },
     { label: "Selection", items: ["expandSelection", "shrinkSelection", "selectNone", separator, "addCursorAbove",
       "addCursorBelow", "addNextOccurrence", "selectAllOccurrences", separator, "duplicate", "moveLineUp", "moveLineDown",
-      "deleteLine", separator, { submenu: "Transform", items: ["joinLines", "sortLines", "upperCase", "lowerCase", "titleCase"] }] },
-    // The HIG's Menus: one kind of item to a group (the settings, as check items, together), and a group of
-    // one only at an end.
-    { label: "View", items: ["toggleFileList", "toggleConsole", "toggleWordWrap", "toggleFullscreen", separator,
-      "showConsole", "showProblems", "showSearch", "showPage", separator, "zoomIn", "zoomOut", "resetZoom", separator,
-      { submenu: "Folding", items: ["fold", "unfold", "foldAll", "unfoldAll"] }] },
+      "deleteLine", separator, { submenu: "Transform", items: ["formatDocument", "joinLines", "sortLines", "upperCase", "lowerCase", "titleCase"] }] },
+    // The HIG's Menus: one kind of item to a group, 3 to 12 items a menu and 3 to 6 a submenu: the window's parts,
+    // as check items, in a submenu of their own (VS Code's Appearance), top to bottom.
+    { label: "View", items: [{ submenu: "Appearance", items: ["toggleTopBar", "toggleFileList", "toggleTabBar",
+      "toggleConsole", "toggleStatusBar", "toggleFullscreen"] }, separator,
+    "showFiles", "showSearch", "showConsole", "showProblems", "showPage", separator,
+    { submenu: "Editor Layout", items: ["splitEditor", "splitEditorDown", "moveEditorToNextGroup",
+      "moveEditorToPreviousGroup", "closeGroup"] }, separator, "zoomIn", "zoomOut", "resetZoom", separator,
+    "toggleWordWrap", { submenu: "Folding", items: ["fold", "unfold", "foldAll", "unfoldAll"] }] },
     { label: "Go", items: ["back", "forward", "nextBuffer", "previousBuffer", separator, "switchBuffer", "showAllCommands",
       "goToLine", "goToDefinition", "goToMatchingBracket", separator, "nextProblem", "previousProblem", separator,
       { submenu: "Marks", items: ["toggleMark", "nextMark", "previousMark", "showMarks", "clearMarks"] }] },
@@ -50,7 +53,7 @@ export function menuLayout(mac = isMac) {
     { label: "Play", items: ["play", "update", "stop", separator, "evalForm", "evalLastForm", separator, "toggleUpdateOnSave"] },
     ...(mac ? [{ label: "Window", window: true, items: [{ predefined: "Minimize" }, { predefined: "Maximize" }, separator,
       { predefined: "BringAllToFront" }] }] : []),
-    { label: "Help", help: true, items: ["showLanguageReference", "showLibraryReference", "showShortcuts",
+    { label: "Help", help: true, items: ["showLanguageReference", "showLibraryReference", "lookUp", "showShortcuts",
       ...(mac ? [] : [separator, "showAbout"])] },
   ];
 }
@@ -60,7 +63,7 @@ export function menuLayout(mac = isMac) {
 // GTK's standard access keys, for the labels that have them (Cu_t, _Copy, _Paste, Select _All, …).
 const standardKeys = {
   Undo: "U", Redo: "R", Cut: "t", Copy: "C", Paste: "P", "Select All": "A", "Find…": "F", Save: "S", "Save As…": "A",
-  Quit: "Q", "Close Editor": "C", Preferences: "P", "Keyboard Shortcuts": "K", "About espresso": "A", "New File…": "N",
+  Quit: "Q", "Close Editor": "C", Preferences: "P", "Keyboard Shortcuts": "K", "About Espresso": "A", "New File…": "N",
   "Open Folder…": "O", Play: "P", Stop: "S", Fullscreen: "F",
 };
 

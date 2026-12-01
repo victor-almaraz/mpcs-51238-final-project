@@ -272,6 +272,7 @@ IR type: `comb`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:ou
 | `:max-time` | time | 1 s | 0 s to 3600 s |  |
 | `:feedback` | number | 0.5 | -1 to 1 | audio, control |
 | `:damping` | number | 0.2 | 0 to 1 | audio, control |
+| `:spread` | time | 0 s | 0 s to 3600 s |  |
 
 ### allpass
 
@@ -282,6 +283,7 @@ IR type: `allpass`. Role: generator. Inputs: `:in` (audio, required). Outputs: `
 | `:time` | time | 5 ms | 0 s to 3600 s | audio, control |
 | `:max-time` | time | 100 ms | 0 s to 3600 s |  |
 | `:feedback` | number | 0.5 | -1 to 1 | audio, control |
+| `:spread` | time | 0 s | 0 s to 3600 s |  |
 
 ## Buffers
 
@@ -447,6 +449,16 @@ IR type: `crossfade`. Role: generator. Inputs: `:a` (audio, control, required), 
 |---|---|---|---|---|
 | `:position` | number | 0.5 | 0 to 1 | audio, control |
 | `:law` | choice | `:equal-power` | `:equal-power`, `:linear` |  |
+
+### limiter
+
+IR type: `limiter`. Role: generator. Inputs: `:in` (audio, required). Outputs: `:out` (audio, required).
+
+| Parameter | Dimension | Default | Values | Pipes |
+|---|---|---|---|---|
+| `:ceiling` | level | -1 dB | silence to 0 dB | audio, control |
+| `:lookahead` | time | 2 ms | 0.1 ms to 20 ms |  |
+| `:release` | time | 100 ms | 0 s to 3600 s |  |
 
 ## Conversion
 

@@ -1,15 +1,15 @@
-# espresso
+# Espresso
 
 ![tests](docs/badges/tests.svg)
 ![coverage](docs/badges/coverage.svg)
 
-espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, then write how they play: acousmatic, aleatory, or automatic music. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
+Espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, and compose acousmatic, aleatory, or automatic music with them. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
 
 ## Requirements
 
 - CMake 3.25 or later, a C++20 compiler (GCC 12 or later, Clang 15 or later), and Git
 - OpenSSL
-- Linux: `pkg-config` and the ALSA and JACK development packages
+- Linux: `pkg-config` and the development packages for ALSA, JACK, FreeType, and Fontconfig
 - macOS: the Xcode Command Line Tools
 
 [Installing](docs/guide/installing.md) lists the packages for each platform and the extra requirements of the GUI editor.
@@ -28,14 +28,14 @@ The build produces `build/bin/espresso-server` and `build/bin/espresso-client`. 
 
 | Document | Contents |
 |---|---|
-| [Installing](docs/guide/installing.md) | Requirements for each platform, building, the GUI editor, and the tests |
+| [Installing](docs/guide/installing.md) | Downloads, the requirements for each platform, and building Espresso and the GUI editor |
 | [A first piece](docs/guide/first-piece.md) | Create a project, play a sine tone, change it while it plays, add a control on a page, and render it offline |
 | [The GUI editor](docs/guide/gui-editor.md) | The desktop editor, and the client's sidecar mode that it uses |
-| [The terminal editor](docs/guide/terminal-editor.md) | The terminal editor's settings, themes, and keys |
 | [Playing](docs/guide/playing.md) | Compiling, running the server with and without devices, seeds, and offline rendering |
 | [Inputs and outputs](docs/guide/io.md) | What audio and MIDI devices, OSC, serial devices, web data, and pages need from the machine |
 | [Performance](docs/guide/performance.md) | Threads, the Linux settings that decide whether blocks meet their deadlines, load, and the load test |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Symptoms, their messages, and their fixes |
+| [Packaging and testing](docs/guide/packaging.md) | Building the AppImage, the Debian package, and the macOS application; the test suite and the LLVM tools |
 | [Tutorials](docs/tutorials/instrument.md) | Four pieces built in stages: [a MIDI instrument with pedals](docs/tutorials/instrument.md), [live web data](docs/tutorials/web-data.md), [samples and grains](docs/tutorials/samples.md), and [clip loops](docs/tutorials/clips.md) |
 | [Language reference](docs/language.md) | The Lisp dialect |
 | [Standard library](docs/library.md) | Voices, instruments, effects, and modulators |
@@ -73,6 +73,14 @@ The web site is the landing page in `site/`, styled like the GUI editor, with th
 ```bash
 cmake --build build --target site
 ```
+
+`scripts/site.sh` builds the same site without CMake or the C++ build. It needs Python 3.13 or later. It takes Doxygen from the `PATH`, or downloads Doxygen 1.18.0 for Linux x86_64 and checks its SHA-256, and it installs the versions of `docs/requirements.txt` in a virtual environment under `build/site-tools/`:
+
+```bash
+scripts/site.sh
+```
+
+Vercel builds the site with that script. `vercel.json` sets the build command to `scripts/site.sh`, the output directory to `build/site`, no framework, and no install command. Vercel's build image is Amazon Linux 2023. When the script runs as root on a system with `dnf` and finds no Python 3.13 or later, it installs `python3.13` and `python3.13-pip` with `dnf`.
 
 ## License
 

@@ -5,9 +5,11 @@ The standard library gives a piece ready-made polyphony, instruments, effects, a
 | File | Contents |
 |---|---|
 | `std/voices` | `voices`: polyphony over `voice-split` |
-| `std/instruments` | `subtractive`, `fm`, `pluck`, `sampler`, and `drum-kit` instruments, and the `play` and `voice` generic functions |
+| `std/instruments` | `subtractive`, `fm`, `pluck`, `sampler`, and `drum-kit` instruments, the `play` and `voice` generic functions, and the functions `amplitude` and `note-velocity` |
 | `std/effects` | `echo`, `chorus`, `reverb`, `overdrive`, `granular-delay`, `spectral-delay`, and `freeze` effects, the `process` generic function, and `stomp` and `chain` |
-| `std/modulators` | `lfo-mod`, `random-mod`, `step-mod`, `envelope-mod`, and `follower` modulators, and the functions `beat-rate`, `modulate`, and `modulated` |
+| `std/modulators` | `lfo-mod`, `random-mod`, `step-mod`, `envelope-mod`, and `follower` modulators, and the functions `signal`, `beat-rate`, `modulate`, `modulated`, and `apply-modulations` |
+
+Each module exports the names this table lists, and classes and generic functions are global. Its helper functions are not exported, so they do not reach a piece.
 
 ## std/voices
 
@@ -140,7 +142,7 @@ These instrument slots have controls:
 
 - every instrument's `:level`
 - `subtractive`'s, `fm`'s, and `sampler`'s `:attack`, `:decay`, `:sustain`, and `:release`
-- `subtractive`'s `:cutoff`, `:env-amount`, and `:resonance`
+- `subtractive`'s `:cutoff`, `:env-amount` (labelled Env amt), and `:resonance`
 - `fm`'s `:ratio` and `:index`
 - `pluck`'s `:feedback` and `:damping`
 - `drum-kit`'s `:kick-level`, `:kick-decay`, `:snare-level`, `:snare-decay`, `:clap-level`, `:clap-decay`, `:hat-level`, `:hat-decay`, and `:tone`
@@ -164,7 +166,7 @@ The effects process the audio of a piece. The library has an echo, a chorus, a r
     (audio-out :in out :channel 0)))
 ```
 
-An effect is an instance of a subclass of `effect`. `(process effect in out)` processes the audio pipe `in` and writes the result to the audio pipe `out`. Each effect's primary method writes its wet signal. An `:around` method on `effect` passes the primary method a pipe for the wet signal. It then crossfades the dry input and the wet signal linearly into `out`, by the effect's `mix`. To write your own effect, define a subclass with a `process` method that writes the wet signal. The subclass inherits the mix.
+An effect is an instance of a subclass of `effect`. `(process effect in out)` processes the audio pipe `in` and writes the result to the audio pipe `out`. Each effect's primary method writes its wet signal. An `:around` method on `effect` passes the primary method a pipe for the wet signal. It then mixes the dry input and the wet signal into `out`: the wet signal at the effect's `mix`, the dry input at `1 - mix × engaged`. An effect's `:engaged` is 1 while it is on and 0 while it is off, or a control pipe between them. While an effect is off, its wet signal receives no input and the dry input passes at full level. The repeats of `echo`, `spectral-delay`, and `granular-delay`, and the reverberation of `reverb`, ring out and fade; when the effect is on again, it repeats only what it has received since. A `freeze` holding a spectrum, or a `granular-delay` with `:record` 0, keeps sounding what it holds. To write your own effect, define a subclass with a `process` method that writes the wet signal. The subclass inherits the mix and `:engaged`.
 
 The effects sound as follows:
 
@@ -178,7 +180,7 @@ The effects sound as follows:
 
 `spectral-delay` and `freeze` delay their wet signal by the FFT size, and their dry signal is not delayed. Setting `granular-delay`'s `:record` to 0 freezes the ring into a sustained cloud of the last moments recorded. For example, a sustain pedal mapped to a control pipe can set `:record`.
 
-An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. `granular-delay` is the exception. Its grains play at the centre of the stereo field (`grains`' `:spread` is 0), so on two channels it moves what it hears to the centre.
+An effect runs as many channels as the pipe it writes. Its inner pipes take that pipe's channel count. A narrower input feeds every channel, as a mono input feeds a stereo filter. A stereo pipe through `reverb` keeps its two sides. In a reverb that writes two channels, each comb and allpass delay of the right channel is Freeverb's stereo spread (0.5215 ms) longer than the left's, so even a mono input comes out wide. In a chain, the pipe after a reverb that is not last has at least two channels. `granular-delay` is the exception. Its grains read a mono mix of the ring and are panned at random within `:spread` of the center, so a stereo input loses its two sides. With the default `:spread` of 0, the grains play at the center. On one channel, `:spread` has no effect.
 
 `(output-channels effect in)` returns the channel count that an effect writes for the audio pipe `in`. `chain` uses it. By default, it returns the channel count of `in`. An effect that changes the count, such as one that widens a mono input to two sides, defines its own method:
 
@@ -193,11 +195,12 @@ Each effect takes these initargs:
 | Class | Initarg | Default | Meaning |
 |---|---|---|---|
 | `effect` | `:mix` | 0.5 | Wet proportion, 0 (dry) to 1 (wet) |
+| | `:engaged` | 1 | 1 while the effect is on, 0 while it is off, or a control pipe between them |
 | `echo` | `:time` | 250 ms | Time between repeats, at most 4 s. A time in beats follows the tempo |
 | | `:feedback` | 0.4 | Level of each repeat relative to the one before, -1 to 1 |
 | | `:damping` | 0.3 | How much darker each repeat is, 0 to 1 |
 | `chorus` | `:rate` | 0.8 Hz | Rate of the delay's sweep |
-| | `:delay` | 15 ms | Centre of the swept delay |
+| | `:delay` | 15 ms | Center of the swept delay |
 | | `:depth` | 4 ms | How far the delay sweeps each way |
 | `reverb` | `:size` | 0.84 | Feedback of the four combs. The decay grows longer as it nears 1 |
 | | `:damping` | 0.2 | How fast high frequencies decay, 0 to 1 |
@@ -216,6 +219,7 @@ Each effect takes these initargs:
 | | `:density`, `:duration` | 20 Hz, 80 ms | Grains per second, and the length of each grain |
 | | `:jitter` | 20 ms | A random delay, up to this amount, subtracted from each grain's time |
 | | `:pitch`, `:pitch-jitter` | 0, 0 | Transposition of the grains in semitones, and a random transposition of up to this amount in either direction |
+| | `:spread` | 0 | How far from the center each grain is panned at random, from 0 to 1. Needs two or more channels |
 | | `:record` | 1 | 0 freezes the ring, so the grains keep playing its contents. A constant or a control pipe |
 
 ### Pedals and chains
@@ -232,7 +236,7 @@ Use `chain` to build a pedalboard: effects in series that you switch on and off 
     (audio-out :in out :channel 0)))
 ```
 
-`(stomp effect in out)` draws the effect as a `pedal` that shows its `:control` slots and a `footswitch` labelled On. It scales the effect's mix by the footswitch, eased over 20 ms so that pressing the footswitch does not click. It processes the effect from `in` to `out` and returns the pedal. A bypassed effect passes its dry input. If you write an effect class with `:control` slots, it appears as a pedal on the board, as the library's effects do:
+`(stomp effect in out)` draws the effect as a `pedal` that shows its `:control` slots and a `footswitch` labelled On. It sets the effect's `:engaged` to the footswitch, eased over 20 ms so that pressing the footswitch does not click. It processes the effect from `in` to `out` and returns the pedal. A switched-off effect takes no new input, and passes its dry input while its repeats or reverberation ring out. If you write an effect class with `:control` slots, it appears as a pedal on the board, as the library's effects do:
 
 ```lisp
 (defclass fuzz (effect)
@@ -249,7 +253,7 @@ These effect slots have controls:
 - `overdrive`'s `:drive`, `:tone`, and `:level`
 - `spectral-delay`'s `:time` (10 ms to 4 s), `:spread`, and `:feedback`
 - `freeze`'s `:hold`, as a toggle
-- `granular-delay`'s `:time` (20 ms to 1.5 s), `:density`, `:duration`, `:jitter`, `:pitch`, and `:pitch-jitter`, and its `:record`, as a toggle
+- `granular-delay`'s `:time` (20 ms to 1.5 s), `:density`, `:duration`, `:jitter`, `:pitch`, `:pitch-jitter`, and `:spread`, and its `:record`, as a toggle
 
 A slot given a value outside its knob's range widens the range to include it. A slot given a beat value keeps it and has no control, because a knob's range in seconds cannot follow the tempo: `(make echo :time 0.75beat)` repeats every three quarters of a beat at any tempo, with no Time knob, and `(make echo :time 400ms)` has a Time knob.
 
@@ -265,7 +269,7 @@ Each slot of the library classes has an accessor named after its initarg, except
 | `instrument` | `:voices` | `voice-count` |
 | `sampler` | `:buffer`, `:start`, `:loop` | `sample-buffer`, `sample-start`, `loop-mode` |
 | `granular-delay` | `:length` | `ring-length` |
-| `lfo-mod` | `:shape`, `:phase` | `lfo-shape`, `lfo-phase` |
+| `lfo-mod` | `:shape`, `:phase`, `:depth` | `lfo-shape`, `lfo-phase`, `lfo-depth` |
 | `envelope-mod` | `:notes` | `envelope-notes` |
 | `follower` | `:in`, `:time` | `followed`, `follow-time` |
 
@@ -294,7 +298,7 @@ Modulators move knobs over time. The library has a repeating wave, a random valu
     (page panel board)))
 ```
 
-A modulator is an instance of a subclass of `modulator`. It is a source of a control signal from 0 to 1 that moves the knobs of instruments and effects. Its settings are `:control` slots, so a page draws a modulator as it draws an effect. A `section` that receives a modulator draws the modulator's settings inside the section. `(signal modulator)` returns the modulator's control pipe. The pipe is built on the first call, and later calls return the same pipe, so one modulator can move several knobs.
+A modulator is an instance of a subclass of `modulator`. It is a source of a control signal from 0 to 1 that moves the knobs of instruments and effects. Its settings are `:control` slots, so a page draws a modulator as it draws an effect. A `section` that receives a modulator draws the modulator's settings inside the section. `(signal modulator)` returns the modulator's control pipe. The pipe is built on the first call, and later calls return the same pipe, so one modulator can move several knobs. `(apply-modulations instance)` applies the modulations recorded for an instance's knobs and seals the instance. Instruments, effects, and modulators call it before they build; a class of another kind that takes modulations calls it before it builds its nodes.
 
 The modulators move a knob as follows:
 
@@ -311,6 +315,7 @@ Each modulator takes these initargs:
 | `lfo-mod` | `:rate` | 1 Hz | Cycles per second. Its knob runs from 0.05 to 20 Hz |
 | | `:shape` | `':sine` | `':sine`, `':triangle`, `':saw`, `':square`, or `':sample-and-hold`. Fixed when the signal is built |
 | | `:phase` | 0 | Where the cycle starts, in turns (1 is a full cycle) |
+| | `:depth` | 1 | How far the wave swings about its center, from 0 (not at all) to 1 (from 0 to 1). Its knob runs from 0 to 100% |
 | `random-mod` | `:rate` | 2 Hz | New values per second. Each value comes from a generator seeded from the project seed and the node. Its knob runs from 0.05 to 20 Hz |
 | | `:smooth` | 50 ms | Glide time to each new value. Fixed when the signal is built |
 | `step-mod` | `:rate` | 4 Hz | Steps per second. Its knob runs from 0.1 to 30 Hz |

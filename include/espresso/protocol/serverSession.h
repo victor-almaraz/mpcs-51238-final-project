@@ -7,18 +7,23 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <espresso/protocol/irTransfer.h>
+#include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/udp.h>
 
 namespace protocol {
@@ -119,8 +124,14 @@ struct outgoing {
 /// beyond that forgets the client heard from least recently.
 class serverSession {
 public:
-    /// Creates a session that reports @p info and drives @p e.
-    serverSession(serverInfo info, engine& e);
+    /// Creates a session that reports @p info and drives @p e, keeping the
+    /// project files clients send in @p resources (m10.md §3.2.5).
+    serverSession(
+        serverInfo info, engine& e,
+        std::shared_ptr<resourceStore> resources = std::make_shared<resourceStore>(maxResourceBytes));
+
+    /// The project files clients have sent, shared with the threads that read them.
+    const std::shared_ptr<resourceStore>& resources() const noexcept { return resources_; }
 
     /// Decodes and handles one datagram. Undecodable datagrams are
     /// dropped and counted (`protocol.md` §2.4).
@@ -186,12 +197,20 @@ private:
     std::vector<message> onControlGet(const message& m, endpoint from, std::int32_t id);
     std::vector<message> onSync(const message& m, endpoint from, std::int32_t id);
     std::vector<message> onQuit(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResBegin(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResChunk(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResEnd(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResMap(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResUnmap(const message& m, endpoint from, std::int32_t id);
+    std::vector<message> onResGet(const message& m, endpoint from, std::int32_t id);
 
     serverInfo info_;
     engine& engine_;
     std::map<endpoint, clientState> clients_;
     std::uint64_t heard_ = 0;
     irAssembler ir_;
+    chunkAssembler incoming_{maxResourceBytes, maxPendingTransfers};  // resources being sent
+    std::shared_ptr<resourceStore> resources_;
     std::size_t dropped_ = 0;
 };
 

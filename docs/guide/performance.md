@@ -1,8 +1,8 @@
 # Performance
 
-This chapter shows how to set up a Linux system so that the server meets its deadlines, and how to watch its load while a piece plays.
+This chapter shows how to set up a Linux system so that the server meets its deadlines, how to watch its load while a piece plays, and how the server spreads a block across processors.
 
-A block of audio is due once every block period. At 48 kHz, a block of 256 samples has a period of 5.3 ms. The server must compute each block within its period. Otherwise, the device plays a gap, called an xrun. This chapter also describes how the server spreads a block across processors.
+A block of audio is due once every block period. At 48 kHz, a block of 256 samples has a period of 5.3 ms. The engine must compute each block within its period. A block that it does not finish in time is a missed deadline. A gap that the device reports is an xrun.
 
 ## Threads
 
@@ -36,7 +36,7 @@ After that, `ulimit -r` prints the limit. The server reports any thread whose re
 
 Watch the load to see how close each block comes to its deadline.
 
-The server's counters, which `/counters` carries to the editors, contain the thread count, the number of blocks in which the audio thread waited for a worker, and each thread's load. A thread's load is its share of the block period spent running nodes. The terminal editor's status bar shows the busiest thread's load. When there is more than one thread, it also shows the thread count. The GUI editor's status bar shows the busiest thread's load, and its server popover shows the thread count.
+The server's counters, which `/counters` carries to the editor, contain the thread count, the number of blocks in which the audio thread waited for a worker, and each thread's load. A thread's load is its share of the block period spent running nodes. The editor's status bar shows the busiest thread's load, and its server popover shows the thread count.
 
 `pw-top` shows the server's JACK client, `espresso-server`, with its load and xruns as PipeWire measures them.
 

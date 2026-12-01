@@ -21,6 +21,7 @@
 #include <espresso/protocol/jthread.h>
 #include <espresso/protocol/messages.h>
 #include <espresso/protocol/osc.h>
+#include <espresso/protocol/resources.h>
 #include <espresso/protocol/serverSession.h>
 #include <espresso/protocol/udp.h>
 
@@ -202,6 +203,42 @@ TEST_CASE("IR transfer through the session (protocol.md 6)", "[protocol][session
     r = submitOne(s, 13, 4, "bad");
     CHECK(r.int32(1) == code(errorCode::irInvalid));
     CHECK(r.args.size() == 3);  // a failure of the whole plan names nothing more
+}
+
+TEST_CASE("a resource is sent, checked by its hash, and named by a path (m10.md 3.2.5)",
+          "[protocol][session]") {
+    recordingEngine e;
+    serverSession s(info(), e);
+    hello(s, alice);
+    const std::string wav = "RIFF....WAVEfmt ";
+    const auto hash = std::bit_cast<std::int64_t>(contentHash(wav));
+    // Mapping bytes the server lacks asks for them.
+    auto r =
+        one(s.handle(msg(address::resMap, {std::int32_t{2}, std::string("samples/c4.wav"), hash}), alice));
+    CHECK(r == msg(address::resNeed, {std::int32_t{2}, hash}));
+    auto args = resBeginArgs(wav);
+    args.insert(args.begin(), std::int32_t{3});
+    CHECK(one(s.handle(msg(address::resBegin, args), alice)).address == address::done);
+    CHECK(one(s.handle(msg(address::resEnd, {std::int32_t{4}, hash}), alice)) ==
+          msg(address::resMissing, {std::int32_t{4}, hash, std::int32_t{0}}));
+    CHECK(s.handle(resChunkMessage(std::bit_cast<std::uint64_t>(hash), 0, wav), alice).empty());
+    CHECK(one(s.handle(msg(address::resEnd, {std::int32_t{5}, hash}), alice)).address == address::done);
+    CHECK(one(s.handle(msg(address::resMap, {std::int32_t{6}, std::string("samples/c4.wav"), hash}), alice))
+              .address == address::done);
+    REQUIRE(s.resources()->read("samples/c4.wav") != nullptr);
+    CHECK(*s.resources()->read("samples/c4.wav") == wav);
+
+    // Bytes whose hash is not the one announced are refused.
+    const std::string other = "other bytes";
+    std::vector<argument> lie = {std::int32_t{7}, std::bit_cast<std::int64_t>(contentHash("x")),
+                                 static_cast<std::int64_t>(other.size()), std::int32_t{1},
+                                 std::bit_cast<std::int32_t>(crc32(other))};
+    s.handle(msg(address::resBegin, lie), alice);
+    s.handle(resChunkMessage(contentHash("x"), 0, other), alice);
+    r = one(s.handle(msg(address::resEnd, {std::int32_t{8}, std::bit_cast<std::int64_t>(contentHash("x"))}),
+                     alice));
+    CHECK(r.address == address::fail);
+    CHECK(r.int32(1) == code(errorCode::resourceInvalid));
 }
 
 TEST_CASE("a plan refused at one node names it after the message (protocol.md 5)", "[protocol][session]") {
@@ -495,6 +532,34 @@ TEST_CASE("a large IR crosses a server receive buffer that holds few chunks (pro
     CHECK_FALSE(failure);
     const std::scoped_lock lock(sessionMutex);
     CHECK(e.plans.count(8) == 1);
+}
+
+TEST_CASE("a client maps a file, sending it once, over UDP (m10.md 3.2.5)", "[protocol][client]") {
+    recordingEngine e;
+    serverSession session(info(), e);
+    auto server = support::unwrap(udpSocket::bind(0));
+    std::mutex sessionMutex;
+    espresso::jthread loop([&](const espresso::stop_token& stop) {
+        while (!stop.stop_requested()) {
+            auto d = server.receive(10);
+            if (!d) continue;
+            const std::scoped_lock lock(sessionMutex);
+            for (const auto& o : session.handleDatagram(d->bytes, d->from)) server.send(encode(o.msg), o.to);
+        }
+    });
+    client c({.serverPort = server.port(), .timeoutMs = support::replyTimeoutMs, .retries = 3});
+    std::string error;
+    REQUIRE(c.open(error));
+    REQUIRE(c.request(address::hello, {std::string("client"), std::string("meta-1")}).ok());
+    // Three chunks, then the same bytes under a second name, which needs no sending.
+    std::string sample;
+    for (std::size_t i = 0; i < 2 * maxChunkBytes + 100; ++i) sample.push_back(static_cast<char>(i % 251));
+    CHECK_FALSE(c.mapResource("samples/glass.wav", sample));
+    CHECK_FALSE(c.mapResource("samples/copy.wav", sample));
+    const std::scoped_lock lock(sessionMutex);
+    REQUIRE(session.resources()->read("samples/copy.wav") != nullptr);
+    CHECK(*session.resources()->read("samples/copy.wav") == sample);
+    CHECK(session.resources()->bytes() == sample.size());
 }
 
 TEST_CASE("serverLink answers, counts undecodable datagrams, and sends counters (protocol.md 2.4, 5)",

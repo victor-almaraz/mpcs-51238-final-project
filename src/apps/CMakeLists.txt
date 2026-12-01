@@ -5,7 +5,7 @@ add_library(espresso_server_core STATIC server/audioCodecs.cpp server/cores.cpp 
                                    server/offline.cpp server/options.cpp server/oscBridge.cpp server/realtime.cpp server/samples.cpp
                                    server/ioStats.cpp server/serialBridge.cpp server/serialLines.cpp server/webBridge.cpp server/webData.cpp
                                    server/webSocket.cpp server/curlTransport.cpp server/pageMessages.cpp
-                                   server/pageBridge.cpp server/pagePairing.cpp server/clips.cpp server/renderEvents.cpp)
+                                   server/pageBridge.cpp server/pagePairing.cpp server/clips.cpp server/projectFiles.cpp server/renderEvents.cpp)
 # The page helper, server/espresso.js, is embedded as a string literal;
 # editing it re-embeds it at the next build.
 set(ESPRESSO_PAGE_HELPER "${CMAKE_CURRENT_SOURCE_DIR}/server/espresso.js")
@@ -68,15 +68,14 @@ if(ESPRESSO_BUILD_SERVER)
     endif()
 endif()
 
-# The client's command line and its sidecar mode, without the terminal,
-# so tests can link them.
+# The client's command line and its sidecar mode, so tests can link them.
 if(ESPRESSO_BUILD_CLIENT OR ESPRESSO_BUILD_TESTS)
     add_library(espresso_client_core STATIC client/commandLine.cpp client/serve.cpp)
     add_library(espresso::client ALIAS espresso_client_core)
     target_include_directories(espresso_client_core PUBLIC client)
     target_compile_definitions(espresso_client_core PRIVATE ESPRESSO_VERSION="${PROJECT_VERSION}")
     target_link_libraries(espresso_client_core
-        PUBLIC espresso::tui espresso::workspace espresso::interpreter espresso::page espresso::protocol
+        PUBLIC espresso::workspace espresso::interpreter espresso::page espresso::protocol
         PRIVATE nlohmann_json::nlohmann_json)
     espresso_set_warnings(espresso_client_core)
 endif()

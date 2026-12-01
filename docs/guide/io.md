@@ -8,11 +8,11 @@ A piece reads from and writes to the outside world through its sources and sinks
 
 Choose the audio device and check that the server opened it with real-time priority.
 
-The server opens one audio device at startup. The device is the system's default, or the device that `--device NAME` specifies. The server requests the sample rate, block size, and channel counts that its options set ([Playing](playing.md#the-server)). `espresso-server --list-devices` lists the devices of each type. The line that the server prints at startup shows the type and the device it opened.
+The server opens one audio device at startup. The device is the system's default, or the device that `--device NAME` specifies. Its inputs come from the device that `--input-device NAME` specifies; without it, from the `--device` device, or from the system's default input when no `--device` is given. The input device must be of the same type (JACK, ALSA, CoreAudio) as the output device. When the inputs cannot be opened, for example because the output device has none, the server reports this and runs without inputs. The server requests the sample rate, block size, and channel counts that its options set ([Playing](playing.md#the-server)). `espresso-server --list-devices` lists the devices of each type. The line that the server prints at startup shows the type and the device it opened, and the input device when it is another.
 
 On Linux, the server opens its audio device through JACK, using either PipeWire's JACK interface (`pipewire-jack`) or a JACK server. JACK runs the device callback on a real-time thread. When no JACK server lists a device, the server reports this and opens the device through ALSA instead. ALSA's callback thread runs without real-time priority. A `--device` name that JACK does not list selects an ALSA device. JACK and PipeWire list the server as the client `espresso-server`, so `pw-top` shows its load and xruns.
 
-On macOS, the server uses Core Audio. Audio input needs microphone permission for the terminal application (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
+On macOS, the server uses Core Audio. Audio input needs microphone permission for the application that started the server: Espresso, or the terminal for a server started from one (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
 
 `audio-in` reads device inputs into its pipe, and `audio-out` writes its pipe to device outputs. Each channel of the pipe uses one device channel, starting at `:channel`. Channels are counted from 0, so a stereo pipe on `:channel 0` plays on outputs 0 and 1. Every `audio-out` limits its signal to its `:ceiling`, which is full scale by default. If an `audio-out` receives infinite or NaN samples, it mutes itself and reports the node in the editor's console.
 
@@ -26,7 +26,7 @@ Select MIDI devices by name. They can be plugged in while a piece plays.
 
 Use OSC to connect a piece to another program on the same machine.
 
-`osc-in` and `osc-out` receive and send OSC over UDP on `127.0.0.1`, on the ports that a piece specifies. Another program, such as a controller application, communicates with a piece through them.
+`osc-in` and `osc-out` receive and send OSC over UDP on `127.0.0.1`, on the ports that a piece specifies. Another program, such as a controller application, communicates with a piece through them. `osc-in` does not unpack OSC bundles, such as the timestamped bundles that TidalCycles sends: no message inside a bundle reaches an `:address` or the `:value` output. An `osc-in` without `:address` passes a bundle on, unchanged, as one event of `:out`. Its default port, 57120, is also SuperCollider's language port, so give `osc-in` another `:port` when sclang runs on the same machine.
 
 ## Serial devices
 

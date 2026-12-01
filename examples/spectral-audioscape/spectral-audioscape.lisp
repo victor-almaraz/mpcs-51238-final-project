@@ -1,23 +1,28 @@
 ;; spectral-audioscape: a generative audioscape. One head loops a short
 ;; FM piano arpeggio from a buffer into a spectral delay of eight bands, each
-;; band with its own delay and feedback. The delay's output
-;; passes a spectral freeze, which a coin toss engages from time to time,
-;; and a reverb.
+;; band with its own delay and feedback. The delay's output, with the
+;; arpeggio itself 10 dB under it, passes a spectral freeze, which a coin
+;; toss turns on and off from time to time, and a reverb.
 ;;
 ;; Its page, drawn from the layout below, is a pedalboard of the chain:
 ;; the loop, with the head's speed; the spectral delay, with the bands' Q
 ;; and damping, and for each band a delay-time knob over a feedback
-;; slider; the freeze, with the coin's chance, a footswitch that engages
-;; or bypasses it, and an LED lit while it holds; and the reverb, with its
-;; mix and tone. A panel below the board holds the volume and the level.
+;; slider; the freeze, with the coin's chance, a footswitch that turns it
+;; on and off, and an LED, its only indicator, lit while it holds; and the
+;; reverb, with its mix and tone. The footswitch and the coin set one
+;; state, the later one wins: a press freezes or releases whatever the coin
+;; did last. A panel below the board holds the volume and the level.
 ;; Without the page, the controls keep the values written here.
 
 (import "std/effects")
 
+;; The beats from the piece's start before the coin may freeze it.
+(define warm-up 16)
+
 ;; The arpeggio's length, which the head sweeps once a loop.
 (define loop-length 6)
 
-;; The eight bands, two thirds of an octave apart: each band's centre,
+;; The eight bands, two thirds of an octave apart: each band's center,
 ;; starting delay and feedback, the label of its feedback slider, and
 ;; the name in its controls' addresses (/spectral/NAME). The
 ;; delays, from 0.5 to 5 s, and the feedback, from 0.3 to 0.8, were drawn
@@ -38,14 +43,15 @@
         (head     (pipe :audio))
         (delayed  (pipe :audio))
         (held     (pipe :audio))
-        (room     (pipe :audio))
-        (loud     (pipe :audio))
+        (room     (pipe :audio :channels 2))
+        (loud     (pipe :audio :channels 2))
         (out      (pipe :audio :channels 2))
         (slow     (pipe :event))
         (flip     (pipe :event))
-        (hold     (pipe :control))
-        (engaged  (footswitch "On"))
-        (frozen   (pipe :control))
+        (frozen   (footswitch "Hold" :address "/freeze/hold" :initial 0))
+        (was      (pipe :control :feedback #t))
+        (armed    (pipe :control))
+        (beats    (pipe :event))
         (speed    (knob "Speed" :min (/ 0.25 loop-length) :max (/ 2 loop-length) :initial (/ 1 loop-length)
                         :scale :exp))
         (q        (knob "Q" :min 0.5 :max 10 :initial 2 :scale :exp))
@@ -53,7 +59,7 @@
         (odds     (knob "Chance" :initial 0.5 :unit :percent))
         (mix      (knob "Mix" :initial 0.4 :unit :percent))
         (tone     (knob "Tone" :initial 0.2 :unit :percent))
-        (volume   (knob "Volume" :max 0db :initial 0.6))
+        (volume   (knob "Volume" :min -30db :max 6db :initial -4db))
         (times    (map delay-knob bands))
         (feedback (map (fn (band) (slider (nth band 3) :max 0.95 :initial (nth band 2) :unit :percent
                                           :orientation :vertical :span [3 6]))
@@ -72,18 +78,32 @@
              (comb :in part :time time :max-time 5s :feedback (nth feedback i)
                    :damping darkness :out delayed)))
          (range (length bands)))
-    ;; Every 16 beats, a coin toss turns the freeze on or off, starting off.
+    ;; The arpeggio itself, 10 dB under the echoes, so the piece sounds from its first moment.
+    (gain :in head :amount -10db :out delayed)
+    ;; One freeze state, starting off, that the footswitch and the coin
+    ;; both write, each only when it acts, so the later one holds: a press
+    ;; sets the state to the switch's new position, and every 16 beats a
+    ;; coin toss turns the state over, from wherever it stands. The coin
+    ;; waits out a warm-up of warm-up beats from the piece's start, while
+    ;; the echoes build, so the freeze never holds the near silence of the
+    ;; first moments; the footswitch works from the start.
     (metro :every 16beat :out slow)
     (chance :in slow :probability odds :out flip)
-    (sequencer :in flip :values [0 1] :out hold)
-    ;; Held while the coin holds it and the footswitch engages the pedal;
-    ;; bypassed, the freeze lets go at once.
-    (min :in hold :b engaged :out frozen)
+    (metro :every 1beat :out beats)
+    (sequencer :in beats :values (map (fn (i) (if (< i warm-up) 0 1)) (range (+ warm-up 1)))
+               :order :once :out armed)
+    (add :in frozen :out was)
+    (sample-and-hold :trigger flip
+                     :in (mapper was (fn (x) (+ x (* armed (- 1 (* 2 (round x)))))))
+                     :out frozen)
+    ;; The coin's changes go to the page's footswitch, so its next press
+    ;; turns the state over from where the coin left it.
+    (osc-out :port :page :address "/freeze/hold" :value frozen)
     (process (make freeze :hold frozen :fade 2s :size 4096) delayed held)
     (process (make reverb :size 0.9 :mix mix :damping tone) held room)
-    ;; The bands' echoes pile up to peaks near full scale: leave headroom.
+    ;; The bands' echoes pile up to peaks near full scale: the limiter turns them down rather than clipping them.
     (gain :in room :amount volume :out loud)
-    (pan :in loud :position 0 :out out)
+    (limiter :in loud :out out)
     (audio-out :in out :channel 0)
     (smoother :in (mapper loud (fn (x) (abs x))) :time 100ms :out level)
     ;; The spectral delay's and the reverb's LEDs follow the level; the
@@ -99,6 +119,6 @@
                (map (fn (i) (nth times i)) [4 5 6 7]) (map (fn (i) (nth feedback i)) [4 5 6 7])
                q darkness
                (lamp "Level" shown :max 0.3))
-        (pedal "Freeze" odds (lamp "Frozen" frozen) engaged)
+        (pedal "Freeze" odds (lamp "Frozen" frozen) frozen)
         (pedal "Reverb" mix tone (lamp "Level" shown :max 0.3)))
       (panel "Out" (section volume (meter "Level" shown :max 0.5 :orientation :vertical))))))

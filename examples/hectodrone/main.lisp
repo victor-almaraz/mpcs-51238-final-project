@@ -7,7 +7,7 @@
 ;; bend; the filter's cutoff, the brightness, which adds to the modulation
 ;; wheel, and the resonance; the envelope; the volume; the output's level; and a keyboard
 ;; that plays the voices as the MIDI keyboard does. The pedal, the chain's,
-;; holds the reverb's damping and mix and a footswitch that bypasses it; the
+;; holds the reverb's size, damping, and mix and a footswitch that switches it off; the
 ;; reverb runs on both sides of the instrument at once. Its screen
 ;; (ui/script.js and ui/style.css) draws the hundred oscillators' detuning.
 ;; Without the page, the knobs keep the values written here.
@@ -25,14 +25,15 @@
         (master (pipe :audio :channels 2))
         (level  (pipe :control))
         (detune    (knob "Detune" :min -1 :max 1 :initial 0 :size :big))
-        (darkest   (knob "Cutoff" :min 40hz :max 4khz :initial 300hz))
+        (darkest   (knob "Cutoff" :min 40hz :max 4khz :initial 800hz))
         (brightness (knob "Brightness" :initial 0 :unit :percent))
         (resonance (knob "Resonance" :initial 0.2 :unit :percent))
         (attack    (knob "Attack" :min 1ms :max 4s :initial 10ms :scale :exp))
         (decay     (knob "Decay" :min 10ms :max 8s :initial 1s :scale :exp))
         (sustain   (knob "Sustain" :initial 0.8 :unit :percent))
         (release   (knob "Release" :min 10ms :max 8s :initial 400ms :scale :exp))
-        (volume    (knob "Volume" :max 0db :initial 0db)))
+        (volume    (knob "Volume" :min -30db :max 6db :initial 0db))
+        (reverbed  (pipe :audio :channels 2)))
     ;; The MIDI keyboard's notes join the page keyboard's.
     (midi-in :device "" :out notes)
     (play (make hectodrone
@@ -42,8 +43,10 @@
     ;; The two sides as one pipe of two channels, through the reverb.
     (pan :in left :position -1 :out dry)
     (pan :in right :position 1 :out dry)
-    (define board (chain dry master (make reverb :size 0.9 :damping 0.2 :mix 0.3)))
-    (audio-out :in master :channel 0 :ceiling -1db)
+    (define board (chain dry reverbed (make reverb :size 0.9 :damping 0.2 :mix 0.3)))
+    ;; Four loud voices of a hundred oscillators turned down rather than clipped.
+    (limiter :in reverbed :out master)
+    (audio-out :in master :channel 0)
     ;; The panel's meter: the left channel's level.
     (smoother :in (mapper master (fn (x) (abs x))) :time 100ms :out level)
     (page

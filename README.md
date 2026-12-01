@@ -5,6 +5,8 @@
 
 espresso is a Linux-first music workstation you program in Lisp. Build instruments and effect chains from primitives, then write how they play: acousmatic, aleatory, or automatic music. The client compiles a piece to an intermediate representation (IR), and a native C++ engine in the server plays it.
 
+espresso targets Linux first: it is what its author runs, and it is often the only way to keep an old computer useful. espresso runs well on a nine-year-old laptop running Debian. With espresso and Audacity, an old Linux laptop is enough to make music, without an expensive synthesizer.
+
 ## Requirements
 
 - CMake 3.25 or later, a C++20 compiler (GCC 12 or later, Clang 15 or later), and Git

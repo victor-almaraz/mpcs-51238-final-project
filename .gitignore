@@ -80,3 +80,6 @@ agent-handoff.zip
 
 # Python bytecode the harness scripts leave beside them
 __pycache__/
+
+# macOS Finder metadata
+.DS_Store

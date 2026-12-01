@@ -205,11 +205,6 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .group-split.row > .divider { cursor: col-resize; }
 .group-split.column > .divider { cursor: row-resize; }
 .group-split > .divider:hover, .group-split > .divider:focus-visible { background: var(--accentText); }
-/* VS Code's Split Editor button at the strip's end; the strip leaves it room. */
-.group > .split-button { position: absolute; z-index: 1; right: var(--gapTight);
-                         top: calc(var(--bar) - var(--tabHeight) + (var(--tabHeight) - var(--control)) / 2); }
-.group > .tabs { padding-right: calc(var(--control) + 2 * var(--gapTight)); }
-.content.no-tabs .group > .split-button { display: none; }
 /* In a split, the current tab of a group without focus is drawn without its line, as VS Code's. */
 .groups.split-up .group:not(.focused) .tab.current { box-shadow: none; color: var(--text); }
 

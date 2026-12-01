@@ -14,7 +14,7 @@ The window holds the files, the code, the console, and the server's state.
 
 | Part | Contents |
 |---|---|
-| Top bar | Play and its ▾ Play Options menu. Play reads Update while a piece plays. Stop. Page, while the piece serves a page. The command center: the project's name; opens Go to File. Side Bar and Panel buttons |
+| Top bar | Play and its ▾ Play Options menu. Play reads Update while a piece plays. Stop. Page, while the piece serves a page. The command center: the project's name; opens Go to File. Split Editor, Side Bar, and Panel buttons |
 | Banner | Under the top bar, only while the server or the client has stopped. The reason, and Retry or Restart |
 | Side bar | Two views, Files and Search, as tabs at its top. Files: the project's name, then its files as one list, folder paths dimmed, current file highlighted, entry file tagged `entry`. Search: Find in Files |
 | Tab bar | One tab per document, plus the page's tab. A dot replaces the close button while a file has unsaved changes. A middle click closes a tab |
@@ -76,7 +76,7 @@ Quitting, or opening another project, asks once about all files with unsaved cha
 
 Show files side by side, or one above another, in editor groups. Each group has its own tab bar, and the group with the focus is the one that commands and newly opened files use. Its current tab is drawn with a line along its top.
 
-- **Split Editor** (Ctrl+\\ in the CUA scheme, or the button at the end of a tab bar) opens the current file in a new group to the right. **Split Editor Down** opens it in a new group below. Both are in View → Editor Layout. A tab's context menu has Split Right and Split Down for that tab's file.
+- **Split Editor** (Ctrl+\\ in the CUA scheme, or the Split Editor button at the end of the top bar) opens the current file in a new group to the right. **Split Editor Down** opens it in a new group below. Both are in View → Editor Layout. A tab's context menu has Split Right and Split Down for that tab's file.
 - **Open to the Side** (in a file's context menu, Alt+click, or Ctrl+Enter in the side bar) opens a file in the next group after the focused one, or in a new group to its right.
 - A file open in two groups is one document: an edit in one group shows in the other, and Undo in either takes back the last edit, wherever it was made.
 - Click in a group to give it the focus. Ctrl+1 through Ctrl+9 focus the first nine groups, with Ctrl on macOS too. While a file or the page is open in the focused group, the number after the last group opens a new group to the right. The Emacs scheme keeps Ctrl with a digit as its numeric argument.

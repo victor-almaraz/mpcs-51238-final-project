@@ -198,6 +198,8 @@ class App {
         this.stopButton, this.pageButton),
       this.commandCenter = h("button", { class: "command-center", onclick: () => this.runCommand("switchBuffer") }),
       h("div", { class: "end" },
+        // Split Editor on the focused group, beside the layout's other buttons (VS Code's top bar).
+        this.splitToggle = iconButton("split", "Split Editor", () => this.runCommand("splitEditor")),
         this.sideToggle = iconButton("sidebar", "Side Bar", () => this.toggle("side")),
         this.panelToggle = iconButton("panel", "Panel", () => this.toggle("panel"))));
 
@@ -332,14 +334,8 @@ class App {
     const empty = h("div", { class: "empty" });
     const referenceHost = h("div", { class: "reference-host", hidden: true });
     host.append(empty, referenceHost);
-    // VS Code's Split Editor button, at the tab strip's end.
-    const splitButton = h("button", { class: "btn flat icon-only split-button", "aria-label": "Split Editor",
-      onclick: () => {
-        this.#focusGroup(group);
-        this.runCommand("splitEditor");
-      } }, icon("split"));
-    const group = { el: h("div", { class: "group" }, tabs, host, splitButton), tabs, host, view, empty, referenceHost,
-      splitButton, docIds: [], currentId: null, mirrors: new Map() };
+    const group = { el: h("div", { class: "group" }, tabs, host), tabs, host, view, empty, referenceHost,
+      docIds: [], currentId: null, mirrors: new Map() };
     // A click or focus in a group makes it the focused one, the group commands act on.
     group.el.addEventListener("focusin", () => this.#focusGroup(group));
     host.addEventListener("pointerdown", () => this.#focusGroup(group));
@@ -3747,6 +3743,7 @@ class App {
     this.sideToggle.setAttribute("aria-pressed", String(this.sideShown));
     this.panelToggle.setAttribute("aria-pressed", String(this.layout.panel));
     this.sideToggle.title = this.#titled("Side Bar", "toggleFileList");
+    this.splitToggle.title = this.#titled("Split Editor", "splitEditor");
     this.panelToggle.title = this.#titled("Panel", "toggleConsole");
     this.panelClose.title = this.#titled("Close Panel", "toggleConsole");
     const label = this.maximized ? "Restore Panel" : "Maximize Panel";
@@ -3878,6 +3875,7 @@ class App {
   // §4: tabs; an unsaved tab's dot stands in its close button's place.
   renderTabs() {
     this.renderMenuBar();
+    this.splitToggle.disabled = !this.commandEnabled("splitEditor");  // a file or the page to split
     const ws = this.workspace;
     // Two open files of one name: each tab names its folder too, dim (VS Code's).
     const counts = new Map();
@@ -3897,7 +3895,6 @@ class App {
     const pageHere = this.page.open && (this.page.group ?? this.activeGroup) === group;
     const pageShown = pageHere && this.page.shown;
     group.el.classList.toggle("focused", group === this.activeGroup);
-    group.splitButton.title = this.#titled("Split Editor", "splitEditor");
     const tabs = group.docIds.map((id) => ws.document(id)).filter(Boolean).map((doc) => {
       const current = doc.id === group.currentId && !pageShown;
       const dirty = ws.isDirty(doc);

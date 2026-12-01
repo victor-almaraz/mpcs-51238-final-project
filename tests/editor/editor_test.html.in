@@ -1492,7 +1492,16 @@
           && !strip(first.el).some((t) => t.startsWith("main.lisp")), "dropped at the right edge, main.lisp moves into a new group there");
     await app.closeAll();
     check(groups().length === 1, "Close All leaves one group");
-    await app.openFile("main.lisp");  // as the tests after these expect
+    // Split Editor is one button at the top bar's end, beside Side Bar and Panel; the groups have none.
+    const splitButton = document.querySelector('.top .end [aria-label="Split Editor"]');
+    check(splitButton && !document.querySelector(".group button[aria-label='Split Editor']"), "Split Editor is in the top bar only");
+    check(splitButton.disabled, "with no file open, it is disabled");
+    await app.openFile("main.lisp");
+    check(!splitButton.disabled, "with a file open, it is enabled");
+    splitButton.click();
+    check(groups().length === 2 && strip(app.groups[1].el)[0]?.startsWith("main.lisp"), "a click splits the focused group");
+    app.runCommand("closeGroup");
+    check(groups().length === 1, "and Close Group joins them again");  // main.lisp open, as the tests after these expect
   }
 
   async function fileMenuAndSearch() {

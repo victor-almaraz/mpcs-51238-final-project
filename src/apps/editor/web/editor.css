@@ -261,7 +261,9 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .side .title { display: flex; align-items: center; padding: 0 var(--inset); font-size: 12px;
                font-weight: 700; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree { overflow: auto; }
+/* A row of the tree, indented an inset for each folder above it (--level). */
 .tree .row { height: var(--row); display: flex; align-items: center; gap: var(--gap); padding: 0 var(--inset); white-space: nowrap;
+             padding-left: calc(var(--inset) * (1 + var(--level, 0)));
              cursor: default; }
 .tree .row:hover { background: var(--tabHover); }
 .tree .row.current { background: var(--tabActive); color: var(--onTabActive); }

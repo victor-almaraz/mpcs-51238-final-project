@@ -404,7 +404,26 @@
     await until(() => row("main.lisp"), "the project's files");
     check(text(".side .title") === "drone", "the navigator's title is the project");
     check(row("main.lisp").querySelector(".tag")?.textContent === "entry", "main.lisp is tagged entry");
-    check(document.querySelectorAll(".tree .row").length === 4, "every file is listed");
+    check(document.querySelectorAll(".tree .row:not([data-folder])").length === 4, "every file is listed");
+    // The files under their folders, folders first; a folder collapses and opens, by click and by key.
+    const treeRows = () => [...document.querySelectorAll(".tree .row")].map((r) => r.title);
+    check(treeRows().join() === "lib/,lib/tone.lisp,latin1.lisp,main.lisp,notes.txt",
+          "folders first, then files, each under its folder: " + treeRows());
+    check(row("lib/").getAttribute("aria-expanded") === "true" && row("lib/tone.lisp").getAttribute("aria-level") === "2"
+          && row("lib/tone.lisp").querySelector(".name").textContent === "tone.lisp", "a folder starts open, its files a level down");
+    row("lib/").click();
+    check(!row("lib/tone.lisp") && row("lib/").getAttribute("aria-expanded") === "false", "a click on a folder collapses it");
+    row("lib/").focus();
+    row("lib/").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(row("lib/tone.lisp") && row("lib/").getAttribute("aria-expanded") === "true", "Right opens it");
+    row("lib/").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(document.activeElement === row("lib/tone.lisp"), "Right again goes into it");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    check(document.activeElement === row("lib/"), "Left goes to the folder above");
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+    check(!row("lib/tone.lisp"), "Left on an open folder collapses it");
+    app.revealInSideBar("lib/tone.lisp");
+    check(row("lib/tone.lisp") && document.activeElement === row("lib/tone.lisp"), "Reveal in Side Bar opens the folders above the file");
     check(text(".empty h1") === "No File Open", "the empty state without a file");
     check(document.title === "drone — Espresso", "the title names the project: " + document.title);
     check(localStorage.getItem("espresso.project") === null, "the project is not stored to reopen at the next start");

@@ -126,7 +126,8 @@ class App {
    */
   page = { port: null, open: false, shown: false, group: null, pending: "front", windowUrl: null };
   #chords;
-  #treeFocus = 0;
+  #treeFocus = "";  // the tree's row that takes focus: a file's path, or a folder's with a trailing /
+  #collapsed = new Map();  // the folders collapsed in the tree, by project root
   #splitObserver = null;
   #splits = [];  // each split of the tree with its element, sized by #sizeSplits
 
@@ -952,7 +953,7 @@ class App {
     await this.#commitTrash();
     const open = this.workspace.documentOf(path);
     if (open && !(await this.close(open.id))) return;
-    const row = this.workspace.files.indexOf(path);
+    const row = [...this.tree.querySelectorAll(".row")].findIndex((r) => r.title === path);
     const inTree = this.tree.contains(document.activeElement);
     this.#trashing = { path, root: this.workspace.root };
     this.workspace.hideFile(path);
@@ -960,9 +961,11 @@ class App {
       action: "Undo", onAction: () => this.#undoTrash(), onExpire: () => this.#commitTrash(),
     });
     if (inTree && this.workspace.files.length) {
-      this.#treeFocus = Math.min(Math.max(row, 0), this.workspace.files.length - 1);
+      // Focus to the row now in its place.
+      const entries = this.#treeEntries();
+      this.#treeFocus = entries[Math.min(Math.max(row, 0), entries.length - 1)].key;
       this.renderSide();
-      this.tree.children[this.#treeFocus]?.focus();
+      this.#treeRow()?.focus();
     }
   }
 
@@ -1004,11 +1007,13 @@ class App {
   /** Shows the side bar with `path`'s row focused. */
   revealInSideBar(path) {
     this.showSideView("files", false);
-    const i = this.workspace.files.indexOf(path);
-    if (i < 0) return;
-    this.#treeFocus = i;
+    if (!this.workspace.files.includes(path)) return;
+    // The folders above it open.
+    const collapsed = this.#collapsedFolders();
+    for (let i = path.indexOf("/"); i >= 0; i = path.indexOf("/", i + 1)) collapsed.delete(path.slice(0, i + 1));
+    this.#treeFocus = path;
     this.renderSide();
-    const row = this.tree.children[i];
+    const row = this.#treeRow();
     row?.focus();
     row?.scrollIntoView({ block: "nearest" });
   }
@@ -1260,6 +1265,13 @@ class App {
     return [mark];
   }
 
+  // A folder's row: a new file in it, and the folder collapsed or opened.
+  #folderMenu(key) {
+    const open = !this.#collapsedFolders().has(key);
+    return [{ label: "New File…", command: "newFile", target: key.slice(0, -1), enabled: true }, "separator",
+      { label: open ? "Collapse" : "Expand", action: () => this.#toggleFolder(key) }];
+  }
+
   #fileMenu(path) {
     const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
     return [{ label: "Open", action: () => this.openFile(path) },
@@ -1333,7 +1345,8 @@ class App {
     }
     const row = target.closest?.(".tree .row");
     if (row) {
-      this.#contextMenu(at ?? below(row), row, row.title, this.#fileMenu(row.title));
+      this.#contextMenu(at ?? below(row), row, row.title, row.hasAttribute("data-folder")
+        ? this.#folderMenu(row.title) : this.#fileMenu(row.title));
       return true;
     }
     if (this.tree.contains(target)) {
@@ -3814,41 +3827,93 @@ class App {
         h("button", { class: "btn flat", style: "margin: 0 var(--gapTight)", onclick: () => this.newFile("") }, "New File…"));
       return;
     }
-    this.#treeFocus = Math.min(this.#treeFocus, ws.files.length - 1);
     const current = ws.current?.path;
-    const rows = ws.files.map((path, i) => {
-      const slash = path.lastIndexOf("/");
+    const entries = this.#treeEntries();
+    if (!entries.some((e) => e.key === this.#treeFocus)) this.#treeFocus = entries[0].key;
+    const rows = entries.map((entry) => {
+      const folder = entry.kind === "folder";
       return h("div", {
-        class: `row${path === current ? " current" : ""}`,
+        class: `row${entry.key === current ? " current" : ""}`,
         role: "treeitem",
-        "aria-selected": String(path === current),
-        tabindex: i === this.#treeFocus ? "0" : "-1",
-        title: path,
+        "aria-level": String(entry.level + 1),
+        "aria-expanded": folder ? String(entry.open) : null,
+        "aria-selected": String(entry.key === current),
+        "data-folder": folder ? "" : null,
+        style: `--level: ${entry.level}`,
+        tabindex: entry.key === this.#treeFocus ? "0" : "-1",
+        title: entry.key,
         onclick: (e) => {
-          this.#treeFocus = i;
-          if (e.altKey) this.openToSide(path);  // VS Code's Alt+click: Open to the Side
-          else this.openFile(path);
+          this.#treeFocus = entry.key;
+          if (folder) this.#toggleFolder(entry.key);
+          else if (e.altKey) this.openToSide(entry.key);  // VS Code's Alt+click: Open to the Side
+          else this.openFile(entry.key);
         },
-        onkeydown: (e) => this.#treeKey(e, i),
+        onkeydown: (e) => this.#treeKey(e, entry),
       },
-      icon("file"),
-      h("span", { class: "name" }, slash < 0 ? "" : h("span", { class: "dim" }, path.slice(0, slash + 1)),
-        path.slice(slash + 1)),
-      path === ws.entry ? h("span", { class: "tag" }, "entry") : null);
+      icon(folder ? (entry.open ? "down" : "right") : "file"),
+      h("span", { class: "name" }, entry.name),
+      entry.key === ws.entry ? h("span", { class: "tag" }, "entry") : null);
     });
     this.#keepingFocus(this.tree, ".row", (row) => row.title, () => this.tree.replaceChildren(...rows));
   }
 
-  #treeKey(e, i) {
-    const files = this.workspace.files;
+  // The project's collapsed folders, as keys ("lib/").
+  #collapsedFolders() {
+    const root = this.workspace.root ?? "";
+    if (!this.#collapsed.has(root)) this.#collapsed.set(root, new Set());
+    return this.#collapsed.get(root);
+  }
+
+  // The tree's rows, top to bottom: at each level the folders, then the files, by name; a collapsed folder's rows
+  // left out. Each is {kind, key, name, level, open}.
+  #treeEntries() {
+    const top = { folders: new Map(), files: [] };
+    for (const path of this.workspace.files) {
+      let node = top;
+      for (const part of path.split("/").slice(0, -1)) {
+        if (!node.folders.has(part)) node.folders.set(part, { folders: new Map(), files: [] });
+        node = node.folders.get(part);
+      }
+      node.files.push(path);
+    }
+    const collapsed = this.#collapsedFolders();
+    const entries = [];
+    const walk = (node, prefix, level) => {
+      for (const name of [...node.folders.keys()].sort()) {
+        const key = `${prefix}${name}/`;
+        const open = !collapsed.has(key);
+        entries.push({ kind: "folder", key, name, level, open });
+        if (open) walk(node.folders.get(name), key, level + 1);
+      }
+      for (const path of [...node.files].sort()) entries.push({ kind: "file", key: path, name: baseName(path), level });
+    };
+    walk(top, "", 0);
+    return entries;
+  }
+
+  // Collapses an open folder, or opens a collapsed one (`open` forces either), and keeps its row focused.
+  #toggleFolder(key, open = this.#collapsedFolders().has(key)) {
+    const collapsed = this.#collapsedFolders();
+    if (open) collapsed.delete(key);
+    else collapsed.add(key);
+    this.#treeFocus = key;
+    const hadFocus = this.tree.contains(document.activeElement);
+    this.renderSide();
+    if (hadFocus) this.#treeRow()?.focus();
+  }
+
+  // The tree's keys (the APG's tree view): Up and Down, Home and End move; Right opens a folder or enters it, Left
+  // collapses it or goes to the folder above; Enter or Space opens a file or toggles a folder.
+  #treeKey(e, entry) {
     if (e.key === "Escape" && this.narrow.matches && this.sideOpen) {
       e.preventDefault();
       this.toggle("side");
       return;
     }
-    if (e.key === "Delete") {
+    const folder = entry.kind === "folder";
+    if (e.key === "Delete" && !folder) {
       e.preventDefault();
-      this.trashFile(files[i]);
+      this.trashFile(entry.key);
       return;
     }
     // Undo, with the tree's focus, takes back a move to the trash while its toast shows.
@@ -3857,15 +3922,36 @@ class App {
       this.#undoTrash();
       return;
     }
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: files.length - 1 }[e.key];
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      this.openFile(files[i]);
+      if (folder) this.#toggleFolder(entry.key);
+      else this.openFile(entry.key);
       return;
     }
-    if (to === undefined || to < 0 || to >= files.length) return;
+    const entries = this.#treeEntries();
+    const i = entries.findIndex((x) => x.key === entry.key);
+    let to;
+    if (e.key === "ArrowRight") {
+      if (folder && !entry.open) {
+        e.preventDefault();
+        this.#toggleFolder(entry.key, true);
+        return;
+      }
+      if (folder && entries[i + 1]?.level > entry.level) to = i + 1;
+    } else if (e.key === "ArrowLeft") {
+      if (folder && entry.open) {
+        e.preventDefault();
+        this.#toggleFolder(entry.key, false);
+        return;
+      }
+      const parent = entry.key.replace(/[^/]+\/?$/, "");
+      if (parent) to = entries.findIndex((x) => x.key === parent);
+    } else {
+      to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: entries.length - 1 }[e.key];
+    }
+    if (to === undefined || to < 0 || to >= entries.length) return;
     e.preventDefault();
-    this.#treeFocus = to;
+    this.#treeFocus = entries[to].key;
     const rows = this.tree.querySelectorAll(".row");
     rows[i].tabIndex = -1;
     rows[to].tabIndex = 0;

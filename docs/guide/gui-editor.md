@@ -16,7 +16,7 @@ The window holds the files, the code, the console, and the server's state.
 |---|---|
 | Top bar | Play and its ▾ Play Options menu. Play reads Update while a piece plays. Stop. Page, while the piece serves a page. The command center: the project's name; opens Go to File. Split Editor, Side Bar, and Panel buttons |
 | Banner | Under the top bar, only while the server or the client has stopped. The reason, and Retry or Restart |
-| Side bar | Two views, Files and Search, as tabs at its top. Files: the project's name, then its files as one list, folder paths dimmed, current file highlighted, entry file tagged `entry`. Search: Find in Files |
+| Side bar | Two views, Files and Search, as tabs at its top. Files: the project's name, then its folders and files as a tree, folders first at each level, current file highlighted, entry file tagged `entry`. A click on a folder, or Right and Left, opens and collapses it. Search: Find in Files |
 | Tab bar | One tab per document, plus the page's tab. A dot replaces the close button while a file has unsaved changes. A middle click closes a tab |
 | Code | The file, with line numbers, a margin for marks and problems, and fold chevrons |
 | Panel | Console and Problems (with a count). Drag its top edge to resize it. Maximize Panel fills the window with it |
@@ -26,7 +26,7 @@ In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the 
 
 The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux it is a bar inside the window. On macOS it is the system's menu bar, which adds the Espresso and Window menus. A menu item shows its key in the current scheme when that key is a single chord.
 
-Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
+Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file or a folder in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
 
 - In a file's context menu: Open to the Side, Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
 - In the code's context menu: Rename Symbol….

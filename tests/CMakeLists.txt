@@ -158,6 +158,18 @@ if(ESPRESSO_CHROME)
         set(EDITOR_WEB "file://${PROJECT_SOURCE_DIR}/src/apps/editor/web")
         set(EXAMPLES "${PROJECT_SOURCE_DIR}/examples")
         set(editorPages "${CMAKE_CURRENT_BINARY_DIR}/editor")
+        # The window's connect-src, from the app's content security policy (tauri.conf.json): what the app may fetch,
+        # the page may fetch, so a fetch the app's policy blocks (its own docs/, say) fails here too. The app's own
+        # files ('self') are the editor's folder, here a file: URL. Only connect-src: the page's own scripts are inline.
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/tauri.conf.json")
+        file(READ "${PROJECT_SOURCE_DIR}/src/apps/editor/src-tauri/tauri.conf.json" tauriConfig)
+        string(JSON appPolicy GET "${tauriConfig}" app security csp)
+        string(REGEX MATCH "connect-src[^;]*" EDITOR_CONNECT_SRC "${appPolicy}")
+        if(NOT EDITOR_CONNECT_SRC)
+            message(FATAL_ERROR "tauri.conf.json's content security policy has no connect-src")
+        endif()
+        string(REPLACE "'self'" "'self' file:" EDITOR_CONNECT_SRC "${EDITOR_CONNECT_SRC}")
         configure_file(editor/editor_test.html.in "${editorPages}/editor_test.html" @ONLY)
         espresso_add_browser_test("editor: the window opens, edits, saves, plays, and keys each scheme (tauri-editor.md 5.2, 5.3)"
             "${editorPages}/editor_test.html" editor WINDOW 1280,800 BUDGET 20000)

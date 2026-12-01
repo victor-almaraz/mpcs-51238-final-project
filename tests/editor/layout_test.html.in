@@ -72,7 +72,7 @@
     const fail = (ok, what) => check(ok, `${state}: ${what}`);
 
     // Bars, by role.
-    const bars = { ".top": u.bar, ".side .title": u.bar, ".tabs": u.bar, ".panel .bar": u.bar, ".page .bar": u.bar,
+    const bars = { ".top": u.bar, ".side .bar": u.bar, ".side .title": u.row, ".tabs": u.bar, ".panel .bar": u.bar, ".page .bar": u.bar,
                    ".banner": u.bar, ".status": u.statusHeight };
     for (const [selector, height] of Object.entries(bars)) {
       for (const bar of all(selector)) {
@@ -130,6 +130,7 @@
       }
     };
     inset(".top");
+    inset(".side .bar");
     inset(".side .title");
     inset(".tree .row");
     inset(".tab");

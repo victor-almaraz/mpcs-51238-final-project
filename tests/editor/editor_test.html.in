@@ -9,6 +9,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- The app's connect-src (tests/CMakeLists.txt): what the window may fetch. -->
+<meta http-equiv="Content-Security-Policy" content="@EDITOR_CONNECT_SRC@">
 <title>editor</title>
 <link rel="stylesheet" href="@EDITOR_WEB@/editor.css">
 <script type="importmap">
@@ -1331,7 +1333,7 @@
     // Preferences (Mod+,): rows applied as they change.
     chord("Mod-,");
     check(text(".dialog h2") === "Preferences" && [...document.querySelectorAll(".preferences .pref > span:first-child")]
-      .map((e) => e.textContent).join() === "Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save,"
+      .map((e) => e.textContent).join() === "Theme,Key Scheme,Interface Size,Word Wrap,Code Size,Crossfade,Quantize,Update on Save,"
         + "Output Device,Input Device,Sample Rate,Block Size",
           "Preferences lists its rows: " + [...document.querySelectorAll(".preferences .pref")].map((e) => e.textContent));
     const wrap = [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith("Word Wrap"))
@@ -1339,6 +1341,20 @@
     wrap.click();
     check(app.preferences.wrap && app.view.contentDOM.classList.contains("cm-lineWrapping"), "a switch applies at once");
     wrap.click();
+    // Theme: Carbon by default; a standard editor theme recolors the window and the code at once, and is kept.
+    const themeChoice = [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith("Theme"))
+      .querySelector("select");
+    check([...themeChoice.options].map((o) => o.textContent).join() === "Carbon,Dark Modern,Light Modern,Solarized Dark,Solarized Light,Monokai"
+          && themeChoice.value === "carbon" && !document.documentElement.dataset.theme, "Carbon is the default theme, among the standard ones");
+    const shade = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim().toLowerCase();
+    themeChoice.value = "solarized-light";
+    themeChoice.dispatchEvent(new Event("change", { bubbles: true }));
+    check(document.documentElement.dataset.theme === "solarized-light" && shade("--window") === "#fdf6e3" && shade("--codeSpecialForm") === "#859900",
+          "Solarized Light recolors the window and the code: " + shade("--window"));
+    check(JSON.parse(localStorage.getItem("espresso.preferences")).theme === "solarized-light", "and is kept");
+    themeChoice.value = "carbon";
+    themeChoice.dispatchEvent(new Event("change", { bubbles: true }));
+    check(!document.documentElement.dataset.theme && shade("--window") === "#101010", "Carbon again");
     // Audio: the server's devices, then a choice restarts the editor's server with it.
     const audioRow = (title) => [...document.querySelectorAll(".preferences .pref")].find((r) => r.textContent.startsWith(title))
       .querySelector("select");
@@ -1414,20 +1430,48 @@
     check(rows[0].startsWith("drone") && rows.at(-1).startsWith("Clear Recent Folders"), "Open Recent lists the folders: " + rows);
     key("Escape");
 
-    // Find in Files: the panel's Search view, its matches by file; a match opens where it is.
+    // Find in Files: the side bar's Search view (VS Code's), beside Files; the panel has no search. Its matches by
+    // file, searched as the field is typed in; a file's row folds its matches; a match opens where it is.
     app.view.dispatch({ selection: { anchor: 0 } });
     chord("Mod-Shift-f");
-    const search = document.querySelector(".search");
-    check(!search.hidden && document.activeElement === search.querySelector(".field"), "Mod+Shift+F opens Search, its field focused");
+    const search = document.querySelector(".side .search");
+    check(search && !search.hidden && document.activeElement === search.querySelector(".field"),
+          "Mod+Shift+F opens the side bar's Search, its field focused");
+    check(document.querySelector(".side .files").hidden && document.querySelector("#side-tab-search").getAttribute("aria-selected") === "true",
+          "Search's tab is the side bar's selected one, in place of Files");
+    check(!document.querySelector(".panel .search") && !document.querySelector('.panel [data-view="search"]'), "the panel has no Search");
+    check(search.querySelector(".replace").hidden && search.querySelector(".toggle").getAttribute("aria-expanded") === "false",
+          "the replace field is hidden until its toggle shows it");
     const sfield = search.querySelector(".field");
     sfield.value = "module";
-    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
-    await until(() => search.querySelector(".hit"), "the matches");
+    sfield.dispatchEvent(new Event("input", { bubbles: true }));
+    await until(() => search.querySelector(".hit"), "the matches, a moment after the typing");
     check(/^\d+ results? in \d+ files?$/.test(search.querySelector(".count").textContent), "a count: " + search.querySelector(".count").textContent);
     check(search.querySelector(".hit mark")?.textContent.toLowerCase() === "module", "each match is marked");
-    const toneHit = [...search.querySelectorAll(".file")].find((f) => f.textContent.startsWith("lib/tone.lisp")).nextElementSibling;
-    toneHit.click();
+    const toneFile = () => [...search.querySelectorAll(".file")].find((f) => f.title === "lib/tone.lisp");
+    check(toneFile()?.querySelector(".name").textContent === "tone.lisp" && toneFile().querySelector(".dim").textContent === "lib",
+          "a file's row names the file, its folder dimmed: " + toneFile()?.textContent);
+    const tally = Number(toneFile().querySelector(".tally").textContent);
+    check(tally > 0 && toneFile().parentElement.querySelectorAll(".hit").length === tally, "and counts its matches, listed under it");
+    toneFile().click();
+    await until(() => toneFile()?.parentElement.querySelectorAll(".hit").length === 0, "a click on a file's row folds its matches");
+    toneFile().click();
+    await until(() => toneFile()?.parentElement.querySelectorAll(".hit").length === tally, "a second unfolds them");
+    // Match Whole Word: "modul" is in "module", but no word of the project is "modul".
+    sfield.value = "modul";
+    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    await until(() => search.querySelector(".hit"), "the matches of a part of a word");
+    search.querySelector('[aria-label="Match Whole Word"]').click();
+    await until(() => search.querySelector(".count").textContent === "No results", "Match Whole Word finds whole words only");
+    search.querySelector('[aria-label="Match Whole Word"]').click();
+    sfield.value = "module";
+    sfield.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true }));
+    await until(() => toneFile(), "the matches again");
+    toneFile().nextElementSibling.click();
     await until(() => tab("tone.lisp")?.classList.contains("current"), "a match opens its file");
+    app.runCommand("showFiles");
+    check(!document.querySelector(".side .files").hidden && search.hidden && document.activeElement?.closest(".tree"),
+          "Show Files goes back to the files, a row focused");
 
     // Close Folder; then the project again, for what follows.
     await app.close(app.workspace.documentOf("copy.lisp").id);
@@ -1730,7 +1774,7 @@
     check(app.panelView === "problems" && document.activeElement.dataset.view === "problems", "the arrows move between the views");
     check([...document.querySelectorAll(".panel .view")].filter((t) => t.tabIndex === 0).length === 1, "the views are one Tab stop");
     app.runCommand("findInFiles");
-    const search = document.querySelector(".search");
+    const search = document.querySelector(".side .search");
     search.querySelector(".field").value = "module";
     await app.search.run();
     const hits = [...search.querySelectorAll(".hit")];
@@ -1745,8 +1789,11 @@
     app.view.dispatch({ changes: { from: app.view.state.doc.length, insert: "\n; zzq1 zzq2\n" } });
     search.querySelector(".field").value = "zzq(\\d)";
     search.querySelector('[aria-label="Regular Expression"]').click();
+    search.querySelector(".toggle").click();
+    check(!search.querySelector(".replace").hidden && document.activeElement === search.querySelector('[aria-label="Replace"]'),
+          "the toggle shows the replace field, focused");
     search.querySelector('[aria-label="Replace"]').value = "found-$1";
-    search.querySelector(".btn").click();
+    search.querySelector(".replace .btn").click();
     await until(() => text(".toast").startsWith("Replaced"), "Replace All");
     check(text(".toast").startsWith("Replaced 2 matches in 1 file"), "Replace All says what it did: " + text(".toast"));
     check(app.view.state.doc.toString().endsWith("; found-1 found-2\n"), "with the groups: " + JSON.stringify(app.view.state.doc.toString().slice(-30)));
@@ -1756,6 +1803,8 @@
     app.runCommand("undo");
     app.runCommand("undo");
     check(app.view.state.doc.toString() === before, "Undo takes the replacement and the test's line back");
+    search.querySelector(".toggle").click();
+    app.showSideView("files", false);
     app.showPanelView("console");
 
     // Tabs: Ctrl+Tab and Alt+1; Focus Next Part.
@@ -2480,6 +2529,8 @@
 
   async function screenshot(state) {
     await until(() => text(".status").includes("espresso-server"), "the status");
+    const theme = new URLSearchParams(window.location.search).get("theme");  // a state in one of Preferences' themes
+    if (theme) app.setTheme(theme);
     if (state === "empty") return;
     [...document.querySelectorAll(".empty button")].find((b) => b.textContent === "Open Folder…").click();
     await until(() => row("loops.lisp"), "the files");

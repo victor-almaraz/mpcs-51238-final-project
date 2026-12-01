@@ -81,6 +81,7 @@ export const commandTable = [
   { name: "toggleStatusBar", label: "Toggle Status Bar", menu: "View", menuLabel: "Status Bar" },
   { name: "showConsole", label: "Show Console", menu: "View" },
   { name: "showProblems", label: "Show Problems", menu: "View" },
+  { name: "showFiles", label: "Show Files", menu: "View" },
   { name: "showSearch", label: "Show Search", menu: "View" },
   { name: "showPage", label: "Show Page", menu: "View" },
   { name: "clearConsole", label: "Clear Console", menu: "View" },

@@ -40,6 +40,9 @@ const layoutKey = "espresso.layout";
 const projectsFolderKey = "espresso.projectsFolder";  // where New Project and Open Example last made a folder
 const recentProjectsKey = "espresso.recentProjects";  // the folders opened, the last first (Open Recent…)
 const runKey = "espresso.run";
+// Preferences' themes (editor.css): Carbon, the default, then standard editor themes.
+const themes = [["carbon", "Carbon"], ["dark-modern", "Dark Modern"], ["light-modern", "Light Modern"],
+  ["solarized-dark", "Solarized Dark"], ["solarized-light", "Solarized Light"], ["monokai", "Monokai"]];
 const preferencesKey = "espresso.preferences";  // word wrap, the code's size, the interface size, audio (patterns.md §23.5)
 const codeSizes = { least: 8, most: 32, normal: 14 };
 const schemeKey = "espresso.keys";
@@ -89,12 +92,13 @@ class App {
    * The Preferences dialog's settings. `audio` is the editor's server's device, sample rate, and block size;
    * an empty name or a 0 is the server's default (the system's device, 48 kHz, 256 samples).
    */
-  preferences = { wrap: false, codeSize: codeSizes.normal, interfaceSize: 1,
+  preferences = { theme: "carbon", wrap: false, codeSize: codeSizes.normal, interfaceSize: 1,
     audio: { output: "", input: "", sampleRate: 0, blockSize: 0 } };
   /** The audio devices the server lists ({outputs, inputs}), once Preferences has asked for them. */
   audioDevices = null;
   fullscreen = false;
   panelView = "console";
+  sideView = "files";
   maximized = false;
   filter = "";
   /** The key scheme (schemes.js): "cua" by default (design-guide.md §8.3). */
@@ -128,6 +132,8 @@ class App {
         // A damaged entry keeps the defaults.
       }
     }
+    if (this.layout.sideView === "search") this.sideView = "search";
+    this.#applyTheme();
     const saved = localStorage.getItem(schemeKey);
     if (schemes[saved]) this.scheme = saved;
     this.#chords = chordTable(this.scheme);
@@ -190,9 +196,33 @@ class App {
 
     this.banner = h("div", { class: "banner", role: "status", hidden: true });
 
+    // The side bar's views, Files and Search, as tabs at its top (VS Code's Explorer and Search views).
     this.sideTitle = h("div", { class: "title" });
     this.tree = h("div", { class: "tree", role: "tree", "aria-label": "Project Files" });
-    this.side = h("nav", { class: "side", "aria-label": "Project" }, this.sideTitle, this.tree);
+    this.filesView = h("div", { class: "files", role: "tabpanel", id: "side-files", "aria-labelledby": "side-tab-files" },
+      this.sideTitle, this.tree);
+    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location),
+      replaceAll: async (edits) => {
+        const { changes, files } = await this.#applyEdits(edits, "input.replace");
+        this.notify(changes === 0 ? "Nothing to replace" : `Replaced ${counted(changes, "match", "matches")} in ${counted(files, "file")}`);
+      } });
+    this.search.element.setAttribute("role", "tabpanel");
+    this.search.element.id = "side-search";
+    this.search.element.setAttribute("aria-labelledby", "side-tab-search");
+    this.sideTabs = [["files", "Files"], ["search", "Search"]].map(([name, label]) => h("button", {
+      class: "view", role: "tab", "data-view": name, id: `side-tab-${name}`, "aria-controls": `side-${name}`,
+      onclick: () => this.showSideView(name),
+      onkeydown: (e) => {
+        const to = { ArrowRight: "search", ArrowLeft: "files", Home: "files", End: "search" }[e.key];
+        if (!to) return;
+        e.preventDefault();
+        this.showSideView(to, false);
+        this.sideTabs.find((t) => t.dataset.view === to).focus();
+      },
+    }, h("span", { class: "label", "data-label": label }, label)));
+    this.side = h("nav", { class: "side", "aria-label": "Side Bar" },
+      h("div", { class: "bar" }, h("div", { class: "views", role: "tablist", "aria-label": "Side Bar" }, this.sideTabs)),
+      this.filesView, this.search.element);
 
     this.tabs = h("div", { class: "tabs", role: "tablist", "aria-label": "Open Files" });
     // A wheel scrolls the strip across, as a mouse has no horizontal wheel.
@@ -232,11 +262,6 @@ class App {
     this.logView = h("div", { class: "log", role: "log", "aria-label": "Console", id: "panel-console" });
     this.problemsView = h("div", { class: "log", role: "listbox", "aria-label": "Problems", id: "panel-problems" });
     roving(this.problemsView, ".problem", (row) => row.click());
-    this.search = new SearchView({ texts: () => this.#projectTexts(), goTo: (location) => this.goTo(location),
-      replaceAll: async (edits) => {
-        const { changes, files } = await this.#applyEdits(edits, "input.replace");
-        this.notify(changes === 0 ? "Nothing to replace" : `Replaced ${counted(changes, "match", "matches")} in ${counted(files, "file")}`);
-      } });
     this.problemsBadge = h("span", { class: "badge", hidden: true });
     // The panel's views as tabs (the APG's tabs): one Tab stop, the arrows between them.
     const viewTab = (name, label, ...extra) => h("button", {
@@ -253,8 +278,7 @@ class App {
         this.panelTabs[names.indexOf(next)].focus();
       },
     }, h("span", { class: "label", "data-label": label }, label), ...extra);
-    this.panelTabs = [viewTab("console", "Console"), viewTab("problems", "Problems", this.problemsBadge),
-      viewTab("search", "Search")];
+    this.panelTabs = [viewTab("console", "Console"), viewTab("problems", "Problems", this.problemsBadge)];
     this.filterField = h("input", {
       class: "filter", type: "search", placeholder: "Filter messages", "aria-label": "Filter Messages",
       oninput: () => {
@@ -273,7 +297,7 @@ class App {
           this.clearButton = iconButton("clear", "Clear Console", () => this.clearLog()),
           this.maxButton,
           this.panelClose = iconButton("close", "Close Panel", () => this.toggle("panel")))),
-      this.logView, this.problemsView, this.search.element);
+      this.logView, this.problemsView);
 
     this.content = h("div", { class: "content", role: "main" }, this.tabs, this.editorHost, this.panel);
     this.mainArea = h("div", { class: "main" }, this.side, this.content);
@@ -433,7 +457,7 @@ class App {
     this.page.pending = "front";  // a project's first page opens by itself
     // A folder the user opens shows its files, the side bar opened for them, unless focus went elsewhere meanwhile
     // (a file opened).
-    this.#showSide();
+    this.showSideView("files", false);
     const lost = focusLost() || document.activeElement === focused;
     if (lost) this.#treeRow()?.focus();
     if (!same) {
@@ -613,7 +637,7 @@ class App {
 
   /** Shows the side bar with `path`'s row focused. */
   revealInSideBar(path) {
-    this.#showSide();
+    this.showSideView("files", false);
     const i = this.workspace.files.indexOf(path);
     if (i < 0) return;
     this.#treeFocus = i;
@@ -1248,11 +1272,11 @@ class App {
     return found;
   }
 
-  /** Find in Files…: the panel's Search view, with the selection in its field. */
+  /** Find in Files…: the side bar's Search view, with the selection in its field. */
   findInFiles(doc) {
     if (this.workspace.root === null) return;
     const selected = doc ? doc.state.sliceDoc(doc.state.selection.main.from, doc.state.selection.main.to) : "";
-    this.showPanelView("search");
+    this.showSideView("search", false);
     this.search.focus(selected.includes("\n") ? "" : selected);
     if (selected && !selected.includes("\n")) this.search.run();
   }
@@ -2345,6 +2369,11 @@ class App {
     return this.tree.querySelector('[tabindex="0"]') ?? this.tree.querySelector(".row");
   }
 
+  // What takes focus in the side bar: the tree's row, or the search field.
+  #sideFocus() {
+    return this.sideView === "search" ? this.search.field : this.#treeRow();
+  }
+
   /** Whether the side bar shows: as a column, or over the code in a narrow window. */
   get sideShown() {
     return this.narrow.matches ? this.sideOpen : this.layout.side;
@@ -2371,7 +2400,7 @@ class App {
     });
     // The side bar shown over the code takes focus; shown from a control that is gone now (the empty state's Show
     // Side Bar), its files do.
-    if (region === "side" && this.sideShown && (overlay || focusLost())) this.#treeRow()?.focus();
+    if (region === "side" && this.sideShown && (overlay || focusLost())) this.#sideFocus()?.focus();
     else if (overlay && !this.sideShown) this.#focusContent();
   }
 
@@ -2387,7 +2416,29 @@ class App {
     this.renderLayout();
   }
 
-  /** Shows the panel's "console", "problems", or "search" view, opening the panel. */
+  /**
+   * Shows the side bar's "files" or "search" view, opening the side bar; with `focus`, its tree's row or the
+   * search field takes focus.
+   */
+  showSideView(name, focus = true) {
+    this.sideView = name;
+    this.layout.sideView = name;
+    localStorage.setItem(layoutKey, JSON.stringify(this.layout));
+    this.#showSide();
+    this.renderSideView();
+    if (focus) this.#sideFocus()?.focus();
+  }
+
+  renderSideView() {
+    for (const tab of this.sideTabs) {
+      tab.setAttribute("aria-selected", String(tab.dataset.view === this.sideView));
+      tab.tabIndex = tab.dataset.view === this.sideView ? 0 : -1;
+    }
+    this.filesView.hidden = this.sideView !== "files";
+    this.search.element.hidden = this.sideView !== "search";
+  }
+
+  /** Shows the panel's "console" or "problems" view, opening the panel. */
   showPanelView(name) {
     this.panelView = name;
     if (!this.layout.panel) this.toggle("panel");
@@ -2598,7 +2649,8 @@ class App {
     reopenClosed: () => this.reopenClosed(),
     closeFolder: () => this.closeFolder(),
     findInFiles: (doc) => this.findInFiles(doc),
-    showSearch: () => this.showPanelView("search"),
+    showSearch: () => this.showSideView("search"),
+    showFiles: () => this.showSideView("files"),
     focusNextPart: () => this.#focusPart(1),
     focusPreviousPart: () => this.#focusPart(-1),
     switchBuffer: () => this.openPicker(""),
@@ -2853,7 +2905,7 @@ class App {
   #focusPart(direction) {
     const parts = [
       this.sideShown && !this.side.hidden
-        ? this.#treeRow() : null,
+        ? this.#sideFocus() : null,
       this.layout.tabs ? this.tabs.querySelector('.tab[tabindex="0"]') ?? this.tabs.querySelector(".tab") : null,
       this.page.current ? this.pageFrame : this.workspace.current?.reference ? this.workspace.current.referenceView.scroller
         : this.workspace.current ? this.view.contentDOM : this.empty.querySelector("button"),
@@ -2903,6 +2955,19 @@ class App {
    * Interface Size: the whole window's scale (the webview's zoom), for large text; GNOME's text scaling does not
    * reach a webview's pixels (WCAG 1.4.4).
    */
+  /** Preferences' Theme: Carbon, or one of the standard editor themes of editor.css (`themes`). */
+  setTheme(name) {
+    this.preferences.theme = themes.some(([n]) => n === name) ? name : "carbon";
+    this.#keepPreferences();
+    this.#applyTheme();
+  }
+
+  #applyTheme() {
+    const theme = this.preferences.theme ?? "carbon";
+    if (theme === "carbon") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
+  }
+
   setInterfaceSize(scale) {
     this.preferences.interfaceSize = Number(scale);
     this.#keepPreferences();
@@ -2985,6 +3050,7 @@ class App {
     const content = h("div", { class: "preferences" },
       h("h3", {}, "Editor"),
       h("div", { class: "group" },
+        row("Theme", select(themes, this.preferences.theme ?? "carbon", (v) => this.setTheme(v))),
         row("Key Scheme", select(schemeNames.map((n) => [n, schemes[n].label]), this.scheme, (v) => this.setScheme(v))),
         row("Interface Size", select([[1, "100%"], [1.25, "125%"], [1.5, "150%"], [1.75, "175%"], [2, "200%"]],
           this.preferences.interfaceSize ?? 1, (v) => this.setInterfaceSize(v))),
@@ -3153,6 +3219,7 @@ class App {
     this.renderStatus();
     this.renderTitle();
     this.renderPanelView();
+    this.renderSideView();
   }
 
   renderPanelView() {
@@ -3162,7 +3229,6 @@ class App {
     }
     this.logView.hidden = this.panelView !== "console";
     this.problemsView.hidden = this.panelView !== "problems";
-    this.search.element.hidden = this.panelView !== "search";
     this.filterField.hidden = this.panelView !== "console";
     this.clearButton.hidden = this.panelView !== "console";
   }

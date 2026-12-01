@@ -42,7 +42,7 @@ export function menuLayout(mac = isMac) {
     // as check items, in a submenu of their own (VS Code's Appearance), top to bottom.
     { label: "View", items: [{ submenu: "Appearance", items: ["toggleTopBar", "toggleFileList", "toggleTabBar",
       "toggleConsole", "toggleStatusBar", "toggleFullscreen"] }, separator,
-    "showConsole", "showProblems", "showSearch", "showPage", separator, "zoomIn", "zoomOut", "resetZoom", separator,
+    "showFiles", "showSearch", "showConsole", "showProblems", "showPage", separator, "zoomIn", "zoomOut", "resetZoom", separator,
     "toggleWordWrap", { submenu: "Folding", items: ["fold", "unfold", "foldAll", "unfoldAll"] }] },
     { label: "Go", items: ["back", "forward", "nextBuffer", "previousBuffer", separator, "switchBuffer", "showAllCommands",
       "goToLine", "goToDefinition", "goToMatchingBracket", separator, "nextProblem", "previousProblem", separator,

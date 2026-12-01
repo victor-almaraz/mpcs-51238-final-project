@@ -16,10 +16,10 @@ The window holds the files, the code, the console, and the server's state.
 |---|---|
 | Top bar | Play and its ▾ Play Options menu. Play reads Update while a piece plays. Stop. Page, while the piece serves a page. The command center: the project's name; opens Go to File. Side Bar and Panel buttons |
 | Banner | Under the top bar, only while the server or the client has stopped. The reason, and Retry or Restart |
-| Side bar | The project's files as one list. Folders dimmed, current file highlighted, entry file tagged `entry` |
+| Side bar | Two views, Files and Search, as tabs at its top. Files: the project's name, then its files as one list, folder paths dimmed, current file highlighted, entry file tagged `entry`. Search: Find in Files |
 | Tab bar | One tab per document, plus the page's tab. A dot replaces the close button while a file has unsaved changes. A middle click closes a tab |
 | Code | The file, with line numbers, a margin for marks and problems, and fold chevrons |
-| Panel | Console, Problems (with a count), and Search. Drag its top edge to resize it. Maximize Panel fills the window with it |
+| Panel | Console and Problems (with a count). Drag its top edge to resize it. Maximize Panel fills the window with it |
 | Status bar | The server, tempo and beat, plan, problems, cursor line and column, and key scheme |
 
 In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the panel. The top bar's buttons do the same. View → Appearance shows or hides each part: Top Bar, Side Bar, Tab Bar, Panel, and Status Bar, and holds Fullscreen. With the top bar hidden, Play, Stop, and Go to File stay in the menus and on their keys. With the tab bar hidden, Go → Go to File, Next Editor, and Previous Editor switch between the files and the page. In a window 1000 pixels wide or less, the side bar opens over the code and closes when a file opens. At 640 pixels or less, the editor hides the command center, the button labels, and some status items. The window keeps its layout between sessions.
@@ -137,7 +137,7 @@ Complete names, fold forms, search, and jump to definitions as you write.
 
 - **Completion.** As you type a word, the editor offers completions. They come from the names bound around the cursor, the definitions in the open files and the standard library, and the language's forms, builtins, and primitives. After a `:`, it offers the keywords that the call accepts. These are a primitive's parameters and ports, the `:initarg`s of the class that a `make` call specifies, or a function's `&key` parameters. After a choice parameter, it offers that parameter's choices. In the CUA and Vim schemes, Ctrl+Space opens the completions.
 - **Folding.** A list, a vector, or a `#| |#` comment that spans several lines can be folded. Use the chevron beside its first line, or View → Folding: Fold, Unfold, Fold All, and Unfold All.
-- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… searches the project in the panel's Search view. It searches open files as they are in the editor, including unsaved changes. Its Replace field and Replace All put the replacement in place of every match in the project. With Regular Expression, `$1` and the like in the replacement stand for the match's groups. A file that is not open opens in a tab, and every changed file stays unsaved until it is saved, so Undo takes a file's replacements back.
+- **Find and replace.** Find… opens a bar over the code with Match Case, Match Whole Word, and Regular Expression options. Find and Replace… adds a replace row. Find in Files… opens the side bar's Search view. A selection on one line goes into its field and is searched at once. Otherwise the search runs as you type, with Match Case, Match Whole Word, and Regular Expression options. It searches open files as they are in the editor, including unsaved changes. The matches are listed under their files; a click on a file's row folds or unfolds its matches, and a click on a match opens it. View → Show Files and Show Search switch the side bar's view. The arrow before the field shows the Replace field: Replace All puts the replacement in place of every match in the project. With Regular Expression, `$1` and the like in the replacement stand for the match's groups. A file that is not open opens in a tab, and every changed file stays unsaved until it is saved, so Undo takes a file's replacements back.
 - **Go to File…** (the command center) finds a file by name. In its field, `name:12` opens the file at line 12, `:12` goes to line 12 of the current file, `@` lists the current file's definitions, and `>` lists the commands.
 - **Go to Definition** (F12) goes to the definition of the name at the cursor. It searches the open files first, then the rest of the project. A name defined by the standard library opens the library file's source, read-only, at its definition. For a name built into the language, a toast says so. Back and Forward move through the places visited.
 - **Look Up** (Shift+F1, the code's context menu, or Help → Look Up) shows the reference entry of the name at the cursor, or of the selected name, in a box at the name. For a form, a builtin, or a primitive, the box shows its signature and meaning from the language reference, or, for a primitive that the reference does not list, a signature from the primitive's parameters. For a function or class of the standard library, it shows the library reference's entry, or else the line that defines it. For one of the project, it shows the line that defines it. Every form and builtin has an example in the box. The box's buttons open the reference at the entry's section, copy the example, and go to the definition. Escape, an edit, or moving the cursor off the name closes it.
@@ -221,10 +221,11 @@ The Selection menu shows its own keys beside its items.
 
 ## Preferences
 
-Preferences set the key scheme, word wrap, the sizes of the interface and the code, how Play swaps a piece, and the server's audio devices, sample rate, and block size. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
+Preferences set the theme, the key scheme, word wrap, the sizes of the interface and the code, how Play swaps a piece, and the server's audio devices, sample rate, and block size. Open Preferences with Ctrl+, (the menu item is Settings… on macOS). Changes apply immediately.
 
 | Group | Setting | Choices | Default |
 |---|---|---|---|
+| Editor | Theme | Carbon, Dark Modern, Light Modern, Solarized Dark, Solarized Light, Monokai | Carbon |
 | Editor | Key Scheme | CUA, Emacs, Vim, nano | CUA |
 | Editor | Interface Size | 100% to 200% | 100% |
 | Editor | Word Wrap | On, Off | Off |

@@ -76,6 +76,78 @@
   --key: 20px;             /* a key cap */
 }
 
+/* Preferences' Theme: Carbon, the default (above), or a standard editor theme, set as <html data-theme>. Each takes
+   its colors from the theme's published files: VS Code's dark_modern.json and light_modern.json (with dark_plus,
+   light_plus, dark_vs, light_vs for the code), the Solarized palette (ethanschoonover.com/solarized), and VS Code's
+   monokai-color-theme.json. Colors those files leave to the editor's defaults (a hover, a dialog's edge) are steps
+   of the theme's own colors, marked "derived". */
+:root[data-theme="dark-modern"] {
+  color-scheme: dark;
+  --chrome: #181818; --side: #181818; --window: #1f1f1f; --field: #313131;
+  --box: #1f1f1f; --boxRule: #3c3c3c; /* derived */
+  --tab: #181818; --tabHover: #2a2a2a; /* derived */ --tabActive: #3c3c3c; /* derived */ --onTabActive: #ffffff;
+  --tabLine: #0078d4; --lineCurrent: #282828; /* derived */ --selection: #264f78; /* derived */
+  --text: #cccccc; --bright: #ffffff; --secondary: #9d9d9d; --lineNumberText: #6e7681;
+  --statusBar: #181818; --statusBarText: #cccccc;
+  --accent: #0078d4; --accentHover: #026ec1; /* derived */ --onAccent: #ffffff; --accentText: #4daafc; --unsaved: #4daafc;
+  --success: #cccccc; --warn: #cca700; --error: #f85149; /* accent text, warn, error: derived */
+  --codeSpecialForm: #c586c0; --codeKeyword: #569cd6; --codeCall: #dcdcaa; --codeString: #ce9178;
+  --codeNumber: #b5cea8; --codeQuotedSymbol: #4fc1ff; --codeSymbol: #9cdcfe; --codeComment: #6a9955;
+}
+:root[data-theme="light-modern"] {
+  color-scheme: light;
+  --chrome: #f8f8f8; --side: #f8f8f8; --window: #ffffff; --field: #ffffff;
+  --box: #f8f8f8; --boxRule: #e5e5e5; /* derived */
+  --tab: #f8f8f8; --tabHover: #ededed; /* derived */ --tabActive: #e8e8e8; --onTabActive: #000000;
+  --tabLine: #005fb8; --lineCurrent: #f5f5f5; /* derived */ --selection: #add6ff; /* derived */
+  --text: #3b3b3b; --bright: #1f1f1f; --secondary: #6e7681; --lineNumberText: #6e7681;
+  --statusBar: #f8f8f8; --statusBarText: #3b3b3b;
+  --accent: #005fb8; --accentHover: #0258a8; /* derived */ --onAccent: #ffffff; --accentText: #005fb8; --unsaved: #005fb8;
+  --success: #3b3b3b; --warn: #895503; --error: #c72e0f; /* warn, error: derived */
+  --codeSpecialForm: #af00db; --codeKeyword: #0000ff; --codeCall: #795e26; --codeString: #a31515;
+  --codeNumber: #098658; --codeQuotedSymbol: #0070c1; --codeSymbol: #001080; --codeComment: #008000;
+}
+/* Solarized: base03 #002b36 … base3 #fdf6e3 and its eight accents. */
+:root[data-theme="solarized-dark"] {
+  color-scheme: dark;
+  --chrome: #00212b; --side: #00212b; /* derived */ --window: #002b36; --field: #073642;
+  --box: #073642; --boxRule: #0f4a5a; /* derived */
+  --tab: #00212b; --tabHover: #073642; --tabActive: #0f4a5a; /* derived */ --onTabActive: #93a1a1;
+  --tabLine: #268bd2; --lineCurrent: #073642; --selection: #0f4a5a; /* derived */
+  --text: #839496; --bright: #93a1a1; --secondary: #586e75; --lineNumberText: #586e75;
+  --statusBar: #073642; --statusBarText: #93a1a1;
+  --accent: #268bd2; --accentHover: #2f97e0; /* derived */ --onAccent: #fdf6e3; --accentText: #2aa198; --unsaved: #2aa198;
+  --success: #93a1a1; --warn: #b58900; --error: #dc322f;
+  --codeSpecialForm: #859900; --codeKeyword: #6c71c4; --codeCall: #268bd2; --codeString: #2aa198;
+  --codeNumber: #d33682; --codeQuotedSymbol: #cb4b16; --codeSymbol: #839496; --codeComment: #586e75;
+}
+:root[data-theme="solarized-light"] {
+  color-scheme: light;
+  --chrome: #eee8d5; --side: #eee8d5; --window: #fdf6e3; --field: #fdf6e3;
+  --box: #eee8d5; --boxRule: #d3cbb7; /* derived */
+  --tab: #eee8d5; --tabHover: #e4ddc8; --tabActive: #ddd6c1; /* derived */ --onTabActive: #073642;
+  --tabLine: #268bd2; --lineCurrent: #eee8d5; --selection: #e4ddc8; /* derived */
+  --text: #657b83; --bright: #073642; --secondary: #93a1a1; --lineNumberText: #93a1a1;
+  --statusBar: #eee8d5; --statusBarText: #586e75;
+  --accent: #268bd2; --accentHover: #1f7fc4; /* derived */ --onAccent: #fdf6e3; --accentText: #268bd2; --unsaved: #2aa198;
+  --success: #586e75; --warn: #b58900; --error: #dc322f;
+  --codeSpecialForm: #859900; --codeKeyword: #6c71c4; --codeCall: #268bd2; --codeString: #2aa198;
+  --codeNumber: #d33682; --codeQuotedSymbol: #cb4b16; --codeSymbol: #657b83; --codeComment: #93a1a1;
+}
+:root[data-theme="monokai"] {
+  color-scheme: dark;
+  --chrome: #1e1f1c; --side: #1e1f1c; --window: #272822; --field: #414339;
+  --box: #1e1f1c; --boxRule: #414339;
+  --tab: #1e1f1c; --tabHover: #3e3d32; --tabActive: #75715e; --onTabActive: #f8f8f2;
+  --tabLine: #f8f8f2; --lineCurrent: #3e3d32; --selection: #878b9180;
+  --text: #f8f8f2; --bright: #ffffff; --secondary: #90908a; --lineNumberText: #90908a;
+  --statusBar: #414339; --statusBarText: #f8f8f2;
+  --accent: #75715e; --accentHover: #88846f; --onAccent: #f8f8f2; --accentText: #66d9ef; --unsaved: #66d9ef;
+  --success: #f8f8f2; --warn: #e6db74; --error: #f92672;
+  --codeSpecialForm: #f92672; --codeKeyword: #ae81ff; --codeCall: #a6e22e; --codeString: #e6db74;
+  --codeNumber: #ae81ff; --codeQuotedSymbol: #fd971f; --codeSymbol: #f8f8f2; --codeComment: #88846f;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
 html, body { height: 100%; background: var(--window); color: var(--text); font: 13px/20px var(--ui); overflow: hidden; }
 button { font: inherit; color: inherit; }
@@ -155,9 +227,18 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .banner .btn { background: var(--tabHover); }
 .banner .btn:hover:not([disabled]) { background: var(--tabActive); }
 
-/* §3: the navigator. Its title shares the tab strip's height and the tabs' middle. */
+/* §3: the side bar: its views, Files and Search, as tabs on a bar the tab strip's height, drawn as the panel's are. */
 .side { background: var(--side); min-height: 0; display: grid; grid-template-rows: var(--bar) minmax(0, 1fr); }
-.side .title { display: flex; align-items: center; padding: calc(var(--bar) - var(--tabHeight)) var(--inset) 0; font-size: 12px;
+.side .bar { display: flex; align-items: stretch; padding: 0 var(--inset); }
+.side .views { display: flex; align-items: stretch; gap: var(--insetLarge); }
+.side .view, .panel .view { display: flex; align-items: center; gap: var(--gap); padding: 0; font-size: 12px; font-weight: 400;
+               color: var(--secondary); background: transparent; border: 0; cursor: default; }
+.side .view:hover, .panel .view:hover { color: var(--bright); }
+.side .view[aria-selected="true"], .panel .view[aria-selected="true"] { color: var(--bright); font-weight: 700;
+               box-shadow: inset 0 -2px 0 var(--bright); }
+.side .files { display: grid; grid-template-rows: var(--row) minmax(0, 1fr); min-height: 0; }
+.side .files[hidden] { display: none; }
+.side .title { display: flex; align-items: center; padding: 0 var(--inset); font-size: 12px;
                font-weight: 700; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tree { overflow: auto; }
 .tree .row { height: var(--row); display: flex; align-items: center; gap: var(--gap); padding: 0 var(--inset); white-space: nowrap;
@@ -266,10 +347,6 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .panel .splitter:hover, .panel .splitter:focus-visible { background: var(--accentText); outline: none; }
 .panel .bar { display: flex; align-items: stretch; padding: 0 var(--inset); gap: var(--insetLarge); }
 .panel .views { display: flex; align-items: stretch; gap: var(--insetLarge); }
-.panel .view { display: flex; align-items: center; gap: var(--gap); padding: 0; font-size: 12px; font-weight: 400;
-               color: var(--secondary); background: transparent; border: 0; cursor: default; }
-.panel .view:hover { color: var(--bright); }
-.panel .view[aria-selected="true"] { color: var(--bright); font-weight: 700; box-shadow: inset 0 -2px 0 var(--bright); }
 .panel .grow { flex: 1; }
 .panel .tools { display: flex; align-items: center; gap: var(--gapTight); }
 .panel .view .badge { height: 16px; line-height: 16px; padding: 0 var(--gapTight); font-weight: 700; background: var(--tabActive); color: var(--onTabActive);
@@ -304,28 +381,42 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 .status .warn { color: var(--warn); display: contents; }
 .status .grow { flex: 1; }
 
-/* §23.5: Find in Files, the panel's Search view: the field and its options, the replace field and Replace All, then
-   the matches by file. The replace row sits right under the find row, its field the same width. */
-.panel .search { display: grid; grid-template-rows: var(--bar) var(--controlLarge) minmax(0, 1fr); min-height: 0; }
-.panel .search[hidden] { display: none; }
-.search .query { display: flex; align-items: center; gap: var(--gap); padding: 0 var(--inset); }
-.search .input { flex: 1; max-width: 480px; min-width: 0; display: flex; align-items: center; gap: var(--gapTight); height: var(--control);
+/* §23.5: Find in Files, the side bar's Search view: the replace toggle and the field with its options; the replace
+   field and Replace All, when shown, under it at the same width; the count; then the matches by file. */
+.side .search { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); min-height: 0; }
+.side .search[hidden] { display: none; }
+.search .query { display: flex; align-items: center; gap: var(--gapTight); padding: var(--gapTight) var(--inset) 0 var(--gapTight);
+                 min-height: var(--controlLarge); }
+.search .query[hidden] { display: none; }
+.search .replace { padding-left: calc(var(--gapTight) + 20px + var(--gapTight)); }
+.search .toggle { flex: none; width: 20px; height: var(--control); padding: 0; border: 0; background: transparent;
+                  color: var(--secondary); display: grid; place-items: center; cursor: default; }
+.search .toggle:hover { color: var(--bright); background: var(--tabHover); }
+.search .count { display: block; padding: 0 var(--inset) 0 calc(var(--gapTight) + 20px + var(--gapTight) + var(--gap));
+                 min-height: var(--row); line-height: var(--row); font-size: 12px; color: var(--text); white-space: nowrap;
+                 overflow: hidden; text-overflow: ellipsis; }
+.search .count:empty { min-height: 0; }
+.search .input { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--gapTight); height: var(--control);
                  background: var(--field); box-shadow: inset 0 -2px 0 var(--accentText); padding-right: 2px; }
 .search .field { flex: 1; width: 0; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
                  color: var(--bright); font: 13px var(--ui); padding: 0 var(--gap); }
 .search .field::placeholder { color: var(--secondary); }
-.search .query + .query { align-items: flex-start; }
-.search .query + .query .input { box-shadow: inset 0 -1px 0 var(--boxRule); }
-.search .query .btn { height: var(--control); padding: 0 var(--inset); }
+.search .replace .input { box-shadow: inset 0 -1px 0 var(--boxRule); }
+.search .query .btn { flex: none; height: var(--control); padding: 0 var(--gap); }
 .search .field::-webkit-search-cancel-button { -webkit-appearance: none; }  /* no native glyph among the 1 px icons */
-.search .file .dim { font-weight: 400; }
 .search .results { overflow: auto; font: 13px/var(--line) var(--mono); padding-bottom: var(--gapTight); }
-.search .file { height: var(--row); line-height: var(--row); padding: 0 var(--inset); color: var(--bright);
-                font: 700 12px/var(--row) var(--ui); }
-.search .hit { display: flex; gap: var(--gap); min-height: var(--line); padding: 0 var(--inset) 0 var(--insetLarge);
+/* A file's row: its fold arrow, its name, its folder dimmed (cut off first), its count. */
+.search .file { height: var(--row); display: flex; align-items: center; gap: var(--gapTight); padding: 0 var(--inset) 0 var(--gapTight);
+                color: var(--bright); font: 700 12px/var(--row) var(--ui); white-space: nowrap; cursor: default; }
+.search .file:hover { background: var(--tabHover); }
+.search .file .icon { flex: none; color: var(--secondary); }
+.search .file .name { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; }
+.search .file .dim { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--secondary); }
+.search .file .tally { flex: none; margin-left: auto; height: 16px; line-height: 16px; padding: 0 var(--gapTight); font-weight: 700;
+                       background: var(--tabActive); color: var(--onTabActive); }
+.search .hit { display: flex; min-height: var(--line); padding: 0 var(--inset) 0 calc(var(--gapTight) + 20px + var(--gap));
                white-space: pre; cursor: pointer; }
 .search .hit:hover, .search .hit:focus-visible { background: var(--tabHover); }
-.search .hit .where { flex: none; min-width: 32px; text-align: right; color: var(--secondary); }
 .search .hit .text { overflow: hidden; text-overflow: ellipsis; }
 /* A match's tint, and an edge at 3:1, in Find in Files and a reference's find, as find.js tints the code's. */
 .search mark, .prose mark.hit { background: #f5f05a40; color: inherit; box-shadow: inset 0 -1px 0 #b8b44a; }
@@ -349,7 +440,7 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 /* Dim text on a selected or pointed-at row is the body text: the dim gray falls below 4.5:1 there. */
 .tree .row.current .tag, .tree .row.current .dim, .tree .row:hover .tag, .tree .row:hover .dim,
 .picker .row.on .detail, .picker .row.on .icon, .log .problem:hover .where, .log .problem:focus-visible .where,
-.search .hit:hover .where, .search .hit:focus-visible .where { color: var(--text); }
+.search .file:hover .dim { color: var(--text); }
 .picker .row .icon { color: var(--secondary); }
 .picker .row .label { overflow: hidden; text-overflow: ellipsis; }
 .picker .row .hit { color: var(--accentText); font-weight: 700; }
@@ -369,7 +460,7 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
              color: var(--secondary); }
 .find .opt:hover, .search .opt:hover { color: var(--bright); background: var(--tabHover); }
 .find .opt[aria-pressed="true"], .search .opt[aria-pressed="true"] { color: var(--bright); background: var(--tabActive); }
-.find .count, .search .count { line-height: var(--control); font-size: 12px; color: var(--text); padding: 0 var(--gapTight); white-space: nowrap; }
+.find .count { line-height: var(--control); font-size: 12px; color: var(--text); padding: 0 var(--gapTight); white-space: nowrap; }
 .find .count.none, .search .count.none { color: var(--error); }
 
 /* §9, §13: overlays, on the box color with a hairline; their rows start one inset in. */
@@ -400,8 +491,12 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 /* A choice, and New Project's name field, alike (§27). */
 .preferences .choice, .project .pref .field { height: var(--control); padding: 0 var(--gap); border: 0;
   background: var(--tabHover); color: var(--bright); font: 13px var(--ui); box-shadow: inset 0 -1px 0 var(--secondary); }
-/* One width for every choice, so their edges line up; a long device name is cut, not the row. */
-.preferences .choice { width: 200px; text-overflow: ellipsis; }
+/* One width for every choice, so their edges line up; a long device name is cut, not the row. Flat, without the
+   platform's own pop-up button (WebKit draws macOS's, glossy and rounded); the down arrow is icons.js's. */
+.preferences .choice { width: 200px; text-overflow: ellipsis; appearance: none; -webkit-appearance: none; border-radius: 0;
+  padding-right: calc(var(--gap) + 16px + var(--gapTight)); background-repeat: no-repeat;
+  background-position: right var(--gapTight) center; background-size: 16px 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238c8c8c' stroke-width='1'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); }
 .preferences .choice:hover, .project .where .btn:hover { background: var(--tabActive); }
 .preferences .stepper .btn { width: var(--control); height: var(--control); padding: 0; background: transparent; }
 .preferences .stepper .btn:hover:not([disabled]) { background: var(--tabHover); }

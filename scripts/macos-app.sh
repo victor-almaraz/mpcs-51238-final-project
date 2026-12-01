@@ -83,7 +83,12 @@ quietly "$tree/configure.log" cmake -B "$tree" -S . -G Ninja -DCMAKE_BUILD_TYPE=
     -DOPENSSL_USE_STATIC_LIBS=TRUE -UOPENSSL_SSL_LIBRARY -UOPENSSL_CRYPTO_LIBRARY \
     $(shared_sources)
 # editor_sidecar builds the server and client and copies them where Tauri
-# takes its external binaries.
+# takes its external binaries. Every build tree copies them to that one place,
+# and a tree copies only when its own programs change: after a build of
+# another tree (a Debug build/), this tree would find nothing to do and the
+# package would carry the other tree's programs. So the copies go first.
+rm -f "$root"/src/apps/editor/src-tauri/binaries/espresso-client-"$(rustc --print host-tuple)" \
+      "$root"/src/apps/editor/src-tauri/binaries/espresso-server-"$(rustc --print host-tuple)"
 step 2 5 "Building the server and the client"
 with_progress cmake --build "$tree" --target editor_sidecar -j "$jobs"
 

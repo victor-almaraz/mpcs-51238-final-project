@@ -8,7 +8,7 @@ Linux is the release platform. On macOS, the same programs build and run from th
 
 ## Download
 
-Each release on the [releases page](https://github.com/victor-almaraz/mpcs-51238-final-project/releases/latest) holds the packages for x86_64 computers and a `SHA256SUMS` file:
+The [0.3.0 release](https://github.com/victor-almaraz/mpcs-51238-final-project/releases/tag/v0.3.0) holds the packages for x86_64 computers and a `SHA256SUMS` file:
 
 | Package | System | Install |
 |---|---|---|

@@ -169,14 +169,14 @@ private:
 };
 
 // The document's title: the project's name, else the label of the page's
-// first labelled child, or "espresso" when none has one. A page of tabs is
+// first labelled child, or "Espresso" when none has one. A page of tabs is
 // not named after its first tab.
 std::string titleOf(const pageNode& layout) {
     if (!layout.label.empty()) return layout.label;
     for (const auto& panel : layout.children) {
         if (!panel.label.empty()) return panel.label;
     }
-    return "espresso";
+    return "Espresso";
 }
 
 }  // namespace

@@ -13,7 +13,7 @@ usage: scripts/audit-package.sh [--no-launch] [PACKAGE]
 Checks a package that scripts/macos-app.sh or scripts/appimage.sh built,
 by default the one for this system, and prints one line per check.
 
-macOS (build-package/espresso.app):
+macOS (build-package/Espresso.app):
   - every program carries an architecture, and all carry the same ones
   - every program loads only libraries that come with macOS
   - the Info.plist's minimum macOS is the newest its programs need
@@ -64,7 +64,7 @@ pass() { printf 'ok      %s\n' "$1"; }
 fail() { printf 'FAILED  %s\n' "$1"; failures=$((failures + 1)); }
 
 audit_mac() {
-    local app=${package:-build-package/espresso.app}
+    local app=${package:-build-package/Espresso.app}
     [ -d "$app" ] || die "no application bundle at $app; build it with scripts/macos-app.sh"
     app=$(cd "$app" && pwd)
     local programs=("$app"/Contents/MacOS/*)

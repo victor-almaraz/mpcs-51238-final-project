@@ -21,7 +21,7 @@ const separator = "|";
  */
 export function menuLayout(mac = isMac) {
   return [
-    ...(mac ? [{ label: "espresso", app: true, items: ["showAbout", separator, "preferences", separator,
+    ...(mac ? [{ label: "Espresso", app: true, items: ["showAbout", separator, "preferences", separator,
       { predefined: "Services" }, separator,
       { predefined: "Hide" }, { predefined: "HideOthers" }, { predefined: "ShowAll" }, separator, "quit"] }] : []),
     // Rename… and Move to Trash act on a file of the side bar: its context menu and the tab's hold them.
@@ -63,7 +63,7 @@ export function menuLayout(mac = isMac) {
 // GTK's standard access keys, for the labels that have them (Cu_t, _Copy, _Paste, Select _All, …).
 const standardKeys = {
   Undo: "U", Redo: "R", Cut: "t", Copy: "C", Paste: "P", "Select All": "A", "Find…": "F", Save: "S", "Save As…": "A",
-  Quit: "Q", "Close Editor": "C", Preferences: "P", "Keyboard Shortcuts": "K", "About espresso": "A", "New File…": "N",
+  Quit: "Q", "Close Editor": "C", Preferences: "P", "Keyboard Shortcuts": "K", "About Espresso": "A", "New File…": "N",
   "Open Folder…": "O", Play: "P", Stop: "S", Fullscreen: "F",
 };
 

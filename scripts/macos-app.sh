@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the espresso application for macOS in one call: the GUI editor with
+# Builds the Espresso application for macOS in one call: the GUI editor with
 # a Release server and client, as a signed bundle and disk image.
 #
 # Run from anywhere in the repository; see --help.
@@ -10,11 +10,12 @@ usage() {
     cat <<'EOF'
 usage: scripts/macos-app.sh [-j N] [-h]
 
-Builds the application bundle and a disk image that holds it, and prints
-their paths:
+Builds the application bundle, a disk image that holds it, and the disk
+image's SHA-256, and prints their paths:
 
-  build-package/espresso.app
+  build-package/Espresso.app
   build-package/espresso-VERSION-ARCH.dmg
+  build-package/SHA256SUMS
 
 The programs load only libraries that come with macOS: OpenSSL links
 statically. The tree is configured on the first run; dependency sources
@@ -101,9 +102,9 @@ config='{"bundle": {"active": true, "category": "Music",
 step 3 5 "Building the editor and the application bundle"
 (cd "$editor" && cargo tauri build --bundles app --config "$config")
 
-app="$tree/espresso.app"
+app="$tree/Espresso.app"
 rm -rf "$app"
-cp -R "$CARGO_TARGET_DIR/release/bundle/macos/espresso.app" "$app"
+cp -R "$CARGO_TARGET_DIR/release/bundle/macos/Espresso.app" "$app"
 
 # Every library the programs load must come with macOS.
 for program in "$app"/Contents/MacOS/*; do
@@ -164,7 +165,7 @@ rm -rf "$staging" "$dmg"
 mkdir -p "$staging"
 cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
-hdiutil create -quiet -volname espresso -srcfolder "$staging" -format UDZO "$dmg"
+hdiutil create -quiet -volname Espresso -srcfolder "$staging" -format UDZO "$dmg"
 rm -rf "$staging"
 if [ -n "$identity" ]; then
     quietly "$tree/sign.log" codesign --force --timestamp --sign "$identity" "$dmg"
@@ -177,5 +178,8 @@ if [ -n "$notary" ]; then
     quietly "$tree/notary.log" xcrun stapler staple "$app"
     quietly "$tree/notary.log" spctl --assess --type execute "$app"
 fi
+# The disk image's SHA-256, for `shasum -a 256 -c SHA256SUMS` beside it.
+(cd "$tree" && shasum -a 256 "$(basename "$dmg")" >SHA256SUMS)
 echo "$app"
 echo "$dmg"
+echo "$tree/SHA256SUMS"

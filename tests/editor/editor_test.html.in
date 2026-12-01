@@ -406,7 +406,7 @@
     check(row("main.lisp").querySelector(".tag")?.textContent === "entry", "main.lisp is tagged entry");
     check(document.querySelectorAll(".tree .row").length === 4, "every file is listed");
     check(text(".empty h1") === "No File Open", "the empty state without a file");
-    check(document.title === "drone — espresso", "the title names the project: " + document.title);
+    check(document.title === "drone — Espresso", "the title names the project: " + document.title);
     check(localStorage.getItem("espresso.project") === null, "the project is not stored to reopen at the next start");
     // The editor's server (editor-refactor.md §4h.2) started once, before the client, with no project: it reads
     // only the files the client sends (m10.md §3.2.5).
@@ -1006,11 +1006,11 @@
         check(n >= 3 && n <= 12, `${platform}: ${menu.label} holds ${n} items, not 3 to 12`);
       }
       const labels = model.map((m) => m.label.replace("&", "")).join(",");
-      check(labels === (mac ? "espresso,File,Edit,Selection,View,Go,Play,Window,Help" : "File,Edit,Selection,View,Go,Play,Help"),
+      check(labels === (mac ? "Espresso,File,Edit,Selection,View,Go,Play,Window,Help" : "File,Edit,Selection,View,Go,Play,Help"),
             `${platform}: the menus ${labels}`);
       const names = (menu) => model.find((m) => m.label.replace("&", "") === menu).items.map((i) => i.name ?? i.item);
       if (mac) {
-        check(names("espresso").includes("showAbout") && names("espresso").includes("quit") && !names("File").includes("quit"),
+        check(names("Espresso").includes("showAbout") && names("Espresso").includes("quit") && !names("File").includes("quit"),
               "macOS: About and Quit are the app menu's");
         check(names("Edit").slice(0, 2).join() === "Undo,Redo", "macOS: Edit begins with the system's Undo and Redo");
       } else {

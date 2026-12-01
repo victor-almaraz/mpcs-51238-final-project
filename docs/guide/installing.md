@@ -1,8 +1,8 @@
 # Installing
 
-This chapter shows how to build the espresso server and client from source, build the GUI editor, and run the test suite.
+This chapter shows how to build the Espresso server and client from source, build the GUI editor, and run the test suite.
 
-espresso is built from source with CMake. The build produces two programs in `build/bin/`: the server, `espresso-server`, and the client, `espresso-client`. It also prepares the GUI editor, which Cargo builds. The programs run from the build directory. The build has no install step.
+Espresso is built from source with CMake. The build produces two programs in `build/bin/`: the server, `espresso-server`, and the client, `espresso-client`. It also prepares the GUI editor, which Cargo builds. The programs run from the build directory. The build has no install step.
 
 Linux is the release platform. On macOS, the same programs build and run from the build directory. `scripts/macos-app.sh` packages them as a signed application bundle ([Package the editor](#package-the-editor)).
 
@@ -62,7 +62,7 @@ Install these tools to build on macOS.
 
 CMake finds Homebrew's `openssl@3` in `/opt/homebrew` or `/usr/local`. To use an OpenSSL in another location, set `-DOPENSSL_ROOT_DIR=DIR`. The server uses Core Audio through JUCE and does not use JACK or ALSA. Audio input needs microphone permission for the terminal application (System Settings › Privacy & Security › Microphone). Without this permission, the server runs with no inputs.
 
-## Build espresso
+## Build Espresso
 
 Run these commands to download the source and build the server and the client.
 
@@ -130,7 +130,11 @@ sudo apt install ./build-package-linux/espresso_VERSION_DEBARCH.deb
 
 The package recommends PipeWire's JACK interface (`pipewire-jack`) or JACK's library (`libjack-jackd2-0`), through which the server opens audio devices ([Playing](playing.md#the-server)).
 
-`scripts/appimage.sh` checks both packages with `scripts/audit-package.sh`: their architecture, the newest glibc they need, their desktop files, a headless run, and, for the Debian package, the packages it depends on. A failed check fails the build.
+`scripts/appimage.sh` checks both packages with `scripts/audit-package.sh`: their architecture, the newest glibc they need, their desktop files, a headless run, and, for the Debian package, the packages it depends on. A failed check fails the build. The script then writes the SHA-256 of both packages to `build-package-linux/SHA256SUMS`. Check a download against it in the folder that holds both:
+
+```bash
+sha256sum -c SHA256SUMS
+```
 
 Build the macOS application:
 
@@ -138,7 +142,7 @@ Build the macOS application:
 scripts/macos-app.sh
 ```
 
-The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/espresso.app`, and a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and prints both paths. The bundle is built for the Mac's own architecture. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
+The script needs the requirements of the C++ build and of the GUI editor. It writes the application bundle, `build-package/Espresso.app`, a disk image that holds it, `build-package/espresso-VERSION-ARCH.dmg`, and the disk image's SHA-256, `build-package/SHA256SUMS`, and prints the three paths. On a Mac, `shasum -a 256 -c SHA256SUMS` checks a downloaded disk image against it. The bundle is built for the Mac's own architecture. OpenSSL links statically, and the programs load only libraries that come with macOS, so the application runs on a Mac without Homebrew.
 
 By default the script signs the bundle ad hoc. The application then opens without a warning on the Mac that built it. On another Mac, macOS asks before opening it the first time. Allow it in System Settings › Privacy & Security with Open Anyway, or, on macOS 14 and earlier, Control-click it and choose Open.
 

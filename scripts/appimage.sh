@@ -10,10 +10,12 @@ usage() {
     cat <<'EOF'
 usage: scripts/appimage.sh [--native] [-j N] [-h]
 
-Builds the AppImage and the Debian package and prints their paths:
+Builds the AppImage, the Debian package, and their SHA-256s, and prints
+their paths:
 
   build-package-linux/espresso-VERSION-ARCH.AppImage
   build-package-linux/espresso_VERSION_DEBARCH.deb
+  build-package-linux/SHA256SUMS
 
 and audits them (scripts/audit-package.sh): their architecture, glibc 2.35
 at most, their desktop files, a headless run, and the packages the .deb
@@ -157,7 +159,8 @@ appimage="$tree/espresso-$version-$(uname -m).AppImage"
 cp "$built" "$appimage"
 built=$(find "$CARGO_TARGET_DIR/release/bundle/deb" -maxdepth 1 -name '*.deb' | head -n 1)
 [ -n "$built" ] || die "no .deb in $CARGO_TARGET_DIR/release/bundle/deb"
-deb="$tree/$(basename "$built")"
+# Named by the package, espresso, not by the app's displayed name.
+deb="$tree/espresso_${version}_$(dpkg-deb -f "$built" Architecture).deb"
 cp "$built" "$deb"
 step 4 4 "Auditing the AppImage and the .deb"
 # Their architecture, the newest glibc they need, their desktop files, a
@@ -165,5 +168,8 @@ step 4 4 "Auditing the AppImage and the .deb"
 # fails the build.
 "$root/scripts/audit-package.sh" "$appimage" >&2
 "$root/scripts/audit-package.sh" "$deb" >&2
+# Their SHA-256s, for `sha256sum -c SHA256SUMS` beside them.
+(cd "$tree" && sha256sum "$(basename "$appimage")" "$(basename "$deb")" >SHA256SUMS)
 echo "$appimage"
 echo "$deb"
+echo "$tree/SHA256SUMS"

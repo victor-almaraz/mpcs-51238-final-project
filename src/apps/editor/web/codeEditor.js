@@ -381,7 +381,7 @@ export function showProblems(state, problems, view) {
     return {
       from, to, severity: problem.severity ?? "error", message: problem.message,
       renderMessage: () => h("span", { class: `cm-problem ${problem.severity ?? "error"}` }, icon(problem.severity ?? "error"),
-        h("span", {}, problem.message, h("div", { class: "src" }, `espresso · ${where(problem)}`))),
+        h("span", {}, problem.message, h("div", { class: "src" }, `Espresso · ${where(problem)}`))),
       actions: [{ name: "View Problem", apply: () => view(problem) }],
     };
   });

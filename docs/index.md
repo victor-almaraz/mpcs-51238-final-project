@@ -1,6 +1,6 @@
-# espresso
+# Espresso
 
-espresso is a workstation for acousmatic, aleatory, and automatic music. It is also the Lisp dialect in which its pieces are written. A project's files compile to an intermediate representation (IR), and a native C++ engine plays the IR.
+Espresso is a workstation for acousmatic, aleatory, and automatic music. It is also the Lisp dialect in which its pieces are written. A project's files compile to an intermediate representation (IR), and a native C++ engine plays the IR.
 
 ```{toctree}
 :caption: Guide

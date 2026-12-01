@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "espresso",
+  "productName": "Espresso",
   "identifier": "org.espresso.editor",
   "build": {
     "frontendDist": "../web"
@@ -10,7 +10,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "espresso",
+        "title": "Espresso",
         "width": 1280,
         "height": 800,
         "minWidth": 375,

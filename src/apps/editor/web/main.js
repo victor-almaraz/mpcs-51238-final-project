@@ -2607,7 +2607,7 @@ class App {
   }
 
   #pageTab(current) {
-    const name = `Page · ${this.workspace.name || "espresso"}`;
+    const name = `Page · ${this.workspace.name || "Espresso"}`;
     return h("div", {
       class: `tab page-tab${current ? " current" : ""}`, role: "tab", "aria-selected": String(current),
       tabindex: current ? "0" : "-1", title: this.pageUrl || "No page playing",
@@ -3157,7 +3157,7 @@ class App {
       || (binding && fieldOwnsChord(bindingChord(binding)) && !commandNamed(name)?.editor);
     return menuModel({
       accessKeys: !schemes[this.scheme].altEdits,
-      label: (name) => (mac ? { quit: "Quit espresso", preferences: "Settings…" }[name] : undefined),
+      label: (name) => (mac ? { quit: "Quit Espresso", preferences: "Settings…" }[name] : undefined),
       accelerator: (name) => {
         const binding = bindingOf(this.scheme, name);
         return !mac && fieldKey(name, binding) ? null : acceleratorOf(binding);
@@ -3771,9 +3771,9 @@ class App {
     this.stopButton.disabled = !playing;
     this.pageButton.hidden = !this.page.port;
     this.pageButton.title = this.#titled("Show Page", "showPage");
-    this.commandCenter.replaceChildren(icon("search"), h("span", {}, this.workspace.name || "espresso"));
+    this.commandCenter.replaceChildren(icon("search"), h("span", {}, this.workspace.name || "Espresso"));
     this.commandCenter.title = this.#titled("Go to File", "switchBuffer");
-    this.commandCenter.setAttribute("aria-label", `Go to File: ${this.workspace.name || "espresso"}`);
+    this.commandCenter.setAttribute("aria-label", `Go to File: ${this.workspace.name || "Espresso"}`);
   }
 
   // §5.10: a missing or lost server is a state, shown across the window until it answers.
@@ -4164,7 +4164,7 @@ class App {
     const ws = this.workspace;
     const doc = ws.current;
     const title = doc ? `${ws.isDirty(doc) ? "● " : ""}${baseName(doc.path)} — ${ws.name}`
-      : ws.name ? `${ws.name} — espresso` : "espresso";
+      : ws.name ? `${ws.name} — Espresso` : "Espresso";
     if (document.title === title) return;
     document.title = title;
     window.__TAURI__?.window?.getCurrentWindow().setTitle(title).catch(() => {});
@@ -4452,7 +4452,7 @@ class App {
   showAbout() {
     const hello = this.hello;
     // The HIG's writing: no period ending a single line, and the version first, in the user's terms.
-    return this.#notice("espresso", "about-heading", h("div", {},
+    return this.#notice("Espresso", "about-heading", h("div", {},
       h("p", {}, hello ? `Version ${hello.client}` : "The client is not running"),
       hello ? h("p", { class: "dim" }, `Protocol ${hello.protocol} · IR metadata ${hello.metadata}`) : null,
       h("p", {}, "Licensed under the GNU Affero General Public License, version 3 or later")));

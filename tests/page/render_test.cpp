@@ -91,7 +91,7 @@ TEST_CASE("a page is titled by its project, not by its first tab", "[page]") {
 
 TEST_CASE("a page without a panel's label is titled espresso", "[page]") {
     CHECK_THAT(page::render(element("page", "", "", {}, {element("panel")})),
-               ContainsSubstring("<title>espresso</title>"));
+               ContainsSubstring("<title>Espresso</title>"));
 }
 
 TEST_CASE("a page names its project, the label of its root, in a meta element", "[page]") {

@@ -1,13 +1,13 @@
-# Sphinx configuration of the espresso manual: the user guide, the
+# Sphinx configuration of the Espresso manual: the user guide, the
 # tutorials, the language reference, the standard library, the primitive
 # reference, the IR format, the C++ API through Breathe, and the resources.
 # CMake's `manual` target runs Sphinx with `-D version=` and `-D release=`
 # from the project's version and with the Doxygen XML directory in
 # `breathe_projects.espresso`.
 
-project = "espresso"
-author = "The espresso authors"
-copyright = "the espresso authors, AGPLv3"
+project = "Espresso"
+author = "The Espresso authors"
+copyright = "the Espresso authors, AGPLv3"
 version = release = "0.0.0"
 
 extensions = ["myst_parser", "breathe"]
@@ -25,7 +25,7 @@ breathe_default_project = "espresso"
 breathe_domain_by_extension = {"h": "cpp"}
 
 html_theme = "alabaster"
-html_title = "espresso manual"
+html_title = "Espresso manual"
 html_show_sourcelink = False
 
 

@@ -134,7 +134,7 @@ export const commandTable = [
   { name: "showShortcuts", label: "Keyboard Shortcuts", menu: "Help", general: true },
   { name: "preferences", label: "Preferences", menu: "Edit", general: true },
   { name: "changeKeyScheme", label: "Change Key Scheme…", menu: "Help", general: true },
-  { name: "showAbout", label: "About espresso", menu: "Help" },
+  { name: "showAbout", label: "About Espresso", menu: "Help" },
 ];
 
 /** The menus in the menu bar's order, then General, for Keyboard Shortcuts (§25.4). */

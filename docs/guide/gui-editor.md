@@ -24,7 +24,7 @@ The window holds the files, the code, the console, and the server's state.
 
 In every scheme, F9 shows or hides the side bar, and Ctrl+F9 shows or hides the panel. The top bar's buttons do the same. View → Appearance shows or hides each part: Top Bar, Side Bar, Tab Bar, Panel, and Status Bar, and holds Fullscreen. With the top bar hidden, Play, Stop, and Go to File stay in the menus and on their keys. With the tab bar hidden, Go → Go to File, Next Editor, and Previous Editor switch between the files and the page. In a window 1000 pixels wide or less, the side bar opens over the code and closes when a file opens. At 640 pixels or less, the editor hides the command center, the button labels, and some status items. The window keeps its layout between sessions.
 
-The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux it is a bar inside the window. On macOS it is the system's menu bar, which adds the espresso and Window menus. A menu item shows its key in the current scheme when that key is a single chord.
+The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux it is a bar inside the window. On macOS it is the system's menu bar, which adds the Espresso and Window menus. A menu item shows its key in the current scheme when that key is a single chord.
 
 Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
 
@@ -260,7 +260,7 @@ The editor stores its preferences, layout, recent projects, and marks in the web
 
 ## Help
 
-The Help menu opens the language reference and the standard library inside the editor. Help → Language Reference (F1) shows [the language reference](../language.md) in a tab, and Help → Standard Library shows [the standard library](../library.md). Each tab has a contents list, a find bar, and a Copy button on each example. Help → Look Up (Shift+F1) shows the entry of the name at the cursor, as Edit code describes. Help → Keyboard Shortcuts lists the current scheme's keys. About espresso shows the client's version, the protocol and IR metadata versions, and the license.
+The Help menu opens the language reference and the standard library inside the editor. Help → Language Reference (F1) shows [the language reference](../language.md) in a tab, and Help → Standard Library shows [the standard library](../library.md). Each tab has a contents list, a find bar, and a Copy button on each example. Help → Look Up (Shift+F1) shows the entry of the name at the cursor, as Edit code describes. Help → Keyboard Shortcuts lists the current scheme's keys. About Espresso shows the client's version, the protocol and IR metadata versions, and the license.
 
 ## The command line
 

@@ -28,9 +28,9 @@ The menu bar contains File, Edit, Selection, View, Go, Play, and Help. On Linux 
 
 Right-click, Shift+F10, or the Menu key opens a context menu. Context menus exist for the code, the line gutter, a file in the side bar, a tab, the page's tab, the console, and a problem. Some commands appear only in context menus and not in the menu bar:
 
-- In a file's context menu: Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
+- In a file's context menu: Open to the Side, Rename…, Move to Trash, Copy Path, Copy Relative Path, and Open Containing Folder.
 - In the code's context menu: Rename Symbol….
-- In a tab's context menu: Reveal in Side Bar, Close Other Editors, and Close Saved Editors.
+- In a tab's context menu: Reveal in Side Bar, Split Right, Split Down, Close Other Editors, and Close Saved Editors.
 
 Show All Commands (Ctrl+Shift+K) lists every command that is available at that moment, with its key.
 
@@ -71,6 +71,21 @@ The editor watches the project's folder for changes made by other programs:
 - When another program deletes a file, its tab stays open and is marked unsaved. Save writes the file again.
 
 Quitting, or opening another project, asks once about all files with unsaved changes.
+
+## Split the editor
+
+Show files side by side, or one above another, in editor groups. Each group has its own tab bar, and the group with the focus is the one that commands and newly opened files use. Its current tab is drawn with a line along its top.
+
+- **Split Editor** (Ctrl+\\ in the CUA scheme, or the button at the end of a tab bar) opens the current file in a new group to the right. **Split Editor Down** opens it in a new group below. Both are in View → Editor Layout. A tab's context menu has Split Right and Split Down for that tab's file.
+- **Open to the Side** (in a file's context menu, Alt+click, or Ctrl+Enter in the side bar) opens a file in the next group after the focused one, or in a new group to its right.
+- A file open in two groups is one document: an edit in one group shows in the other, and Undo in either takes back the last edit, wherever it was made.
+- Click in a group to give it the focus. Ctrl+1 through Ctrl+9 focus the first nine groups, with Ctrl on macOS too. While a file or the page is open in the focused group, the number after the last group opens a new group to the right. The Emacs scheme keeps Ctrl with a digit as its numeric argument.
+- **Move Editor into Next Group** and **Move Editor into Previous Group** (View → Editor Layout) move the current tab to the neighbouring group, making a group when there is none.
+- Drag a tab onto another group's tab bar, or into the middle of its editor, to move it there. Drag it to an edge of an editor to split that group with it.
+- Drag the line between two groups to resize them, or focus the line and use the arrow keys.
+- Closing a tab leaves its file open while another group shows it. A group closes with its last tab, unless it is the only one. **Close Group** (View → Editor Layout) closes the focused group and its tabs. It is available when there are two or more groups.
+
+Split Editor on the page's tab moves the page to the new group. Split Editor, Split Right, and Split Down do not act on a reference opened from Help; a reference can be moved to another group. A project opens with one group and no file open.
 
 ## Play a piece
 
@@ -206,6 +221,7 @@ The CUA scheme also has these keys:
 | F2 | Rename Symbol… in the code of a `.lisp` file; Rename… elsewhere |
 | Ctrl+H | Find and Replace… |
 | Ctrl+Shift+F | Find in Files… |
+| Ctrl+\\ | Split Editor |
 | Ctrl+Shift+M | Show Problems |
 | Ctrl+/ | Toggle Comment |
 | Ctrl+Alt+/ | Toggle Block Comment |

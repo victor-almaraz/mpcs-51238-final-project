@@ -509,6 +509,7 @@
     await flows();
     await savedPage();
     await reviewFixes();
+    await editorGroups();
     await keySchemes();
     await keyboard();
     contrast();
@@ -1097,7 +1098,7 @@
 
     // A file's menu: New File… in its folder, with GNOME Builder's popover.
     contextAt(row("lib/tone.lisp"));
-    check(labels().join(",") === "Open,New File…,Copy Path,Copy Relative Path,Open Containing Folder,Rename…,Move to Trash",
+    check(labels().join(",") === "Open,Open to the Side,New File…,Copy Path,Copy Relative Path,Open Containing Folder,Rename…,Move to Trash",
           "a file's context menu: " + labels());
     pick("New File…");
     check(popover()?.querySelector(".field").value === "lib/", "New File… asks for a name in the file's folder");
@@ -1138,7 +1139,7 @@
 
     // A tab's menu ends with Close; Reveal in Side Bar focuses its row; the paths go to the clipboard's caller.
     contextAt(tab("main.lisp"));
-    check(labels().join(",") === "Copy Path,Copy Relative Path,Reveal in Side Bar,Close Other Editors,"
+    check(labels().join(",") === "Copy Path,Copy Relative Path,Reveal in Side Bar,Split Right,Split Down,Close Other Editors,"
           + "Close Saved Editors,Close All Editors,Reopen Closed Editor,Close Editor", "a tab's context menu: " + labels());
     pick("Reveal in Side Bar");
     check(document.activeElement === row("main.lisp"), "Reveal in Side Bar focuses the file's row");
@@ -1383,6 +1384,117 @@
   }
 
   // File's Save As, Save All, Reopen Closed Editor, Open Recent, Close Folder; Find in Files (patterns.md §19.8, §23.5).
+  // The split editor (split-editor.md, VS Code's editor groups): Split Editor opens the document in a new group beside
+  // the focused one; a document in two groups is one text with one undo history; each group has its own tabs; a group
+  // closes with its last tab.
+  async function editorGroups() {
+    await app.closeAll();
+    await app.openFile("main.lisp");
+    const groups = () => [...document.querySelectorAll(".groups .group")];
+    const strip = (g) => [...g.querySelectorAll(".tab")].map((t) => t.textContent.trim());
+    const first = app.activeGroup;
+    check(groups().length === 1 && !document.querySelector(".groups .group-split"), "one group to begin with");
+    app.view.dispatch({ selection: { anchor: 0 } });
+    chord("Mod-\\");
+    check(groups().length === 2 && document.querySelector(".groups > .group-split.row"), "Ctrl+\\ splits the editor to the right");
+    const second = app.activeGroup;
+    check(second !== first && groups()[1] === second.el && second.el.classList.contains("focused")
+          && !first.el.classList.contains("focused"), "the new group, on the right, has the focus");
+    check(strip(first.el)[0].startsWith("main.lisp") && strip(second.el)[0].startsWith("main.lisp"), "both show main.lisp");
+    check(first.view.state.doc.eq(second.view.state.doc), "the same text in both");
+    // One document: an edit in either group is in the other, and Undo in either takes it back.
+    second.view.dispatch({ changes: { from: 0, insert: "; right\n" }, userEvent: "input.type" });
+    check(first.view.state.doc.toString().startsWith("; right\n"), "an edit on the right shows on the left");
+    check(app.workspace.isDirty(app.workspace.current), "and the file is unsaved");
+    first.view.dispatch({ changes: { from: first.view.state.doc.length, insert: "\n; left" }, userEvent: "input.type" });
+    check(second.view.state.doc.toString().endsWith("\n; left"), "an edit on the left shows on the right");
+    app.runCommand("undo");  // in the right group, the focused one
+    check(!second.view.state.doc.toString().endsWith("; left") && second.view.state.doc.toString().startsWith("; right\n")
+          && first.view.state.doc.eq(second.view.state.doc), "Undo on the right takes back the last edit, made on the left");
+    app.runCommand("undo");
+    check(!app.workspace.isDirty(app.workspace.current) && first.view.state.doc.eq(second.view.state.doc),
+          "and again the one before: the file as saved, in both");
+    // Every scheme's Undo acts on the view (Vim's u, nano's Alt+U): the focused group holds the document's history,
+    // the right one here, where the split opened it.
+    check(app.activeGroup === second, "the right group has the focus");
+    first.view.dispatch({ changes: { from: 0, insert: "; from the left\n" }, userEvent: "input.type" });
+    check(second.view.state.doc.toString().startsWith("; from the left\n"), "an edit in the other group shows here");
+    const { undo: viewUndo } = await import("@codemirror/commands");
+    check(viewUndo(second.view) && !app.workspace.isDirty(app.workspace.current) && first.view.state.doc.eq(second.view.state.doc),
+          "CodeMirror's own Undo in the focused group takes it back, in both");
+    // Each group has its own tabs: a file opened goes to the focused group.
+    await app.openFile("lib/tone.lisp");
+    check(strip(second.el).some((t) => t.startsWith("tone.lisp")) && !strip(first.el).some((t) => t.startsWith("tone.lisp")),
+          "a file opened goes to the focused group only: " + strip(first.el) + " | " + strip(second.el));
+    // A click in the left group gives it the focus; commands act on its document.
+    first.view.contentDOM.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    first.view.focus();
+    check(app.activeGroup === first && app.workspace.current.path === "main.lisp", "a click focuses the left group, on main.lisp");
+    // Split Editor Down: a group below.
+    app.runCommand("splitEditorDown");
+    check(groups().length === 3 && document.querySelector(".groups .group-split.column"), "Split Editor Down puts a group below");
+    // The divider moves with the arrows.
+    const divider = document.querySelector(".groups > .group-split.row > .divider");
+    const left = () => groups()[0].getBoundingClientRect().width;
+    const before = left();
+    divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    check(left() > before, `the divider moves to the right (${before} → ${left()})`);
+    // Close Group closes the focused group; closing a group's last tab closes the group.
+    app.runCommand("closeGroup");
+    check(groups().length === 2 && !document.querySelector(".groups .group-split.column"), "Close Group closes the group below");
+    check(app.workspace.documentOf("main.lisp"), "main.lisp stays open in the other groups");
+    app.activeGroup === first || first.view.focus();
+    const tone = app.workspace.documentOf("lib/tone.lisp");
+    await app.closeIn(second, tone.id);
+    await app.closeIn(second, app.workspace.documentOf("main.lisp").id);
+    check(groups().length === 1 && app.activeGroup === first && app.workspace.documentOf("main.lisp"),
+          "closing the right group's tabs closes it; main.lisp stays open on the left");
+    check(app.commandEnabled("closeGroup") === false, "Close Group with one group left: disabled");
+
+    // Open to the Side: Alt+click and Ctrl+Enter on a file in the side bar open it in the group
+    // to the right, made when there is none.
+    row("lib/tone.lisp").dispatchEvent(new MouseEvent("click", { bubbles: true, altKey: true }));
+    await until(() => groups().length === 2 && tab("tone.lisp"), "Alt+click opens a file to the side");
+    check(app.activeGroup === app.groups[1] && strip(app.groups[1].el).some((t) => t.startsWith("tone.lisp"))
+          && !strip(first.el).some((t) => t.startsWith("tone.lisp")), "in a new group on the right, focused");
+    first.view.focus();
+    row("main.lisp").focus();
+    row("main.lisp").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: !isMac, metaKey: isMac,
+      bubbles: true, cancelable: true }));
+    await until(() => strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")), "Ctrl+Enter opens a file to the side");
+    check(groups().length === 2 && strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")),
+          "in the group already on the right: " + strip(app.groups[1].el));
+    // Ctrl+1 and Ctrl+2 focus the first and second group.
+    const ctrlDigit = (d) => (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: d, ctrlKey: true, bubbles: true, cancelable: true }));
+    ctrlDigit("1");
+    check(app.activeGroup === first && first.el.contains(document.activeElement), "Ctrl+1 focuses the first group");
+    ctrlDigit("2");
+    check(app.activeGroup === app.groups[1] && app.groups[1].el.contains(document.activeElement), "Ctrl+2 the second");
+    // Move Editor into Previous Group: the focused group's tab moves left; the group left empty closes.
+    app.runCommand("moveEditorToPreviousGroup");
+    check(app.activeGroup === first && !strip(app.groups[1].el).some((t) => t.startsWith("main.lisp")), "main.lisp moves to the left group, which has it");
+    ctrlDigit("2");
+    app.runCommand("moveEditorToPreviousGroup");
+    check(groups().length === 1 && strip(first.el).some((t) => t.startsWith("tone.lisp")),
+          "the right group's last tab moved: the group closes: " + groups().length);
+    // A tab dragged to the editor's right edge splits there, taking the tab with it.
+    await app.openFile("main.lisp");
+    const dragged = tab("main.lisp");
+    const box = first.host.getBoundingClientRect();
+    const from = dragged.getBoundingClientRect();
+    dragged.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1,
+      clientX: from.left + 10, clientY: from.top + 10 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: box.right - 20, clientY: box.top + box.height / 2, pointerId: 1 }));
+    check(document.querySelector(".drop-hint:not([hidden])"), "a hint shows where it drops");
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: box.right - 20, clientY: box.top + box.height / 2, pointerId: 1 }));
+    check(groups().length === 2 && strip(app.groups[1].el)[0]?.startsWith("main.lisp")
+          && !strip(first.el).some((t) => t.startsWith("main.lisp")), "dropped at the right edge, main.lisp moves into a new group there");
+    await app.closeAll();
+    check(groups().length === 1, "Close All leaves one group");
+    await app.openFile("main.lisp");  // as the tests after these expect
+  }
+
   async function fileMenuAndSearch() {
     const { matchesIn } = await import("@EDITOR_WEB@/search.js");
     check(matchesIn("(a b)\n(A)", "a").map((m) => `${m.line}:${m.column}`).join() === "1:2,2:2", "matches ignore case");
@@ -2599,6 +2711,11 @@
       await app.clearMarks();
     }
     if (state === "reference") await app.showReference("language");
+    if (state === "split") {  // two groups side by side, the left one split again below (split-editor.md)
+      app.runCommand("splitEditor");
+      await app.openFile("main.lisp");
+      app.runCommand("splitEditorDown");
+    }
     if (state === "search") {
       app.runCommand("findInFiles");
       const field = document.querySelector(".search .field");

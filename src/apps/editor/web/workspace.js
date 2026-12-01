@@ -237,8 +237,9 @@ export class Workspace extends EventTarget {
     this.#hidden.delete(path);
   }
 
+  /** Makes document `id` the current one; null, none (an editor group with no tab, split-editor.md). */
   select(id) {
-    if (!this.document(id) || this.currentId === id) return;
+    if ((id !== null && !this.document(id)) || this.currentId === id) return;
     this.currentId = id;
     this.#changed("current");
   }

@@ -240,7 +240,7 @@ export function editorState(text, path, scheme, onUpdate, { extras = [], marks: 
       carbon,
       EditorView.contentAttributes.of({ "aria-label": `Code: ${path.split("/").pop()}` }),
       EditorView.updateListener.of((update) => {
-        if (update.transactions.length) onUpdate(update.state);
+        if (update.transactions.length) onUpdate(update.state, update);
       }),
     ],
   });

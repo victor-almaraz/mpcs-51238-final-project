@@ -177,16 +177,41 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
 /* Columns of minmax(0, 1fr): an implicit auto column would grow to the longest line of code. */
 /* The panel's height is the user's (its splitter), kept within the window by main.js (--panelHeight). */
 /* Each part keeps its row, so a hidden tab bar leaves its row empty, not the code's. */
-.content { --tabsRow: var(--bar); display: grid; grid-template-rows: var(--tabsRow) minmax(0, 1fr) var(--panelHeight, 280px);
+.content { --tabsRow: var(--bar); display: grid; grid-template-rows: minmax(0, 1fr) var(--panelHeight, 280px);
            grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; position: relative; }
 .content.no-tabs { --tabsRow: 0px; }
-.content > .tabs { grid-row: 1; }
-.content > .editor { grid-row: 2; }
-.content > .panel { grid-row: 3; }
-.content.no-panel { grid-template-rows: var(--tabsRow) minmax(0, 1fr); }
-/* A maximized panel takes the editor's row too. */
-.content.max-panel { grid-template-rows: var(--tabsRow) 0 minmax(0, 1fr); }
-.content.max-panel > .editor { visibility: hidden; }
+.content > .groups { grid-row: 1; }
+.content > .panel { grid-row: 2; }
+.content.no-panel { grid-template-rows: minmax(0, 1fr); }
+/* A maximized panel takes the editors' place; their tab strips stay. */
+.content.max-panel { grid-template-rows: var(--tabsRow) minmax(0, 1fr); }
+.content.max-panel > .groups { overflow: hidden; }
+.content.max-panel .group > .editor { visibility: hidden; }
+/* The editor groups (split-editor.md): each a tab strip over its editor. */
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.group { display: grid; grid-template-rows: var(--tabsRow) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+         min-height: 0; min-width: 0; position: relative; }
+.group > .tabs { grid-row: 1; }
+.group > .editor { grid-row: 2; }
+/* Splits of groups, side by side (row) or one above another (column), a 1 px divider between two, which a 4 px
+   band over it drags. */
+.groups > * { min-width: 0; min-height: 0; }
+.group-split { display: grid; min-width: 0; min-height: 0; }
+.group-split.row { grid-template-rows: minmax(0, 1fr); }
+.group-split.column { grid-template-columns: minmax(0, 1fr); }
+.group-split > .divider { position: relative; z-index: 2; background: var(--boxRule); outline: none; }
+.group-split > .divider::before { content: ""; position: absolute; inset: 0 -2px; }
+.group-split.column > .divider::before { inset: -2px 0; }
+.group-split.row > .divider { cursor: col-resize; }
+.group-split.column > .divider { cursor: row-resize; }
+.group-split > .divider:hover, .group-split > .divider:focus-visible { background: var(--accentText); }
+/* VS Code's Split Editor button at the strip's end; the strip leaves it room. */
+.group > .split-button { position: absolute; z-index: 1; right: var(--gapTight);
+                         top: calc(var(--bar) - var(--tabHeight) + (var(--tabHeight) - var(--control)) / 2); }
+.group > .tabs { padding-right: calc(var(--control) + 2 * var(--gapTight)); }
+.content.no-tabs .group > .split-button { display: none; }
+/* In a split, the current tab of a group without focus is drawn without its line, as VS Code's. */
+.groups.split-up .group:not(.focused) .tab.current { box-shadow: none; color: var(--text); }
 
 /* Buttons: one height, an icon and its label one gap apart; an icon-only button is square. */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--gap); height: var(--control);
@@ -283,6 +308,9 @@ kbd { display: inline-block; height: var(--key); line-height: var(--key); paddin
              gap: var(--gap); height: var(--tabHeight); padding: 0 var(--inset); background: var(--tab); color: var(--bright);
              font: 700 12px var(--ui); outline: 1px solid var(--boxRule); white-space: nowrap; }
 .tab-ghost .icon { color: var(--secondary); }
+/* Where a dragged tab drops (VS Code's): the editor it moves into, or the half a new group takes. */
+.drop-hint { position: fixed; z-index: 9; pointer-events: none; background: color-mix(in srgb, var(--accent) 25%, transparent);
+             outline: 1px solid var(--accent); outline-offset: -1px; }
 .tab-ghost.tearing { width: 240px; height: 152px; align-items: flex-start; padding-top: var(--gap); background: var(--window);
                      box-shadow: inset 0 var(--tabHeight) 0 var(--chrome); outline-color: var(--accentText); }
 

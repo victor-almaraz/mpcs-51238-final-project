@@ -46,7 +46,7 @@ export const schemes = {
     keys: {
       "Mod-n": "newFile", "Mod-o": "openFolder", "Mod-s": "save", "Mod-w": "closeBuffer",
       "Mod-Shift-w": "closeAll", "F2": "renameFile", "Mod-q": "quit", "Mod-Shift-s": "saveAs", "Mod-Alt-s": "saveAll",
-      "Mod-Alt-o": "openRecent", "Mod-Shift-t": "reopenClosed", "Mod-Shift-f": "findInFiles",
+      "Mod-Alt-o": "openRecent", "Mod-Shift-t": "reopenClosed", "Mod-Shift-f": "findInFiles", "Mod-\\": "splitEditor",
       "Mod-PageDown": "nextBuffer", "Mod-PageUp": "previousBuffer", "Ctrl-Tab": "nextBuffer",
       "Ctrl-Shift-Tab": "previousBuffer",
       "Mod-k": "switchBuffer", "Mod-Shift-k": "showAllCommands", "Mod-i": "goToLine",

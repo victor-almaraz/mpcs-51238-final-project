@@ -22,7 +22,7 @@
 <script type="module">
   const states = ["empty", "editor", "select", "problems", "files", "commands", "find", "lost", "server", "schemes", "page",
                   "preferences", "shortcuts", "alert", "sideopen", "newproject", "reference", "search", "context",
-                  "treemenu", "tabmenu", "rename", "newfile", "toast", "complete", "marks"];
+                  "treemenu", "tabmenu", "rename", "newfile", "toast", "complete", "marks", "split"];
   const sizes = [[1280, 800], [820, 620]];
   const frame = document.getElementById("frame");
   const failures = [];
